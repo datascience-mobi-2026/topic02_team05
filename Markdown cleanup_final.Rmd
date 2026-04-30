@@ -1,0 +1,140 @@
+---
+title: "TCGA Data Analysis"
+author: "Gruppe 5"
+date: "2026-04-29"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## R Markdown
+
+This is an R Markdown document. Markdown is a simple formatting syntax for authoring HTML, PDF, and MS Word documents. For more details on using R Markdown see <http://rmarkdown.rstudio.com>.
+
+When you click the **Knit** button a document will be generated that includes both content as well as the output of any embedded R code chunks within the document. You can embed an R code chunk like this:
+
+```{r cars}
+summary(cars)
+```
+
+## Including Plots
+
+You can also embed plots, for example:
+
+```{r pressure, echo=FALSE}
+plot(pressure)
+```
+
+Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.
+
+# 1. Data loading
+```{r} 
+tcga_annot <- readRDS(file.choose())
+tcga_tumor_norm <- readRDS(file.choose())
+genesets <- readRDS(file.choose())
+tcga_exp <- readRDS(file.choose())
+ls()
+```
+```{r}
+# 1. Welche Objekte sind geladen?
+ls()
+```
+
+```{r}
+# 2. Klassen der Objekte
+class(tcga_exp)
+class(tcga_annot)
+class(tcga_tumor_norm)
+class(genesets)
+```
+```{r}
+# 3. Dimensionen
+dim(tcga_exp)
+dim(tcga_annot)
+```
+```{r}
+# 4. Erste Zeilen/Spalten anschauen
+tcga_exp[1:5, 1:5]
+tcga_annot[1:5, 1:5]
+```
+```{r}
+# 5. Namen anschauen
+rownames(tcga_exp)[1:10]   # Gene
+colnames(tcga_exp)[1:10]   # Samples
+
+rownames(tcga_annot)[1:10] # Samples
+colnames(tcga_annot)       # klinische Variablen
+```
+
+ 
+> #Ihr habt Expression-Daten und klinische Daten korrekt miteinander verknüpft:
+
+```{r}
+exp_samples   <- colnames(tcga_exp)
+annot_samples <- tcga_annot$sample
+
+only_in_exp   <- setdiff(exp_samples, annot_samples)    #Samples, die NUR in Expression sind
+only_in_annot <- setdiff(annot_samples, exp_samples)   #Samples, die NUR in Annotation sind
+common        <- intersect(exp_samples, annot_samples)  #Samples, die in BEIDEN sind
+
+# sind ALLE Samples in beiden Datensätzen vorhanden?
+length(only_in_exp)
+length(only_in_annot)
+all(colnames(tcga_exp_clean) == tcga_annot_clean$sample)
+
+#Reihenfolge angleichen
+tcga_annot_clean <- tcga_annot[match(common, tcga_annot$sample), ]
+tcga_exp_clean   <- tcga_exp[, common]
+all(colnames(tcga_exp_clean) == tcga_annot_clean$sample)
+ #samples stimmer überein, Reihenfolge passt
+
+```
+```{r}
+#missing values checken
+sum(is.na(tcga_exp))
+# 0 -> keine missing values
+```
+
+```{r}
+min(tcga_exp)
+```
+```{r}
+#Filtering
+# 1. Low-expression zuerst
+
+threshold <- -9.96
+
+low_expr_fraction <- rowMeans(tcga_exp <= threshold)
+
+tcga_exp_filtered <- tcga_exp[low_expr_fraction < 0.9, ]
+
+# 2. dann Varianz darauf (Low variance gene sind Gene, deren expressionswerte bei fast allen samples ähnlich sind-> wir suchen gene die sich unterscheiden (gut für PCA, Clusterin, Pathway Aktivität))
+
+# Varianz pro Gen berechnen
+gene_var <- apply(tcga_exp_filtered, 1, var)
+
+# Überblick anschauen
+summary(gene_var)
+hist(gene_var, breaks = 100)
+#Sehr viele Gene variieren kaum zwischen Samples (rechts)
+# Nur wenige Gene zeigen starke Unterschiede (links)
+
+#1st Quartile = 0.5742->alles darunter ist “sehr flach”-> 25% niedrigste Varianz entfernen
+var_threshold <- quantile(gene_var, 0.25)
+
+ #einen neuen Datensatz, in dem nur bestimmte Gene drin sind.
+tcga_exp_var_filtered <- tcga_exp_filtered[gene_var > var_threshold, ]
+tcga_exp_var_filtered
+```
+
+
+
+
+
+
+
+
+```
+
