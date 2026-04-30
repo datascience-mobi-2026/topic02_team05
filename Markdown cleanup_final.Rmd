@@ -79,16 +79,17 @@ only_in_exp   <- setdiff(exp_samples, annot_samples)    #Samples, die NUR in Exp
 only_in_annot <- setdiff(annot_samples, exp_samples)   #Samples, die NUR in Annotation sind
 common        <- intersect(exp_samples, annot_samples)  #Samples, die in BEIDEN sind
 
-# sind ALLE Samples in beiden Datensätzen vorhanden?
-length(only_in_exp)
-length(only_in_annot)
-all(colnames(tcga_exp_clean) == tcga_annot_clean$sample)
-
 #Reihenfolge angleichen
 tcga_annot_clean <- tcga_annot[match(common, tcga_annot$sample), ]
 tcga_exp_clean   <- tcga_exp[, common]
 all(colnames(tcga_exp_clean) == tcga_annot_clean$sample)
  #samples stimmer überein, Reihenfolge passt
+
+# sind ALLE Samples in beiden Datensätzen vorhanden?
+length(only_in_exp)
+length(only_in_annot)
+all(colnames(tcga_exp_clean) == tcga_annot_clean$sample)
+
 
 ```
 ```{r}
@@ -129,9 +130,141 @@ tcga_exp_var_filtered <- tcga_exp_filtered[gene_var > var_threshold, ]
 tcga_exp_var_filtered
 ```
 
+```{r}
+# Anzahl Gene am Anfang
+n_genes_start <- nrow(tcga_exp)
+
+# Nach Low Expression Filter
+n_after_lowexpr <- nrow(tcga_exp_filtered)
+
+# Nach Varianz Filter
+n_after_variance <- nrow(tcga_exp_var_filtered)
+
+filter_summary <- data.frame(
+  Step = c("Original", "After low expression filter", "After variance filter"),
+  Genes = c(n_genes_start, n_after_lowexpr, n_after_variance))
+
+filter_summary
+
+#Prozent berechnen
+filter_summary$Percentage_remaining <- round(
+  (filter_summary$Genes / n_genes_start) * 100, 2)
+
+filter_summary
+```
 
 
 
+
+#cleaning: Dataset tcga_tumor_norm von tumor und normal
+
+```{r}
+# THCA-Datensatz aus tcga_tumor_norm holen
+thca <- tcga_tumor_norm[["THCA"]]
+
+# Tumor- und Normaldaten getrennt speichern
+thca_tumor <- thca[["tumor"]]   #tumor: Genexpression von Tumorproben
+thca_normal <- thca[["normal"]]    #normal: Genexpression von gesunden Proben
+
+
+```
+
+```{r}
+# 1. Prüfen: Dimensionen vor Cleaning
+dim(thca_tumor)
+dim(thca_normal)
+```
+
+```{r}
+# 2. Missing Values prüfen
+sum(is.na(thca_tumor))
+sum(is.na(thca_normal))
+```
+```{r}
+# 3. Nur Gene behalten, die in Tumor UND Normal vorkommen (Ihr könnt nur Gene vergleichen, die in beiden Datensätzen vorkommen.)
+common_genes <- intersect(rownames(thca_tumor), rownames(thca_normal))
+
+thca_tumor <- thca_tumor[common_genes, ]
+thca_normal <- thca_normal[common_genes, ]
+```
+
+```{r}
+# 4. Sicherstellen, dass Gene in gleicher Reihenfolge sind
+
+thca_normal <- thca_normal[rownames(thca_tumor), ]
+all(rownames(thca_tumor) == rownames(thca_normal))   #true sagt, Reihenfolge passt
+```
+```{r}
+#Low-expression Gene entfernen: Gene, die fast überall nicht exprimiert sind, enthalten kaum sinnvolle biologische Information. Sie können später nur Rauschen erzeugen
+threshold <- -9.96
+
+keep_genes <- (rowMeans(thca_tumor <= threshold) < 0.9) &
+              (rowMeans(thca_normal <= threshold) < 0.9)
+
+#„Genes were removed if they showed low expression (≤ -9.96) in more than 90% of samples, as these genes are unlikely to be biologically informative.“
+
+thca_tumor_clean <- thca_tumor[keep_genes, ]
+thca_normal_clean <- thca_normal[keep_genes, ]
+```
+
+```{r}
+cleaning_summary_thca <- data.frame(
+  Step = c("Original tumor",
+           "Original normal",
+           "After matching genes - tumor",
+           "After matching genes - normal",
+           "After low-expression filter - tumor",
+           "After low-expression filter - normal"),
+  Genes = c(nrow(thca[["tumor"]]),
+            nrow(thca[["normal"]]),
+            nrow(thca_tumor),
+            nrow(thca_normal),
+            nrow(thca_tumor_clean),
+            nrow(thca_normal_clean))
+)
+
+cleaning_summary_thca
+
+# Prozent relativ zum Original berechnen
+cleaning_summary_thca$Percentage <- round(
+  cleaning_summary_thca$Genes / cleaning_summary_thca$Genes[1] * 100, 2
+)
+
+cleaning_summary_thca
+```
+
+#cleaning: Dataset tcga_tumor_norm von klinischen Daten
+```{r}
+#1. Struktur anschauen
+thca_clinical <- thca[["clinical"]]
+
+str(thca_clinical)
+summary(thca_clinical)
+
+#2. Missing Values prüfen
+sum(is.na(thca_clinical))
+colSums(is.na(thca_clinical))
+
+#3. Datentypen checken
+sapply(thca_clinical, class)
+```
+
+#cleaning: Dataset tcga_tumor_norm von proteome cleaning
+
+```{r}
+names(tcga_tumor_norm)
+names(thca)
+
+# Proteom-Daten aus THCA holen
+thca_prot <- thca[["proteome"]]
+
+# 1. Struktur anschauen
+dim(thca_prot)
+str(thca_prot)
+head(thca_prot)
+
+#wir haben keine Proteindaten ????
+```
 
 
 
