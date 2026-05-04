@@ -1,0 +1,696 @@
+---
+title: "TCGA Data Analysis"
+author: "Gruppe 5"
+date: "2026-04-29"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+```{r}
+# Speicher aufräumen
+rm(list = ls())
+gc()
+```
+
+
+Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.
+
+# 1. Data loading
+```{r} 
+tcga_annot <- readRDS(file.choose())
+tcga_tumor_norm <- readRDS(file.choose())
+genesets <- readRDS(file.choose())
+tcga_exp <- readRDS(file.choose())
+```
+
+```{r}
+# Welche Objekte sind geladen?
+ls()
+```
+
+# 2. Übersicht der Datensets
+```{r}
+# Klassen der Objekte
+class(tcga_exp)
+class(tcga_annot)
+class(tcga_tumor_norm)
+class(genesets)
+```
+```{r}
+# Tabelle der Objektklassen erstellen
+
+ object_overview <- data.frame(
+
+   Objekt = c("tcga_exp", "tcga_annot", "tcga_tumor_norm", "genesets"),
+
+   Klasse = c(class(tcga_exp), 
+              class(tcga_annot), 
+              class(tcga_tumor_norm), 
+              class(genesets)),
+
+   Bedeutung = c("RNA Expression (Gene x Samples)",
+
+                 "Klinische Daten",
+
+                 "Tumor/Normal + weitere Daten",
+
+                 "Gene Sets / Pathways")
+
+ )
+ 
+# Tabelle anzeigen
+
+ object_overview
+```
+
+
+# 3. Cleaning: tcga_exp and tcga_annot
+
+Overview of datasets
+```{r}
+# Dimension 
+dim(tcga_exp)
+dim(tcga_annot)
+
+#Erste Zeilen/Spalten anschauen
+tcga_exp[1:5, 1:5]
+tcga_annot[1:5, 1:5]
+
+# Namen anschauen
+rownames(tcga_exp)[1:10]   # Gene
+colnames(tcga_exp)[1:10]   # Samples
+
+rownames(tcga_annot)[1:10] # Samples
+colnames(tcga_annot)       # klinische Variablen
+```
+
+Clean gene IDs in tcga_exp
+```{r}
+#before speichern
+gene_names_before <- rownames(tcga_exp)
+ 
+#Cleaning 
+gene_names <- rownames(tcga_exp)
+
+gene_symbols <- sub(".*\\|", "", gene_names)
+
+gene_symbols[gene_symbols == "" | is.na(gene_symbols)] <-gene_names[gene_symbols == "" | is.na(gene_symbols)]
+
+gene_symbols_unique <- make.unique(gene_symbols)
+rownames(tcga_exp) <- gene_symbols_unique
+
+# Kontrolle
+
+ head(rownames(tcga_exp))
+
+ sum(duplicated(rownames(tcga_exp)))
+ 
+#after speichern
+gene_names_after <- rownames(tcga_exp)
+ 
+# Vergleich
+gene_comparison <- data.frame(Before = gene_names_before[1:10],After  = gene_names_after[1:10])
+ 
+gene_comparison
+```
+
+
+Match expression data with clinical annotation
+```{r}
+exp_samples   <- colnames(tcga_exp)
+annot_samples <- tcga_annot$sample
+
+only_in_exp   <- setdiff(exp_samples, annot_samples)    #Samples, die NUR in Expression sind
+only_in_annot <- setdiff(annot_samples, exp_samples)   #Samples, die NUR in Annotation sind
+common        <- intersect(exp_samples, annot_samples)  #Samples, die in BEIDEN sind
+
+#Reihenfolge angleichen
+tcga_annot_clean <- tcga_annot[match(common, tcga_annot$sample), ]
+tcga_exp_clean   <- tcga_exp[, common]
+all(colnames(tcga_exp_clean) == tcga_annot_clean$sample)
+ #samples stimmer überein, Reihenfolge passt
+
+# sind ALLE Samples in beiden Datensätzen vorhanden?
+length(only_in_exp)
+length(only_in_annot)
+all(colnames(tcga_exp_clean) == tcga_annot_clean$sample)
+```
+
+Missing values checken
+```{r}
+sum(is.na(tcga_exp))
+# 0 -> keine missing values
+```
+
+
+
+```{r}
+#Zu viel Daten-klappt nicht.Einfach zur Übersicht
+# Filtering
+
+ # Low-expression Filter basierend auf Violin-QC
+ 
+#library(ggplot2)
+
+ #library(reshape2)
+
+ # A) Violin-QC
+
+
+#expr_long <- melt(as.matrix(tcga_exp))
+
+ #colnames(expr_long) <- c("gene", "sample", "expression")
+ 
+#ggplot(expr_long, aes(x = sample, y = expression)) +
+
+#   geom_violin(scale = "width") +
+
+ #  geom_hline(yintercept = 0, linetype = "dashed") +
+
+  # theme_bw() +
+
+   #theme(
+
+    # axis.text.x = element_blank(),
+
+     #axis.ticks.x = element_blank()
+
+  # ) +
+
+   #labs(
+
+    # title = "Violin-QC: Expression distribution per sample",
+
+#     x = "Samples",
+
+    # y = "log2(TPM)"
+
+  # )
+
+
+ # B) Low-expression Filter
+ 
+# Nach Violin-QC:
+
+ # log2(TPM) > 0 bedeutet ungefähr TPM > 1
+
+ # Das ist eine häufig verwendete Schwelle für messbare Expression.
+
+ #expr_threshold <- 0
+ 
+# Für jedes Gen zählen:
+
+ # In wie vielen Samples liegt die Expression über dem Threshold?
+
+# n_expressed <- rowSums(tcga_exp > expr_threshold, na.rm = TRUE)
+ 
+# Gene behalten, wenn sie in mindestens 10% der Samples exprimiert sind.
+
+ # Das ist keine zufällige Zahl: Die Idee ist ähnlich wie bei RNA-seq-Filtern,
+
+ # z.B. edgeR filterByExpr: Gene müssen in einer sinnvollen Anzahl von Samples
+
+ # ausreichend exprimiert sein.
+
+# min_samples <- ceiling(0.10 * ncol(tcga_exp))
+ 
+#keep_genes <- n_expressed >= min_samples
+ 
+#tcga_exp_filtered <- tcga_exp[keep_genes, ]
+ 
+
+ # C) Kontrolle
+
+ 
+#cat("Original number of genes:", nrow(tcga_exp), "\n")
+
+ #cat("Filtered number of genes:", nrow(tcga_exp_filtered), "\n")
+
+ #cat("Removed genes:", sum(!keep_genes), "\n")
+
+ #cat("Minimum samples required:", min_samples, "\n")
+ 
+#summary(n_expressed)
+ 
+#hist(n_expressed,
+
+      #breaks = 50,
+
+      #main = "Number of samples with expression > 0 per gene",
+
+      #xlab = "Number of samples")
+```
+
+
+HIER CODE NOCH SäUBERN:
+
+Filtering
+
+```{r}
+min(tcga_exp)
+```
+
+a) Low-expression
+```{r}
+  
+threshold <- -9.96  
+  
+low_expr_fraction <- rowMeans(tcga_exp <= threshold)  
+  
+tcga_exp_filtered <- tcga_exp[low_expr_fraction < 0.9, ]  
+```
+
+
+b) Low-variance filter
+
+```{r}
+
+# Varianz pro Gen berechnen
+gene_var <- apply(tcga_exp_filtered, 1, var)
+
+# Überblick anschauen
+summary(gene_var)
+hist(gene_var, breaks = 100)
+#Sehr viele Gene variieren kaum zwischen Samples (rechts)
+# Nur wenige Gene zeigen starke Unterschiede (links)
+
+#1st Quartile = 0.5742->alles darunter ist “sehr flach”-> 25% niedrigste Varianz entfernen
+var_threshold <- quantile(gene_var, 0.25)
+
+ #einen neuen Datensatz, in dem nur bestimmte Gene drin sind.
+tcga_exp_var_filtered <- tcga_exp_filtered[gene_var > var_threshold, ]
+tcga_exp_var_filtered
+```
+
+c) Cleaning summary
+
+```{r}
+# Anzahl Gene am Anfang
+n_genes_start <- nrow(tcga_exp)
+
+# Nach Low Expression Filter
+n_after_lowexpr <- nrow(tcga_exp_filtered)
+
+# Nach Varianz Filter
+n_after_variance <- nrow(tcga_exp_var_filtered)
+
+filter_summary <- data.frame(
+  Step = c("Original", "After low expression filter", "After variance filter"),
+  Genes = c(n_genes_start, n_after_lowexpr, n_after_variance))
+
+filter_summary
+
+#Prozent berechnen
+filter_summary$Percentage_remaining <- round(
+  (filter_summary$Genes / n_genes_start) * 100, 2)
+
+filter_summary
+```
+
+
+
+
+# Cleaning: THCA tumor-normal dataset
+
+```{r}
+library(ggplot2)
+library(reshape2)
+```
+
+THCA data extract
+```{r}
+# THCA-Datensatz aus tcga_tumor_norm holen
+thca <- tcga_tumor_norm[["THCA"]]
+
+# Tumor- und Normaldaten getrennt speichern
+thca_tumor <- thca[["tumor"]]   #tumor: Genexpression von Tumorproben
+thca_normal <- thca[["normal"]]    #normal: Genexpression von gesunden Proben
+
+# gene_names_tumor / gene_names_normal speichern
+gene_names_tumor <- rownames(thca_tumor)
+ gene_names_normal <- rownames(thca_normal)
+```
+
+
+Clean gene IDs
+a) THCA Tumor
+```{r}
+gene_names_tumor <- rownames(thca_tumor)
+ 
+gene_symbols_tumor <- sub(".*\\|", "", gene_names_tumor)
+ 
+gene_symbols_tumor[gene_symbols_tumor == "" | is.na(gene_symbols_tumor)] <-
+
+   gene_names_tumor[gene_symbols_tumor == "" | is.na(gene_symbols_tumor)]
+ 
+gene_symbols_tumor_unique <- make.unique(gene_symbols_tumor)
+ 
+rownames(thca_tumor) <- gene_symbols_tumor_unique
+```
+
+
+b) THCA Normal
+```{r}
+gene_names_normal <- rownames(thca_normal)
+ 
+gene_symbols_normal <- sub(".*\\|", "", gene_names_normal)
+ 
+gene_symbols_normal[gene_symbols_normal == "" | is.na(gene_symbols_normal)] <-
+
+   gene_names_normal[gene_symbols_normal == "" | is.na(gene_symbols_normal)]
+ 
+gene_symbols_normal_unique <- make.unique(gene_symbols_normal)
+ 
+rownames(thca_normal) <- gene_symbols_normal_unique
+```
+
+c) Kontrolle
+```{r}
+sum(duplicated(rownames(thca_tumor)))
+
+ sum(duplicated(rownames(thca_normal)))
+```
+
+d) Visualize gene ID cleaning
+```{r}
+ 
+gene_id_comparison <- data.frame(
+
+   Before = gene_names_tumor[1:8],
+
+   After = rownames(thca_tumor)[1:8]
+
+ )
+ 
+knitr::kable(
+
+   gene_id_comparison,
+
+   caption = "Gene IDs before and after cleaning"
+
+ )
+```
+
+Dimensionen vor Cleaning
+```{r}
+dim(thca_tumor)
+dim(thca_normal)
+```
+
+Missing Values prüfen
+```{r}
+sum(is.na(thca_tumor))
+sum(is.na(thca_normal))
+```
+
+Match genes between tumor and normal
+```{r}
+common_genes <- intersect(rownames(thca_tumor), rownames(thca_normal))
+
+thca_tumor <- thca_tumor[common_genes, ]
+thca_normal <- thca_normal[common_genes, ]
+
+thca_normal <- thca_normal[rownames(thca_tumor), ]
+all(rownames(thca_tumor) == rownames(thca_normal))   #true sagt, Reihenfolge passt
+```
+
+
+Filtering
+
+a) Violin-QC before filtering
+```{r}
+
+# Tumor und Normal zusammenführen
+
+thca_combined <- cbind(thca_tumor, thca_normal)
+ 
+# Info, welches Sample Tumor oder Normal ist
+
+sample_group <- data.frame(
+
+  sample = colnames(thca_combined),
+
+  group = c(rep("Tumor", ncol(thca_tumor)),
+
+            rep("Normal", ncol(thca_normal)))
+
+)
+ 
+# Daten ins long format bringen
+
+expr_long <- melt(as.matrix(thca_combined))
+
+colnames(expr_long) <- c("gene", "sample", "expression")
+ 
+# Gruppenzugehörigkeit hinzufügen
+
+expr_long <- merge(expr_long, sample_group, by = "sample")
+ 
+# Violinplot
+
+ggplot(expr_long, aes(x = group, y = expression)) +
+
+  geom_violin(trim = TRUE) +
+
+  geom_boxplot(width = 0.1, outlier.shape = NA) +
+
+  geom_hline(yintercept = 0, linetype = "dashed") +
+
+  theme_bw() +
+
+  labs(
+
+    title = "Violin-QC: THCA tumor vs normal expression",
+
+    x = "Sample group",
+
+    y = "log2(TPM)"
+
+  )
+
+```
+
+b) Low-expression filter based on Violin-QC
+```{r}
+
+# Aus dem Violinplot: Werte unter/um 0 gehören zum low-expression Bereich
+
+ expr_threshold <- 0
+ 
+# Mindestanzahl Samples: Gen muss in mindestens 10% der Tumor- ODER Normalproben exprimiert sein
+
+ min_tumor_samples  <- ceiling(0.10 * ncol(thca_tumor))
+
+ min_normal_samples <- ceiling(0.10 * ncol(thca_normal))
+ 
+# Für jedes Gen zählen, in wie vielen Samples es über dem Threshold liegt
+
+ n_expr_tumor  <- rowSums(thca_tumor > expr_threshold, na.rm = TRUE)
+
+ n_expr_normal <- rowSums(thca_normal > expr_threshold, na.rm = TRUE)
+ 
+# Gen behalten, wenn es in Tumor ODER Normal ausreichend exprimiert ist
+
+ keep_genes <- (n_expr_tumor >= min_tumor_samples) |
+
+               (n_expr_normal >= min_normal_samples)
+ 
+# Filter anwenden
+
+ thca_tumor_clean  <- thca_tumor[keep_genes, ]
+
+ thca_normal_clean <- thca_normal[keep_genes, ]
+
+# Kontrolle
+
+ cat("Original genes:", nrow(thca_tumor), "\n")
+
+ cat("Filtered genes:", nrow(thca_tumor_clean), "\n")
+
+ cat("Removed genes:", sum(!keep_genes), "\n")
+
+ cat("Minimum tumor samples:", min_tumor_samples, "\n")
+
+ cat("Minimum normal samples:", min_normal_samples, "\n")
+```
+
+c) Visualize filtering result
+```{r}
+
+filter_summary <- data.frame(
+
+   Status = c("Kept genes", "Removed genes"),
+
+   Number = c(sum(keep_genes), sum(!keep_genes))
+
+ )
+ 
+ggplot(filter_summary, aes(x = Status, y = Number)) +
+
+   geom_col() +
+
+   theme_bw() +
+
+   labs(
+
+     title = "Low-expression filtering result",
+
+     x = "",
+
+     y = "Number of genes"
+
+   )
+```
+
+d) Histogram: number of samples in which each gene is expressed
+```{r}
+
+expr_count_df <- data.frame(
+
+  n_expressed = pmax(n_expr_tumor, n_expr_normal)
+
+)
+ 
+ggplot(expr_count_df, aes(x = n_expressed)) +
+
+  geom_histogram(bins = 50) +
+
+  geom_vline(xintercept = min_tumor_samples, linetype = "dashed") +
+
+  theme_bw() +
+
+  labs(
+
+    title = "Number of samples with expression > 0 per gene",
+
+    x = "Maximum number of expressed samples in tumor or normal",
+
+    y = "Number of genes"
+
+  )
+```
+
+e) Cleaning summary table
+```{r}
+cleaning_summary_thca <- data.frame(
+
+  Step = c("Original tumor",
+
+           "Original normal",
+
+           "After matching genes - tumor",
+
+           "After matching genes - normal",
+
+           "After low-expression filter - tumor",
+
+           "After low-expression filter - normal"),
+
+  Genes = c(nrow(thca[["tumor"]]),
+
+            nrow(thca[["normal"]]),
+
+            nrow(thca_tumor),
+
+            nrow(thca_normal),
+
+            nrow(thca_tumor_clean),
+
+            nrow(thca_normal_clean))
+
+)
+ 
+cleaning_summary_thca$Percentage <- round(
+
+  cleaning_summary_thca$Genes / cleaning_summary_thca$Genes[1] * 100, 2
+
+)
+ 
+knitr::kable(cleaning_summary_thca,
+
+             caption = "Summary of THCA cleaning steps")
+ 
+```
+
+LÖSCHEN???
+```{r}
+#Low-expression Gene entfernen: Gene, die fast überall nicht exprimiert sind, enthalten kaum sinnvolle biologische Information. Sie können später nur Rauschen erzeugen
+
+threshold <- -9.96
+
+keep_genes <- (rowMeans(thca_tumor <= threshold) < 0.9) &
+              (rowMeans(thca_normal <= threshold) < 0.9)
+
+#„Genes were removed if they showed low expression (≤ -9.96) in more than 90% of samples, as these genes are unlikely to be biologically informative.“
+
+thca_tumor_clean <- thca_tumor[keep_genes, ]
+thca_normal_clean <- thca_normal[keep_genes, ]
+
+
+cleaning_summary_thca <- data.frame(
+  Step = c("Original tumor",
+           "Original normal",
+           "After matching genes - tumor",
+           "After matching genes - normal",
+           "After low-expression filter - tumor",
+           "After low-expression filter - normal"),
+  Genes = c(nrow(thca[["tumor"]]),
+            nrow(thca[["normal"]]),
+            nrow(thca_tumor),
+            nrow(thca_normal),
+            nrow(thca_tumor_clean),
+            nrow(thca_normal_clean))
+)
+
+cleaning_summary_thca
+
+# Prozent relativ zum Original berechnen
+cleaning_summary_thca$Percentage <- round(
+  cleaning_summary_thca$Genes / cleaning_summary_thca$Genes[1] * 100, 2
+)
+
+cleaning_summary_thca
+```
+
+
+
+# Cleaning: THCA clinical data
+```{r}
+# Struktur anschauen
+thca_clinical <- thca[["clinical"]]
+
+str(thca_clinical)
+summary(thca_clinical)
+
+# Missing Values prüfen
+sum(is.na(thca_clinical))
+colSums(is.na(thca_clinical))
+
+# Datentypen checken
+sapply(thca_clinical, class)
+```
+
+# Cleaning: THCA proteome data
+```{r}
+names(tcga_tumor_norm)
+names(thca)
+
+# Proteom-Daten aus THCA holen
+thca_prot <- thca[["proteome"]]
+
+# Struktur anschauen
+dim(thca_prot)
+str(thca_prot)
+head(thca_prot)
+
+# No further proteome cleaning was performed at this step because
+# the THCA proteome dataset does not contain usable protein measurements.
+```
+
+
+
+
+```
+
