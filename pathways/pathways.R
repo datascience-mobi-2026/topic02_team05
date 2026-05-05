@@ -1,4 +1,6 @@
 install.packages("msigdbr")
+install.packages("pheatmap")
+
 
 #liste der suchbeggriffe
 source("pathways/Literatur_Suchbegriffe.R")
@@ -63,44 +65,136 @@ saveRDS(
 #entferne reduntante genesets
 genesets_lit <- genesets_lit[!duplicated(names(genesets_lit))]
 
+#jaccard Funktion
+ jaccard <- function(a, b) {
+     length(intersect(a, b)) / # Intersect : Schnittmenge
+         length(union(a, b)) # union: Vereinigungsmenge
+ }
+ 
+ 
+ # jaccard Matrix
+  jaccard_matrix <- outer(
+      
+        # Iterarion von outer() über alle spalten / zeilen Namen (pathways)
+        names(genesets_lit),
+      names(genesets_carl$genesets),
+     
+        # Anwendung der Funktionen auf alle Kombinationen der Gene Sets
+        Vectorize(function(lit_name, carl_name) {
+            
+              jaccard(
+                  genesets_lit[[lit_name]], # rausziehen des Genesets aus dem jeweiligen Pathway
+                  genesets_carl$genesets[[carl_name]]
+                )
+            
+            })
+    )
+
+rownames(jaccard_matrix) <- names(genesets_lit)
+colnames(jaccard_matrix) <- names(genesets_carl$genesets)
+ 
+# Overlap Coefficient
+ overlap_coefficient <- function(a, b) {
+     length(intersect(a, b)) / min(length(a), length(b))
+   }
+# Overlap Matrix
+   overlap_matrix <- outer(
+       names(genesets_lit),
+       names(genesets_carl$genesets),
+       Vectorize(function(lit_name, carl_name) {
+           overlap_coefficient(
+               genesets_lit[[lit_name]],
+               genesets_carl$genesets[[carl_name]]
+             )
+         })
+     )
+ rownames(overlap_matrix) <- names(genesets_lit)
+ colnames(overlap_matrix) <- names(genesets_carl$genesets)
+
+library(pheatmap)
+#heatmaps
+
+pheatmap(
+     jaccard_matrix[
+         apply(jaccard_matrix, 1, max) >= 0.25,
+       ],
+     cluster_rows = TRUE,
+     cluster_cols = TRUE,
+     main = "Jaccard similarity between literature and hallmark gene sets",
+     legend = TRUE,
+     color = colorRampPalette(
+         c("antiquewhite", "orange", "red", "darkred")
+       )(100)
+   )
+
+pheatmap(
+     overlap_matrix[
+         apply(overlap_matrix, 1, max) < 0.7,
+       ],
+    cluster_rows = TRUE,
+     cluster_cols = TRUE,
+     show_rownames = FALSE,
+     main = "Overlap coefficient between literature and hallmark gene sets",
+     legend = TRUE,
+     color = colorRampPalette(
+         c("antiquewhite", "orange", "red", "darkred")
+       )(100)
+   )
+
+
+
+
+
+
 #Redundanzen löschen
-# Funktion: Jaccard similarity
-jaccard <- function(a, b) {
-  length(intersect(a, b)) / length(union(a, b))
-}
 
-# Literatur-Sets behalten, wenn sie nicht zu ähnlich zu Carl-Sets sind
 keep_lit <- sapply(genesets_lit, function(lit_set) {
-  
-  max_overlap <- max(sapply(genesets_carl$genesets, function(carl_set) {
-    jaccard(lit_set, carl_set)
-  }))
-  
-  max_overlap < 0.2   # Schwelle: unter 50% Ähnlichkeit behalten
-})
+     
+      max_jaccard <- max(sapply(
+           genesets_carl$genesets,
+           
+             function(carl_set) {
+                 jaccard(lit_set, carl_set)
+               }
+         ))
+      
+         max_jaccard < 0.25
+     })
 
-genesets_lit_filtered <- genesets_lit[keep_lit]
+genesets_lit_jaccard <- genesets_lit[keep_lit]
 
-#mergen der listen
-genesets_final <- c(
-  genesets_carl$genesets,
-  genesets_lit_filtered
-)
+# Literatur-Sets behalten mit overlap < 0,7
+ keep_lit <- sapply(genesets_lit_jaccard, function(lit_set) {
+     
+       max_overlap <- max(sapply(
+           genesets_carl$genesets,
+           
+             function(carl_set) {
+                 overlap_coefficient(lit_set, carl_set)
+               }
+         ))
+       
+         max_overlap < 0.7
+     })
 
-length(genesets_final)
+ genesets_lit_jaccard_overlap <- genesets_lit_jaccard[keep_lit]
+  #mergen der listen
+    genesets_final <- c(
+        genesets_carl$genesets,
+        genesets_lit_jaccard_overlap
+      )
+  genesets_final_formatiert <- list(
+      genesets = genesets_final,
+      description = rep(NA, length(genesets_final))
+    )
+  names(genesets_final_formatiert$description) <- names(genesets_final)
+  #speichern
+    saveRDS(
+        genesets_final,
+        file = "pathways/genesets_final.rds"
+      )
 
-#liste formatieren tum carl look
-genesets_final_formatiert <- list(
-  genesets = genesets_final,
-  description = rep(NA, length(genesets_final))
-)
-names(genesets_final_formatiert$description) <- names(genesets_final)
 
-#speichern
-saveRDS(
-  genesets_final,
-  file = "pathways/genesets_final.rds"
-)
 
 #-----------test code für die console----------
 
