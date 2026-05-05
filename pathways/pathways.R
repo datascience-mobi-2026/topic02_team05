@@ -54,6 +54,12 @@ for(term in search_terms){
   )
 }
 
+#speichern
+saveRDS(
+  genesets_lit,
+  file = "pathways/genesets_lit.rds"
+)
+
 #entferne reduntante genesets
 genesets_lit <- genesets_lit[!duplicated(names(genesets_lit))]
 
