@@ -310,6 +310,14 @@ filter_summary
 ```
 
 
+# Save cleaned datasets
+
+```{r}
+saveRDS(tcga_exp_var_filtered, "tcga_exp_clean_final.rds")
+saveRDS(tcga_annot_clean, "tcga_annot_clean_final.rds")
+```
+
+
 
 
 # Cleaning: THCA tumor-normal dataset
