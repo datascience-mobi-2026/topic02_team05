@@ -249,18 +249,42 @@ b) Low-variance filter
 # Varianz pro Gen berechnen
 gene_var <- apply(tcga_exp_filtered, 1, var)
 
-# Überblick anschauen
-summary(gene_var)
-hist(gene_var, breaks = 100)
-#Sehr viele Gene variieren kaum zwischen Samples (rechts)
-# Nur wenige Gene zeigen starke Unterschiede (links)
-
-#1st Quartile = 0.5742->alles darunter ist “sehr flach”-> 25% niedrigste Varianz entfernen
+# Threshold bestimmen (25% niedrigste Varianz entfernen)
 var_threshold <- quantile(gene_var, 0.25)
 
- #einen neuen Datensatz, in dem nur bestimmte Gene drin sind.
+# Histogramm
+hist(
+  gene_var,
+  breaks = 100,
+  col = "skyblue",
+  border = "white",
+  main = "Distribution of Gene Variance",
+  xlab = "Gene Variance",
+  ylab = "Number of Genes",
+  cex.main = 1.4,
+  cex.lab = 1.2
+)
+
+# Linie für den Threshold
+abline(
+  v = var_threshold,
+  col = "red",
+  lwd = 3,
+  lty = 2
+)
+
+# Text zur Linie
+text(
+  x = var_threshold,
+  y = par("usr")[4] * 0.9,
+  labels = paste("25% cutoff =", round(var_threshold, 2)),
+  col = "red",
+  pos = 4,
+  cex = 1
+)
+
+# Gene mit genügend Varianz behalten
 tcga_exp_var_filtered <- tcga_exp_filtered[gene_var > var_threshold, ]
-tcga_exp_var_filtered
 ```
 
 c) Cleaning summary
@@ -509,7 +533,6 @@ Filtering
 
 a) Violin-QC before filtering
 
-
 ```{r}
 
 # Tumor und Normal zusammenführen
@@ -540,26 +563,99 @@ expr_long <- merge(expr_long, sample_group, by = "sample")
  
 # Violinplot
 
-ggplot(expr_long, aes(x = group, y = expression)) +
+ggplot(expr_long, aes(x = group, y = expression, fill = group)) +
 
-  geom_violin(trim = TRUE) +
+  geom_violin(
 
-  geom_boxplot(width = 0.1, outlier.shape = NA) +
+    trim = TRUE,
 
-  geom_hline(yintercept = 0, linetype = "dashed") +
+    alpha = 0.8,
 
-  theme_bw() +
+    color = "#240046"
+
+  ) +
+
+  geom_boxplot(
+
+    width = 0.12,
+
+    outlier.shape = NA,
+
+    alpha = 0.9,
+
+    fill = "#4CC9F0",
+
+    color = "black"
+
+  ) +
+
+  geom_hline(
+
+    yintercept = 0,
+
+    linetype = "dashed",
+
+    color = "#F72585",
+
+    linewidth = 1
+
+  ) +
+
+  scale_fill_manual(values = c(
+
+    "Tumor" = "#7B2CBF",
+
+    "Normal" = "#F72585"
+
+  )) +
+
+  theme_bw(base_size = 14) +
+
+  theme(
+
+    plot.title = element_text(
+
+      face = "bold",
+
+      size = 16,
+
+      hjust = 0.5,
+
+      color = "#3A0CA3"
+
+    ),
+
+    axis.title = element_text(
+
+      face = "bold",
+
+      color = "#240046"
+
+    ),
+
+    axis.text = element_text(
+
+      color = "black"
+
+    ),
+
+    legend.position = "none",
+
+    panel.grid.major = element_line(color = "grey85"),
+
+    panel.grid.minor = element_blank()
+
+  ) +
 
   labs(
 
-    title = "Violin-QC: THCA tumor vs normal expression",
+    title = "Violin-QC: THCA Tumor vs Normal Expression",
 
-    x = "Sample group",
+    x = "Sample Group",
 
     y = "log2(TPM)"
 
   )
-
 ```
 
 b) Low-expression filter based on Violin-QC
@@ -604,61 +700,6 @@ b) Low-expression filter based on Violin-QC
  cat("Minimum tumor samples:", min_tumor_samples, "\n")
 
  cat("Minimum normal samples:", min_normal_samples, "\n")
-```
-
-c) Visualize filtering result
-```{r}
-filter_summary <- data.frame(
-
-   Status = c("Kept genes", "Removed genes"),
-
-   Number = c(sum(keep_genes), sum(!keep_genes))
-
- )
- 
-ggplot(filter_summary, aes(x = Status, y = Number)) +
-
-   geom_col() +
-
-   theme_bw() +
-
-   labs(
-
-     title = "Low-expression filtering result",
-
-     x = "",
-
-     y = "Number of genes"
-
-   )
-```
-
-d) Histogram: number of samples in which each gene is expressed
-```{r}
-
-expr_count_df <- data.frame(
-
-  n_expressed = pmax(n_expr_tumor, n_expr_normal)
-
-)
- 
-ggplot(expr_count_df, aes(x = n_expressed)) +
-
-  geom_histogram(bins = 50) +
-
-  geom_vline(xintercept = min_tumor_samples, linetype = "dashed") +
-
-  theme_bw() +
-
-  labs(
-
-    title = "Number of samples with expression > 0 per gene",
-
-    x = "Maximum number of expressed samples in tumor or normal",
-
-    y = "Number of genes"
-
-  )
 ```
 
 e) Cleaning summary barplot
