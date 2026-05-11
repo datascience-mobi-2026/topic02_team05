@@ -143,20 +143,11 @@ Missing values checken
 sum(is.na(tcga_exp))
 # 0 -> keine missing values
 ```
-```{r}
-#Violinplot ausprobieren
+#Violinplot
 
-library(ggplot2)
-library(Matrix)
-
-# counts einlesen
-# Beispiel:
-# counts <- read.csv("counts_matrix.csv", row.names = 1, check.names = FALSE)
-
-min_samples <- 50
-```
 #QC-Werte berechnen
 ```{r}
+#Diese Zeile zählt für jedes Sample, wie viele Gene einen Wert größer als 0 haben. Da Samples in den Spalten stehen, benutzen wir colSums().
 total_counts <- colSums(tcga_exp)
 n_genes_expressed <- colSums(tcga_exp > 0)
 
@@ -238,10 +229,14 @@ ggplot(qc_df, aes(x = "All samples", y = n_genes_expressed)) +
 ```
 #Low-expression Filter
 ```{r}
+#Mit min_samples <- 50 behalten wir nur Gene, die in mindestens 50 Samples exprimiert sind.
+min_samples <- 50
+#Hier zählen wir nicht mehr pro Sample, sondern pro Gen. Also: In wie vielen Samples ist jedes Gen exprimiert
 gene_expressed_in <- rowSums(tcga_exp > 0)
 
 genes_keep <- gene_expressed_in >= min_samples
 
+#Damit entfernen wir Gene, die fast überall 0 sind. Diese Gene liefern wenig Information und können Noise in späteren Analysen erhöhen.
 tcga_exp_filtered <- tcga_exp[genes_keep, ]
 ```
 
