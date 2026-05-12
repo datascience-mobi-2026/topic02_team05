@@ -6,8 +6,6 @@ install.packages("pheatmap")
 source("pathways/Literatur_Suchbegriffe.R")
 
 #carls gene set
-genesets_carl <- readRDS("pathways/hallmarks_genesets (1).rds")
-
 #ganze pathway library
 library(msigdbr)
 
