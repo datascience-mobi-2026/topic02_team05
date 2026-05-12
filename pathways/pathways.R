@@ -64,14 +64,14 @@ saveRDS(
 
 #entferne reduntante genesets
 genesets_lit <- genesets_lit[!duplicated(names(genesets_lit))]
+ 
 
 #jaccard Funktion
- jaccard <- function(a, b) {
-     length(intersect(a, b)) / # Intersect : Schnittmenge
-         length(union(a, b)) # union: Vereinigungsmenge
- }
- 
- 
+jaccard <- function(a, b) {
+  length(intersect(a, b)) / # Intersect : Schnittmenge
+    length(union(a, b)) # union: Vereinigungsmenge
+}
+
  # jaccard Matrix
   jaccard_matrix <- outer(
       
@@ -116,10 +116,12 @@ library(pheatmap)
 
 pheatmap(
      jaccard_matrix[
-         apply(jaccard_matrix, 1, max) >= 0.25,
+         apply(jaccard_matrix, 1, max) >= 0.17,
        ],
      cluster_rows = TRUE,
      cluster_cols = TRUE,
+     treeheight_row = 0,
+     treeheight_col = 0,
      main = "Jaccard similarity between literature and hallmark gene sets",
      legend = TRUE,
      color = colorRampPalette(
@@ -133,6 +135,8 @@ pheatmap(
        ],
     cluster_rows = TRUE,
      cluster_cols = TRUE,
+    treeheight_row = 0,
+    treeheight_col = 0,
      show_rownames = FALSE,
      main = "Overlap coefficient between literature and hallmark gene sets",
      legend = TRUE,
@@ -141,6 +145,80 @@ pheatmap(
        )(100)
    )
 
+
+# JACCARDS plotten
+# maximalen Jaccard pro Literatur-Set berechnen
+
+max_jaccard <- sapply(
+  genesets_lit,
+  function(lit_set) {
+    
+    max(sapply(
+      genesets_carl$genesets,
+      
+      function(carl_set) {
+        jaccard(lit_set, carl_set)
+      }
+    ))
+  }
+)
+
+# sortieren (hoch -> niedrig)
+max_jaccard_sorted <- sort(max_jaccard, decreasing = TRUE)
+
+# Plot
+plot(
+  max_jaccard_sorted,
+  type = "l",      # Linie
+  lwd = 3,
+  col = "darkred",
+  xlab = "Literature gene sets (sorted)",
+  ylab = "Maximum Jaccard similarity",
+  main = "Maximum Jaccard similarity to Carl gene sets"
+)
+
+# Threshold einzeichnen
+abline(h = 0.17, col = "blue", lty = 2, lwd = 2)
+
+#OVERLAPS plotten
+# maximalen overlap coefficient pro Literatur-Set berechnen
+
+max_overlap <- sapply(
+  genesets_lit_jaccard,
+  
+  function(lit_set) {
+    
+    max(sapply(
+      genesets_carl$genesets,
+      
+      function(carl_set) {
+        overlap_coefficient(lit_set, carl_set)
+      }
+    ))
+  }
+)
+
+# sortieren
+max_overlap_sorted <- sort(max_overlap, decreasing = TRUE)
+
+# Plot
+plot(
+  max_overlap_sorted,
+  type = "l",
+  lwd = 3,
+  col = "darkred",
+  xlab = "Literature gene sets (sorted)",
+  ylab = "Maximum overlap coefficient",
+  main = "Maximum overlap coefficient to Carl gene sets"
+)
+
+# Threshold
+abline(
+  h = 0.7,
+  col = "blue",
+  lty = 2,
+  lwd = 2
+)
 
 
 
@@ -158,7 +236,7 @@ keep_lit <- sapply(genesets_lit, function(lit_set) {
                }
          ))
       
-         max_jaccard < 0.25
+         max_jaccard < 0.17
      })
 
 genesets_lit_jaccard <- genesets_lit[keep_lit]
@@ -178,10 +256,11 @@ genesets_lit_jaccard <- genesets_lit[keep_lit]
      })
 
  genesets_lit_jaccard_overlap <- genesets_lit_jaccard[keep_lit]
+ 
   #mergen der listen
     genesets_final <- c(
         genesets_carl$genesets,
-        genesets_lit_jaccard_overlap
+        genesets_lit_jaccard
       )
   genesets_final_formatiert <- list(
       genesets = genesets_final,
@@ -194,7 +273,29 @@ genesets_lit_jaccard <- genesets_lit[keep_lit]
         file = "pathways/genesets_final.rds"
       )
 
-
+#Barplots
+    geneset_counts <- c(
+      Literature = length(genesets_lit),
+      Jaccard = length(genesets_lit_jaccard),
+      Hallmarks = length(genesets_carl$genesets)
+    )
+    
+    bp <- barplot(
+      geneset_counts,
+      ylim = c(0, max(geneset_counts) * 1.15),
+      main = "Gene Sets Cleaning",
+      ylab = "Number of gene sets",
+      col = c("grey", "seashell4", "seashell4"),
+      las = 2
+    )
+    
+    text(
+      x = bp,
+      y = geneset_counts,
+      labels = geneset_counts,
+      pos = 3,
+      cex = 0.9
+    )
 
 #-----------test code für die console----------
 
