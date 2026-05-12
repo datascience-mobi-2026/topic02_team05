@@ -129,5 +129,84 @@ Beispiele gemeinsamer Gene/Proteine:
 
 
 
+```{r}
+library(ggplot2)
+
+# Datensatz
+overlap_df <- data.frame(
+  
+  Type = c(
+    "Tumor RNA samples",
+    "Proteome samples",
+    "Matched tumor samples",
+    "RNA genes",
+    "Proteins",
+    "Shared genes/proteins"
+  ),
+  
+  Count = c(
+    59,
+    54,
+    54,
+    19624,
+    390,
+    361
+  ),
+  
+  Group = c(
+    "Samples",
+    "Samples",
+    "Samples",
+    "Features",
+    "Features",
+    "Features"
+  )
+)
+
+# Reihenfolge festlegen
+overlap_df$Group <- factor(
+  overlap_df$Group,
+  levels = c("Samples", "Features")
+)
+
+# Plot
+ggplot(overlap_df,
+       aes(x = Count,
+           y = reorder(Type, Count),
+           fill = Group)) +
+  
+  geom_col(width = 0.7) +
+  
+  geom_text(
+    aes(label = Count),
+    hjust = -0.15,
+    size = 5
+  ) +
+  
+  facet_wrap(
+    ~ Group,
+    scales = "free",
+    ncol = 1
+  ) +
+  
+  scale_x_continuous(
+    expand = expansion(mult = c(0, 0.15))
+  ) +
+  
+  labs(
+    title = "RNA–Proteome dataset overlap",
+    x = "Count",
+    y = ""
+  ) +
+  
+  theme_minimal(base_size = 14) +
+  
+  theme(
+    legend.position = "none",
+    strip.text = element_text(face = "bold", size = 14),
+    plot.title = element_text(face = "bold", size = 20),
+    panel.grid.major.y = element_blank()
+  )
+```
 
 
