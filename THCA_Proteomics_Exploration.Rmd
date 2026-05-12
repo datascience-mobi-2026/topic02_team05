@@ -1,0 +1,212 @@
+---
+title: "RNA_Protein_Integration"
+author: "Gruppe 5"
+date: "2026-05-12"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## R Markdown
+
+This is an R Markdown document. Markdown is a simple formatting syntax for authoring HTML, PDF, and MS Word documents. For more details on using R Markdown see <http://rmarkdown.rstudio.com>.
+
+When you click the **Knit** button a document will be generated that includes both content as well as the output of any embedded R code chunks within the document. You can embed an R code chunk like this:
+
+```{r cars}
+summary(cars)
+```
+
+## Including Plots
+
+You can also embed plots, for example:
+
+```{r pressure, echo=FALSE}
+plot(pressure)
+```
+
+Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.
+
+```{r}
+tcga_tumor_norm <- readRDS(file.choose())
+```
+
+
+```{r}
+# THCA-Datensatz auswählen
+thca <- tcga_tumor_norm[["THCA"]]
+
+# RNA-Daten: Tumor und Normal
+thca_tumor  <- thca[["tumor"]]
+thca_normal <- thca[["normal"]]
+
+# Proteomdaten
+thca_prot <- thca[["proteome"]]
+
+
+# 1) Anzahl der Samples und Features anschauen
+dim(thca_tumor)   # RNA Tumor: Gene x Samples
+dim(thca_normal)  # RNA Normal: Gene x Samples
+dim(thca_prot)    # Proteom: Proteine x Samples
+
+
+# 2) Sample-Overlap prüfen
+# Frage: Welche Proteom-Samples haben auch passende RNA-Tumor-Samples?
+matched_tumor_samples <- intersect(
+  colnames(thca_tumor),
+  colnames(thca_prot)
+)
+
+length(matched_tumor_samples)
+
+
+# Frage: Gibt es Proteom-Samples, die zu Normal-Samples passen?
+matched_normal_samples <- intersect(
+  colnames(thca_normal),
+  colnames(thca_prot)
+)
+
+length(matched_normal_samples)
+
+
+# 3) Gene-/Protein-Namen vorbereiten
+# RNA-Gene haben Format: ENSG00000...|GENENAME
+# Deshalb wird nur der Genname nach dem "|" behalten
+rna_genes_clean <- sub(".*\\|", "", rownames(thca_tumor))
+
+# Proteomdaten verwenden bereits Gen-/Protein-Namen
+prot_genes <- rownames(thca_prot)
+
+
+# 4) Gene-/Protein-Overlap berechnen
+# Frage: Welche Gene sind sowohl in RNA als auch im Proteom vorhanden?
+common_genes <- intersect(
+  rna_genes_clean,
+  prot_genes
+)
+
+length(common_genes)
+
+head(common_genes)
+```
+
+# Ergebnisse der Datenexploration
+
+# RNA Tumor-Daten:
+19,624 Gene wurden in 59 Tumor-Samples gemessen
+[1] 19624 59
+
+# RNA Normal-Daten:
+ebenfalls 19,624 Gene in 59 Normal-Samples
+[1] 19624 59
+
+# Proteomdaten:
+390 Proteine wurden in 54 Samples gemessen
+[1] 390 54
+
+
+# Sample-Overlap
+
+54 Proteom-Samples stimmen mit Tumor-RNA-Samples überein
+→ Proteomdaten gehören also zu Tumorproben
+[1] 54
+
+Kein Overlap zwischen Proteomdaten und Normal-Samples
+→ für Normalgewebe liegen keine passenden Proteomdaten vor
+[1] 0
+
+
+#Gene-/Protein-Overlap
+
+Nach Anpassung der RNA-Gene-IDs konnten
+361 gemeinsame Gene/Proteine identifiziert werden
+[1] 361
+
+Beispiele gemeinsamer Gene/Proteine:
+[1] "TIGAR"   "RAD23A"  "PKMYT1"  "RPS6KB1" "PTGS2"   "TRIM25"
+
+
+
+```{r}
+library(ggplot2)
+
+# Datensatz
+overlap_df <- data.frame(
+  
+  Type = c(
+    "Tumor RNA samples",
+    "Proteome samples",
+    "Matched tumor samples",
+    "RNA genes",
+    "Proteins",
+    "Shared genes/proteins"
+  ),
+  
+  Count = c(
+    59,
+    54,
+    54,
+    19624,
+    390,
+    361
+  ),
+  
+  Group = c(
+    "Samples",
+    "Samples",
+    "Samples",
+    "Features",
+    "Features",
+    "Features"
+  )
+)
+
+# Reihenfolge festlegen
+overlap_df$Group <- factor(
+  overlap_df$Group,
+  levels = c("Samples", "Features")
+)
+
+# Plot
+ggplot(overlap_df,
+       aes(x = Count,
+           y = reorder(Type, Count),
+           fill = Group)) +
+  
+  geom_col(width = 0.7) +
+  
+  geom_text(
+    aes(label = Count),
+    hjust = -0.15,
+    size = 5
+  ) +
+  
+  facet_wrap(
+    ~ Group,
+    scales = "free",
+    ncol = 1
+  ) +
+  
+  scale_x_continuous(
+    expand = expansion(mult = c(0, 0.15))
+  ) +
+  
+  labs(
+    title = "RNA–Proteome dataset overlap",
+    x = "Count",
+    y = ""
+  ) +
+  
+  theme_minimal(base_size = 14) +
+  
+  theme(
+    legend.position = "none",
+    strip.text = element_text(face = "bold", size = 14),
+    plot.title = element_text(face = "bold", size = 20),
+    panel.grid.major.y = element_blank()
+  )
+```
+
+
