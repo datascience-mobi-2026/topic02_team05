@@ -22,6 +22,10 @@ Note that the `echo = FALSE` parameter was added to the code chunk to prevent pr
 tcga_annot <- readRDS(file.choose())
 tcga_tumor_norm <- readRDS(file.choose())
 genesets <- readRDS(file.choose())
+```
+
+
+```{r} 
 tcga_exp <- readRDS(file.choose())
 ```
 
@@ -143,171 +147,464 @@ Missing values checken
 sum(is.na(tcga_exp))
 # 0 -> keine missing values
 ```
-
+a) Low-variance filter
 
 
 ```{r}
-#Zu viel Daten-klappt nicht.Einfach zur Übersicht
-# Filtering
-
- # Low-expression Filter basierend auf Violin-QC
- 
-#library(ggplot2)
-
- #library(reshape2)
-
- # A) Violin-QC
-
-
-#expr_long <- melt(as.matrix(tcga_exp))
-
- #colnames(expr_long) <- c("gene", "sample", "expression")
- 
-#ggplot(expr_long, aes(x = sample, y = expression)) +
-
-#   geom_violin(scale = "width") +
-
- #  geom_hline(yintercept = 0, linetype = "dashed") +
-
-  # theme_bw() +
-
-   #theme(
-
-    # axis.text.x = element_blank(),
-
-     #axis.ticks.x = element_blank()
-
-  # ) +
-
-   #labs(
-
-    # title = "Violin-QC: Expression distribution per sample",
-
-#     x = "Samples",
-
-    # y = "log2(TPM)"
-
-  # )
-
-
- # B) Low-expression Filter
- 
-# Nach Violin-QC:
-
- # log2(TPM) > 0 bedeutet ungefähr TPM > 1
-
- # Das ist eine häufig verwendete Schwelle für messbare Expression.
-
- #expr_threshold <- 0
- 
-# Für jedes Gen zählen:
-
- # In wie vielen Samples liegt die Expression über dem Threshold?
-
-# n_expressed <- rowSums(tcga_exp > expr_threshold, na.rm = TRUE)
- 
-# Gene behalten, wenn sie in mindestens 10% der Samples exprimiert sind.
-
- # Das ist keine zufällige Zahl: Die Idee ist ähnlich wie bei RNA-seq-Filtern,
-
- # z.B. edgeR filterByExpr: Gene müssen in einer sinnvollen Anzahl von Samples
-
- # ausreichend exprimiert sein.
-
-# min_samples <- ceiling(0.10 * ncol(tcga_exp))
- 
-#keep_genes <- n_expressed >= min_samples
- 
-#tcga_exp_filtered <- tcga_exp[keep_genes, ]
- 
-
- # C) Kontrolle
-
- 
-#cat("Original number of genes:", nrow(tcga_exp), "\n")
-
- #cat("Filtered number of genes:", nrow(tcga_exp_filtered), "\n")
-
- #cat("Removed genes:", sum(!keep_genes), "\n")
-
- #cat("Minimum samples required:", min_samples, "\n")
- 
-#summary(n_expressed)
- 
-#hist(n_expressed,
-
-      #breaks = 50,
-
-      #main = "Number of samples with expression > 0 per gene",
-
-      #xlab = "Number of samples")
-```
-
-
-HIER CODE NOCH SäUBERN:
-
-Filtering
-
-```{r}
-min(tcga_exp)
-```
-
-a) Low-expression
-```{r}
-  
-threshold <- -9.96  
-  
-low_expr_fraction <- rowMeans(tcga_exp <= threshold)  
-  
-tcga_exp_filtered <- tcga_exp[low_expr_fraction < 0.9, ]  
-```
-
-
-b) Low-variance filter
-
-```{r}
-
 # Varianz pro Gen berechnen
-gene_var <- apply(tcga_exp_filtered, 1, var)
 
-# Überblick anschauen
-summary(gene_var)
-hist(gene_var, breaks = 100)
-#Sehr viele Gene variieren kaum zwischen Samples (rechts)
-# Nur wenige Gene zeigen starke Unterschiede (links)
+gene_var <- apply(tcga_exp, 1, var)
 
-#1st Quartile = 0.5742->alles darunter ist “sehr flach”-> 25% niedrigste Varianz entfernen
+# Threshold bestimmen: 25% niedrigste Varianz entfernen
+
 var_threshold <- quantile(gene_var, 0.25)
 
- #einen neuen Datensatz, in dem nur bestimmte Gene drin sind.
-tcga_exp_var_filtered <- tcga_exp_filtered[gene_var > var_threshold, ]
-tcga_exp_var_filtered
+# Histogramm
+
+hist(
+
+  gene_var,
+
+  breaks = 100,
+
+  col = "skyblue",
+
+  border = "white",
+
+  main = "Distribution of Gene Variance",
+
+  xlab = "Gene Variance",
+
+  ylab = "Number of Genes",
+
+  cex.main = 1.4,
+
+  cex.lab = 1.2
+
+)
+
+# Linie für den Threshold
+
+abline(
+
+  v = var_threshold,
+
+  col = "red",
+
+  lwd = 3,
+
+  lty = 2
+
+)
+
+# Text zur Linie
+
+text(
+
+  x = var_threshold,
+
+  y = par("usr")[4] * 0.9,
+
+  labels = paste("25% cutoff =", round(var_threshold, 2)),
+
+  col = "red",
+
+  pos = 4,
+
+  cex = 1
+
+)
+
+# Gene mit genügend Varianz behalten
+
+tcga_exp_var_filtered <- tcga_exp[gene_var > var_threshold, ]
+```
+
+
+#Violinplot
+
+#QC-Werte berechnen
+
+```{r}
+# QC nach Variance Filtering
+# Diese Zeile zählt für jedes Sample, wie viele Gene einen Wert größer als 0 haben.
+# Da Samples in den Spalten stehen, benutzen wir colSums().
+
+total_counts <- colSums(tcga_exp_var_filtered)  # gesamte Expression pro Sample
+
+n_genes_expressed <- colSums(tcga_exp_var_filtered > 0)
+
+qc_df <- data.frame(
+  sample = colnames(tcga_exp_var_filtered),
+  total_counts = total_counts,
+  n_genes_expressed = n_genes_expressed
+)
+```
+
+
+#Violin-QC
+```{r}
+library(ggplot2)
+
+total_counts <- colSums(tcga_exp_var_filtered)
+n_genes_expressed <- colSums(tcga_exp_var_filtered > 0)
+
+qc_df <- data.frame(
+  sample = colnames(tcga_exp_var_filtered),
+  total_counts = total_counts,
+  n_genes_expressed = n_genes_expressed
+)
+
+ggplot(qc_df, aes(x = "All samples", y = n_genes_expressed)) +
+
+  geom_violin(
+    fill = "#7B2CBF",      
+    color = "#240046",
+    alpha = 0.8
+  ) +
+
+  geom_jitter(
+    width = 0.12,
+    alpha = 0.5,
+    size = 1.5,
+    color = "#F72585"     
+  ) +
+
+  geom_boxplot(
+    width = 0.08,
+    fill = "#4CC9F0",      
+    color = "black",
+    outlier.shape = NA
+  ) +
+
+  theme_bw() +
+
+  labs(
+    title = "QC after Variance Filtering: Number of Expressed Genes per Sample",
+    x = "",
+    y = "Expressed genes"
+  ) +
+
+  theme(
+    plot.title = element_text(
+      face = "bold",
+      hjust = 0.5,
+      size = 14,
+      color = "#3A0CA3"
+    ),
+
+    axis.title.y = element_text(
+      face = "bold",
+      color = "#240046"
+    ),
+
+    axis.text = element_text(
+      color = "black"
+    ),
+
+    panel.grid.major = element_line(
+      color = "grey85"
+    ),
+
+    panel.grid.minor = element_blank()
+  )
+```
+
+#Low-expression Filter
+```{r}
+# Mit min_samples <- 50 behalten wir nur Gene,die in mindestens 50 Samples exprimiert sind.
+
+min_samples <- 50
+
+# In wie vielen Samples ist jedes Gen exprimiert?
+gene_expressed_in <- rowSums(tcga_exp_var_filtered > 0)
+
+# TRUE -> Gen behalten
+genes_keep <- gene_expressed_in >= min_samples
+
+# Gene mit zu geringer Expression entfernen
+tcga_exp_final <- tcga_exp_var_filtered[genes_keep, ]
 ```
 
 c) Cleaning summary
-
 ```{r}
+library(ggplot2)
+
 # Anzahl Gene am Anfang
 n_genes_start <- nrow(tcga_exp)
 
-# Nach Low Expression Filter
-n_after_lowexpr <- nrow(tcga_exp_filtered)
-
-# Nach Varianz Filter
+# Nach Variance Filter
 n_after_variance <- nrow(tcga_exp_var_filtered)
 
+# Nach Expression Filter
+n_after_expression <- nrow(tcga_exp_final)
+
+# Summary Dataframe
 filter_summary <- data.frame(
-  Step = c("Original", "After low expression filter", "After variance filter"),
-  Genes = c(n_genes_start, n_after_lowexpr, n_after_variance))
+  Step = factor(
+    c(
+      "Original",
+      "Variance Filter",
+      "Expression Filter"
+    ),
 
-filter_summary
+    levels = c(
+      "Original",
+      "Variance Filter",
+      "Expression Filter"
+    )
+  ),
 
-#Prozent berechnen
+  Genes = c(
+    n_genes_start,
+    n_after_variance,
+    n_after_expression
+  )
+)
+
+# Prozent verbleibender Gene
 filter_summary$Percentage_remaining <- round(
-  (filter_summary$Genes / n_genes_start) * 100, 2)
+  (filter_summary$Genes / n_genes_start) * 100,
+  2
+)
 
-filter_summary
+# Barplot
+ggplot(
+  filter_summary,
+  aes(
+    x = Step,
+    y = Genes,
+    fill = Step
+  )
+) +
+
+  geom_bar(
+    stat = "identity",
+    width = 0.7,
+    color = "black",
+    alpha = 0.9
+  ) +
+
+  geom_text(
+    aes(
+      label = paste0(
+        Genes,
+        " genes\n(",
+        Percentage_remaining,
+        "%)"
+      )
+    ),
+    vjust = -0.6,
+    size = 3,
+    fontface = "bold",
+    color = "#240046"
+  ) +
+
+  expand_limits(
+    y = max(filter_summary$Genes) * 1.12
+  ) +
+
+  scale_fill_manual(
+    values = c(
+      "#4361EE",
+      "#F72585",
+      "#4CC9F0"
+    )
+  ) +
+
+  theme_bw() +
+
+  labs(
+    title = "Gene Counts After Filtering",
+    x = "",
+    y = "Number of Genes"
+  ) +
+
+  theme(
+    plot.title = element_text(
+      face = "bold",
+      hjust = 0.5,
+      size = 18,
+      color = "#3A0CA3"
+    ),
+
+    axis.title.y = element_text(
+      face = "bold",
+      size = 13
+    ),
+
+    axis.text.x = element_text(
+      face = "bold",
+      size = 12,
+      color = "black"
+    ),
+
+    axis.text.y = element_text(
+      size = 11,
+      color = "black"
+    ),
+
+    legend.position = "none",
+
+    panel.grid.minor = element_blank(),
+
+    panel.grid.major.x = element_blank()
+  )
 ```
+
+
+d) Pathway reduzierte pan-cancer Daten
+```{r}
+
+# Alle Gene sammeln, die in mindestens einem Pathway vorkommen
+
+pathway_genes <- unique(unlist(pathway_list))
+
+# Gene aus den bereits gereinigten pan-cancer RNA-Daten
+pan_genes_clean <- rownames(tcga_exp_filtered)
+
+# Gene behalten, die in den Pathway-Listen vorkommen
+genes_in_pathways_pan <- intersect(pan_genes_clean, pathway_genes)
+
+# Neue Matrix nur für Pathway-Analysen erstellen
+tcga_exp_pathway <- tcga_exp_filtered[genes_in_pathways_pan, ]
+
+# Kontrolle
+cat("Genes after low-expression filtering:", nrow(tcga_exp_filtered), "\n")
+cat("Unique genes in pathway lists:", length(pathway_genes), "\n")
+cat("Genes used for pathway analysis:", nrow(tcga_exp_pathway), "\n")
+cat("Genes removed because not in pathway lists:",
+    nrow(tcga_exp_filtered) - nrow(tcga_exp_pathway), "\n")
+
+cat("Percentage of filtered RNA genes used for pathway analysis:",
+    round(
+      nrow(tcga_exp_pathway) /
+      nrow(tcga_exp_filtered) * 100,
+      2
+    ),
+    "%\n")
+```
+
+e) Summary RNA seq cleaning inklusive Pathway analysis
+```{r}
+library(ggplot2)
+
+# Anzahl Gene
+n_genes_start <- nrow(tcga_exp)
+
+# Nach Expression Filter
+n_after_expression <- nrow(tcga_exp_filtered)
+
+# Nach Variance Filter
+n_after_variance <- nrow(tcga_exp_var_filtered)
+
+# Nach Pathway Filter
+n_after_pathway <- nrow(tcga_exp_pathway)
+
+# Summary Dataframe
+filter_summary <- data.frame(
+  Step = factor(
+    c(
+      "Original",
+      "Expression Filter",
+      "Variance Filter",
+      "Pathway Filter"
+    ),
+    levels = c(
+      "Original",
+      "Expression Filter",
+      "Variance Filter",
+      "Pathway Filter"
+    )
+  ),
+  Genes = c(
+    n_genes_start,
+    n_after_expression,
+    n_after_variance,
+    n_after_pathway
+  )
+)
+
+# Prozent verbleibender Gene
+filter_summary$Percentage_remaining <- round(
+  (filter_summary$Genes / n_genes_start) * 100,
+  2
+)
+
+# Barplot
+ggplot(
+  filter_summary,
+  aes(
+    x = Step,
+    y = Genes,
+    fill = Step
+  )
+) +
+  geom_bar(
+    stat = "identity",
+    width = 0.7,
+    color = "black",
+    alpha = 0.9
+  ) +
+  geom_text(
+    aes(
+      label = paste0(
+        Genes,
+        " genes\n(",
+        Percentage_remaining,
+        "%)"
+      )
+    ),
+    vjust = -0.6,
+    size = 3,
+    fontface = "bold",
+    color = "#240046"
+  ) +
+  expand_limits(
+    y = max(filter_summary$Genes) * 1.12
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Original" = "#4361EE",
+      "Expression Filter" = "#F72585",
+      "Variance Filter" = "#4CC9F0",
+      "Pathway Filter" = "#7209B7"
+    )
+  ) +
+  theme_bw() +
+  labs(
+    title = "Gene Counts After Filtering",
+    x = "",
+    y = "Number of Genes"
+  ) +
+  theme(
+    plot.title = element_text(
+      face = "bold",
+      hjust = 0.5,
+      size = 18,
+      color = "#3A0CA3"
+    ),
+    axis.title.y = element_text(
+      face = "bold",
+      size = 13
+    ),
+    axis.text.x = element_text(
+      face = "bold",
+      size = 12,
+      color = "black",
+      angle = 15,
+      hjust = 1
+    ),
+    axis.text.y = element_text(
+      size = 11,
+      color = "black"
+    ),
+    legend.position = "none",
+    panel.grid.minor = element_blank(),
+    panel.grid.major.x = element_blank()
+  )
+```
+
 
 
 # Save cleaned datasets
@@ -316,8 +613,6 @@ filter_summary
 saveRDS(tcga_exp_var_filtered, "tcga_exp_clean_final.rds")
 saveRDS(tcga_annot_clean, "tcga_annot_clean_final.rds")
 ```
-
-
 
 
 # Cleaning: THCA tumor-normal dataset
@@ -428,239 +723,338 @@ all(rownames(thca_tumor) == rownames(thca_normal))   #true sagt, Reihenfolge pas
 Filtering
 
 a) Violin-QC before filtering
+
 ```{r}
+library(ggplot2)
+library(reshape2)
 
 # Tumor und Normal zusammenführen
-
 thca_combined <- cbind(thca_tumor, thca_normal)
- 
-# Info, welches Sample Tumor oder Normal ist
 
-sample_group <- data.frame(
+# Alle Expressionswerte sammeln
+expr_values <- as.numeric(as.matrix(thca_combined))
+expr_values <- expr_values[!is.na(expr_values)]
 
-  sample = colnames(thca_combined),
+# Threshold festlegen
+expr_threshold <- -7
 
-  group = c(rep("Tumor", ncol(thca_tumor)),
+# Density berechnen
+dens <- density(expr_values)
 
-            rep("Normal", ncol(thca_normal)))
-
+# Density Plot
+plot(
+  dens,
+  xlab = "log2(TPM)",
+  ylab = "Density",
+  lwd = 3,
+  col = "darkblue"
 )
- 
-# Daten ins long format bringen
 
+# Threshold-Linie
+abline(
+  v = expr_threshold,
+  col = "red",
+  lty = 2,
+  lwd = 2.5
+)
+
+# Threshold Label
+text(
+  x = expr_threshold + 0.5,
+  y = 0.205,
+  labels = "threshold = -7",
+  col = "red",
+  cex = 1,
+  pos = 4
+)
+
+# Info, welches Sample Tumor oder Normal ist
+sample_group <- data.frame(
+  sample = colnames(thca_combined),
+  group = c(
+    rep("Tumor", ncol(thca_tumor)),
+    rep("Normal", ncol(thca_normal))
+  )
+)
+
+# Daten ins long format bringen
 expr_long <- melt(as.matrix(thca_combined))
 
-colnames(expr_long) <- c("gene", "sample", "expression")
- 
+colnames(expr_long) <- c(
+  "gene",
+  "sample",
+  "expression"
+)
+
 # Gruppenzugehörigkeit hinzufügen
+expr_long <- merge(
+  expr_long,
+  sample_group,
+  by = "sample"
+)
 
-expr_long <- merge(expr_long, sample_group, by = "sample")
- 
 # Violinplot
+ggplot(expr_long, aes(x = group, y = expression, fill = group)) +
 
-ggplot(expr_long, aes(x = group, y = expression)) +
+  annotate(
+    "rect",
+    xmin = -Inf,
+    xmax = Inf,
+    ymin = -Inf,
+    ymax = expr_threshold,
+    alpha = 0.12,
+    fill = "#E9D5FF"
+  ) +
 
-  geom_violin(trim = TRUE) +
+  geom_violin(
+    trim = TRUE,
+    alpha = 0.85,
+    color = "#240046"
+  ) +
 
-  geom_boxplot(width = 0.1, outlier.shape = NA) +
+  geom_boxplot(
+    width = 0.12,
+    outlier.shape = NA,
+    alpha = 0.9,
+    fill = "#4CC9F0",
+    color = "black"
+  ) +
 
-  geom_hline(yintercept = 0, linetype = "dashed") +
+  geom_hline(
+    yintercept = expr_threshold,
+    linetype = "dashed",
+    color = "#C9184A",
+    linewidth = 1
+  ) +
 
-  theme_bw() +
+  annotate(
+    "text",
+    x = 1.5,
+    y = expr_threshold + 0.7,
+    label = "threshold = -7",
+    color = "#C9184A",
+    size = 4,
+    fontface = "bold"
+  ) +
+
+  scale_fill_manual(
+    values = c(
+      "Tumor" = "#7B2CBF",
+      "Normal" = "#F72585"
+    )
+  ) +
+
+  theme_bw(base_size = 14) +
+
+  theme(
+    axis.title = element_text(
+      face = "bold",
+      color = "#240046"
+    ),
+
+    axis.text = element_text(color = "black"),
+
+    legend.position = "none",
+
+    panel.grid.major = element_line(color = "grey85"),
+
+    panel.grid.minor = element_blank()
+  ) +
 
   labs(
-
-    title = "Violin-QC: THCA tumor vs normal expression",
-
-    x = "Sample group",
-
+    x = "Sample Group",
     y = "log2(TPM)"
-
-  )
-
-```
-
-b) Low-expression filter based on Violin-QC
-```{r}
-
-# Aus dem Violinplot: Werte unter/um 0 gehören zum low-expression Bereich
-
- expr_threshold <- 0
- 
-# Mindestanzahl Samples: Gen muss in mindestens 10% der Tumor- ODER Normalproben exprimiert sein
-
- min_tumor_samples  <- ceiling(0.10 * ncol(thca_tumor))
-
- min_normal_samples <- ceiling(0.10 * ncol(thca_normal))
- 
-# Für jedes Gen zählen, in wie vielen Samples es über dem Threshold liegt
-
- n_expr_tumor  <- rowSums(thca_tumor > expr_threshold, na.rm = TRUE)
-
- n_expr_normal <- rowSums(thca_normal > expr_threshold, na.rm = TRUE)
- 
-# Gen behalten, wenn es in Tumor ODER Normal ausreichend exprimiert ist
-
- keep_genes <- (n_expr_tumor >= min_tumor_samples) |
-
-               (n_expr_normal >= min_normal_samples)
- 
-# Filter anwenden
-
- thca_tumor_clean  <- thca_tumor[keep_genes, ]
-
- thca_normal_clean <- thca_normal[keep_genes, ]
-
-# Kontrolle
-
- cat("Original genes:", nrow(thca_tumor), "\n")
-
- cat("Filtered genes:", nrow(thca_tumor_clean), "\n")
-
- cat("Removed genes:", sum(!keep_genes), "\n")
-
- cat("Minimum tumor samples:", min_tumor_samples, "\n")
-
- cat("Minimum normal samples:", min_normal_samples, "\n")
-```
-
-c) Visualize filtering result
-```{r}
-
-filter_summary <- data.frame(
-
-   Status = c("Kept genes", "Removed genes"),
-
-   Number = c(sum(keep_genes), sum(!keep_genes))
-
- )
- 
-ggplot(filter_summary, aes(x = Status, y = Number)) +
-
-   geom_col() +
-
-   theme_bw() +
-
-   labs(
-
-     title = "Low-expression filtering result",
-
-     x = "",
-
-     y = "Number of genes"
-
-   )
-```
-
-d) Histogram: number of samples in which each gene is expressed
-```{r}
-
-expr_count_df <- data.frame(
-
-  n_expressed = pmax(n_expr_tumor, n_expr_normal)
-
-)
- 
-ggplot(expr_count_df, aes(x = n_expressed)) +
-
-  geom_histogram(bins = 50) +
-
-  geom_vline(xintercept = min_tumor_samples, linetype = "dashed") +
-
-  theme_bw() +
-
-  labs(
-
-    title = "Number of samples with expression > 0 per gene",
-
-    x = "Maximum number of expressed samples in tumor or normal",
-
-    y = "Number of genes"
-
   )
 ```
+b) Low-expression filter based on data-driven threshold
 
-e) Cleaning summary table
 ```{r}
-cleaning_summary_thca <- data.frame(
+# Low-expression filter
 
-  Step = c("Original tumor",
+min_tumor_samples  <- ceiling(0.10 * ncol(thca_tumor))
+min_normal_samples <- ceiling(0.10 * ncol(thca_normal))
 
-           "Original normal",
+n_expr_tumor  <- rowSums(thca_tumor > expr_threshold, na.rm = TRUE)
+n_expr_normal <- rowSums(thca_normal > expr_threshold, na.rm = TRUE)
 
-           "After matching genes - tumor",
+keep_genes <- (n_expr_tumor >= min_tumor_samples) |
+              (n_expr_normal >= min_normal_samples)
 
-           "After matching genes - normal",
-
-           "After low-expression filter - tumor",
-
-           "After low-expression filter - normal"),
-
-  Genes = c(nrow(thca[["tumor"]]),
-
-            nrow(thca[["normal"]]),
-
-            nrow(thca_tumor),
-
-            nrow(thca_normal),
-
-            nrow(thca_tumor_clean),
-
-            nrow(thca_normal_clean))
-
-)
- 
-cleaning_summary_thca$Percentage <- round(
-
-  cleaning_summary_thca$Genes / cleaning_summary_thca$Genes[1] * 100, 2
-
-)
- 
-knitr::kable(cleaning_summary_thca,
-
-             caption = "Summary of THCA cleaning steps")
- 
-```
-
-LÖSCHEN???
-```{r}
-#Low-expression Gene entfernen: Gene, die fast überall nicht exprimiert sind, enthalten kaum sinnvolle biologische Information. Sie können später nur Rauschen erzeugen
-
-threshold <- -9.96
-
-keep_genes <- (rowMeans(thca_tumor <= threshold) < 0.9) &
-              (rowMeans(thca_normal <= threshold) < 0.9)
-
-#„Genes were removed if they showed low expression (≤ -9.96) in more than 90% of samples, as these genes are unlikely to be biologically informative.“
-
-thca_tumor_clean <- thca_tumor[keep_genes, ]
+thca_tumor_clean  <- thca_tumor[keep_genes, ]
 thca_normal_clean <- thca_normal[keep_genes, ]
 
-
-cleaning_summary_thca <- data.frame(
-  Step = c("Original tumor",
-           "Original normal",
-           "After matching genes - tumor",
-           "After matching genes - normal",
-           "After low-expression filter - tumor",
-           "After low-expression filter - normal"),
-  Genes = c(nrow(thca[["tumor"]]),
-            nrow(thca[["normal"]]),
-            nrow(thca_tumor),
-            nrow(thca_normal),
-            nrow(thca_tumor_clean),
-            nrow(thca_normal_clean))
-)
-
-cleaning_summary_thca
-
-# Prozent relativ zum Original berechnen
-cleaning_summary_thca$Percentage <- round(
-  cleaning_summary_thca$Genes / cleaning_summary_thca$Genes[1] * 100, 2
-)
-
-cleaning_summary_thca
+cat("Expression threshold:", round(expr_threshold, 3), "\n")
+cat("Original genes:", nrow(thca_tumor), "\n")
+cat("Filtered genes:", nrow(thca_tumor_clean), "\n")
+cat("Removed genes:", sum(!keep_genes), "\n")
+cat("Minimum tumor samples:", min_tumor_samples, "\n")
+cat("Minimum normal samples:", min_normal_samples, "\n")
 ```
+
+c) Pathway gene filter for THCA tumor/normal RNA data
+```{r}
+# 1. Pathway-Datensatz laden
+# Dieser Datensatz enthält die Gene, die zu den einzelnen Pathways gehören.
+genesets <- readRDS("pathways/genesets_final.rds")
+
+# 2. Struktur anschauen
+# Damit prüfen wir, wie das Objekt aufgebaut ist.
+class(genesets)
+length(genesets)
+names(genesets)[1:10]
+
+# 3. Falls das Objekt eine Unterliste "genesets" enthält, benutzen wir diese.
+# Falls nicht, benutzen wir das Objekt selbst.
+if ("genesets" %in% names(genesets)) {
+  pathway_list <- genesets$genesets
+} else {
+  pathway_list <- genesets
+}
+
+# 4. Kontrolle: Namen der ersten Pathways anzeigen
+names(pathway_list)[1:10]
+
+# 5. Alle Gene aus allen Pathways sammeln
+# unlist() macht aus allen einzelnen Pathway-Genlisten eine lange Genliste.
+# unique() entfernt doppelte Gene.
+pathway_genes <- unique(unlist(pathway_list))
+
+# Gene aus den low-expression-gefilterten RNA-Daten
+rna_genes_clean <- rownames(thca_tumor_clean)
+
+# Gene finden, die in den Pathways vorkommen
+genes_in_pathways <- intersect(rna_genes_clean, pathway_genes)
+
+# Neue Datensätze nur für Pathway-Analysen
+thca_tumor_pathway  <- thca_tumor_clean[genes_in_pathways, ]
+thca_normal_pathway <- thca_normal_clean[genes_in_pathways, ]
+
+# Kontrolle
+cat("Low-expression cleaned tumor genes:", nrow(thca_tumor_clean), "\n")
+cat("Low-expression cleaned normal genes:", nrow(thca_normal_clean), "\n")
+
+cat("Pathway-filtered tumor genes:", nrow(thca_tumor_pathway), "\n")
+cat("Pathway-filtered normal genes:", nrow(thca_normal_pathway), "\n")
+```
+
+
+d) Übersicht
+```{r}
+library(ggplot2)
+
+# Cleaning summary
+cleaning_summary_thca <- data.frame(
+  Step = factor(
+    c(
+      "Original RNA data",
+      "Low-expression filtered",
+      "Pathway-filtered"
+    ),
+    levels = c(
+      "Original RNA data",
+      "Low-expression filtered",
+      "Pathway-filtered"
+    )
+  ),
+
+  Genes = c(
+    nrow(thca_tumor),
+    nrow(thca_tumor_clean),
+    nrow(thca_tumor_pathway)
+  )
+)
+
+# Prozent berechnen
+cleaning_summary_thca$Percentage <- round(
+  cleaning_summary_thca$Genes /
+    cleaning_summary_thca$Genes[1] * 100,
+  2
+)
+
+# Plot
+ggplot(
+  cleaning_summary_thca,
+  aes(
+    x = Step,
+    y = Genes,
+    fill = Step
+  )
+) +
+
+  geom_col(
+    width = 0.7,
+    color = "black",
+    alpha = 0.9
+  ) +
+
+  geom_text(
+    aes(
+      label = paste0(
+        Genes,
+        "\n(",
+        Percentage,
+        "%)"
+      )
+    ),
+    vjust = -0.5,
+    size = 4,
+    fontface = "bold",
+    color = "#240046"
+  ) +
+
+  expand_limits(
+    y = max(cleaning_summary_thca$Genes) * 1.15
+  ) +
+
+  scale_fill_manual(
+    values = c(
+      "Original RNA data" = "#4361EE",
+      "Low-expression filtered" = "#F72585",
+      "Pathway-filtered" = "#7209B7"
+    )
+  ) +
+
+  theme_bw() +
+
+  labs(
+    
+    x = "",
+    y = "Number of Genes"
+  ) +
+
+  theme(
+    plot.title = element_text(
+      face = "bold",
+      hjust = 0.5,
+      size = 16,
+      color = "#3A0CA3"
+    ),
+
+    axis.title.y = element_text(
+      face = "bold",
+      size = 12
+    ),
+
+    axis.text.x = element_text(
+      face = "bold",
+      size = 11,
+      color = "black"
+    ),
+
+    axis.text.y = element_text(
+      color = "black"
+    ),
+
+    legend.position = "none",
+
+    panel.grid.minor = element_blank(),
+
+    panel.grid.major.x = element_blank()
+  )
+```
+
+
+
 
 
 
@@ -696,6 +1090,252 @@ head(thca_prot)
 # No further proteome cleaning was performed at this step because
 # the THCA proteome dataset does not contain usable protein measurements.
 ```
+cleaning: Dataset tcga_tumor_norm von proteome cleaning
+
+```{r}
+names(tcga_tumor_norm)
+
+# Namen innerhalb von THCA anschauen
+names(tcga_tumor_norm[["THCA"]])
+
+# Proteom-Daten aus THCA holen
+THCA_prot <- tcga_tumor_norm[["THCA"]][["proteome"]]
+
+# Struktur anschauen
+dim(THCA_prot)
+
+str(THCA_prot)
+
+head(THCA_prot)
+
+```
+
+
+```{r}
+# 1. Dimensionen prüfen
+dim(THCA_prot)
+```
+
+
+```{r}
+# 2. Struktur anschauen
+str(THCA_prot)
+```
+
+
+```{r}
+# 3. Missing Values prüfen
+sum(is.na(THCA_prot))
+colSums(is.na(THCA_prot))
+```
+
+
+```{r}
+# 4. Features mit zu vielen NAs entfernen
+na_fraction <- rowMeans(is.na(THCA_prot))
+
+THCA_prot_clean <- THCA_prot[na_fraction < 0.2, ]
+```
+
+
+```{r}
+# Varianz pro Protein berechnen
+prot_var <- apply(
+  THCA_prot_clean,
+  1,
+  var,
+  na.rm = TRUE
+)
+
+# 25%-Cutoff bestimmen
+var_threshold <- quantile(
+  prot_var,
+  0.25,
+  na.rm = TRUE
+)
+
+# Histogramm der Protein-Varianz
+hist(
+  prot_var,
+
+  breaks = 30,
+
+  col = "#7ED6F5",
+
+  border = "white",
+
+  main = "Distribution of Protein Variance",
+
+  xlab = "Protein Variance",
+
+  ylab = "Number of Proteins",
+
+  cex.main = 1.8,
+
+  cex.lab = 1.4,
+
+  cex.axis = 1.2
+)
+
+# Rote gestrichelte Linie für Cutoff
+abline(
+  v = var_threshold,
+
+  col = "#FF0054",
+
+  lwd = 2,
+
+  lty = 2
+)
+
+# Text für Cutoff
+text(
+  x = var_threshold + 1,
+
+  y = par("usr")[4] * 0.9,
+
+  labels = paste0(
+    "25% cutoff = ",
+    round(var_threshold, 2)
+  ),
+
+  col = "#FF0054",
+
+  cex = 1.3,
+
+  pos = 4
+)
+
+# Varianz-Filter anwenden
+THCA_prot_clean <- THCA_prot_clean[
+  prot_var > var_threshold,
+]
+```
+
+
+```{r}
+# Ergebnis
+dim(THCA_prot_clean)
+
+```
+#visualisation
+```{r}
+library(ggplot2)
+
+# Summary der Cleaning-Schritte
+prot_cleaning_summary <- data.frame(
+
+  Step = factor(
+    c(
+      "Original",
+      "After NA filter",
+      "After variance filter"
+    ),
+
+    levels = c(
+      "Original",
+      "After NA filter",
+      "After variance filter"
+    )
+  ),
+
+  Proteins = c(
+    nrow(THCA_prot),
+    nrow(THCA_prot[na_fraction < 0.2, ]),
+    nrow(THCA_prot_clean)
+  )
+)
+
+# Prozent verbleibender Proteine
+prot_cleaning_summary$Percentage <- round(
+  prot_cleaning_summary$Proteins /
+    prot_cleaning_summary$Proteins[1] * 100,
+  2
+)
+
+# Barplot
+ggplot(
+  prot_cleaning_summary,
+  aes(
+    x = Step,
+    y = Proteins,
+    fill = Step
+  )
+) +
+
+  geom_col(
+    width = 0.70,
+    color = "black",
+    alpha = 0.9
+  ) +
+
+  geom_text(
+    aes(
+      label = paste0(
+        Proteins,
+        " proteins\n(",
+        Percentage,
+        "%)"
+      )
+    ),
+    vjust = -0.5,
+    size = 4,
+    fontface = "bold",
+    color = "#240046"
+  ) +
+
+  expand_limits(
+    y = max(prot_cleaning_summary$Proteins) * 1.15
+  ) +
+
+  scale_fill_manual(
+    values = c(
+      "#4361EE",   # blau
+      "#F72585",   # pink
+      "#4CC9F0"    # cyan
+    )
+  ) +
+
+  theme_bw() +
+
+  labs(
+    title = "Proteomics Cleaning Summary",
+    x = "",
+    y = "Number of Proteins"
+  ) +
+
+  theme(
+    plot.title = element_text(
+      face = "bold",
+      hjust = 0.5,
+      size = 16,
+      color = "#3A0CA3"
+    ),
+
+    axis.title.y = element_text(
+      face = "bold",
+      size = 12
+    ),
+
+    axis.text.x = element_text(
+      face = "bold",
+      size = 11,
+      color = "black"
+    ),
+
+    axis.text.y = element_text(
+      color = "black"
+    ),
+
+    legend.position = "none",
+
+    panel.grid.minor = element_blank(),
+
+    panel.grid.major.x = element_blank()
+  )
+```
+
+
 
 
 
