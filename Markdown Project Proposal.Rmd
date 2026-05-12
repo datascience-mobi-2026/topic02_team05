@@ -536,207 +536,199 @@ a) Violin-QC before filtering
 
 ```{r}
 
+library(ggplot2)
+library(reshape2)
+
 # Tumor und Normal zusammenführen
-
 thca_combined <- cbind(thca_tumor, thca_normal)
- 
-# Info, welches Sample Tumor oder Normal ist
 
-sample_group <- data.frame(
+# Alle Expressionswerte sammeln
+expr_values <- as.numeric(as.matrix(thca_combined))
+expr_values <- expr_values[!is.na(expr_values)]
 
-  sample = colnames(thca_combined),
-
-  group = c(rep("Tumor", ncol(thca_tumor)),
-
-            rep("Normal", ncol(thca_normal)))
-
+# Threshold datenbasiert bestimmen: Density Plot
+plot(
+  density(expr_values),
+  main = "Density distribution of THCA expression values",
+  xlab = "log2(TPM)",
+  lwd = 3,
+  col = "darkblue"
 )
- 
+
+# mögliche Schwelle einzeichnen
+abline(v = -7, col = "red", lty = 2, lwd = 2)  #nach ausprobieren entscheiden wir Schwellenwert -7
+
+
+# Threshold = Stelle mit niedrigster Dichte in diesem Bereich
+expr_threshold <- -7
+
+
+# Threshold im Density Plot einzeichnen
+abline(v = expr_threshold, col = "red", lty = 2, lwd = 2)
+
+# Info, welches Sample Tumor oder Normal ist
+sample_group <- data.frame(
+  sample = colnames(thca_combined),
+  group = c(rep("Tumor", ncol(thca_tumor)),
+            rep("Normal", ncol(thca_normal)))
+)
+
 # Daten ins long format bringen
-
 expr_long <- melt(as.matrix(thca_combined))
-
 colnames(expr_long) <- c("gene", "sample", "expression")
- 
+
 # Gruppenzugehörigkeit hinzufügen
-
 expr_long <- merge(expr_long, sample_group, by = "sample")
- 
-# Violinplot
 
+# Violinplot mit ausgewähltem Threshold
 ggplot(expr_long, aes(x = group, y = expression, fill = group)) +
-
-  geom_violin(
-
-    trim = TRUE,
-
-    alpha = 0.8,
-
-    color = "#240046"
-
+  annotate(
+    "rect",
+    xmin = -Inf,
+    xmax = Inf,
+    ymin = -Inf,
+    ymax = expr_threshold,
+    alpha = 0.15,
+    fill = "grey70"
   ) +
-
+  geom_violin(trim = TRUE, alpha = 0.8, color = "#240046") +
   geom_boxplot(
-
     width = 0.12,
-
     outlier.shape = NA,
-
     alpha = 0.9,
-
     fill = "#4CC9F0",
-
     color = "black"
-
   ) +
-
   geom_hline(
-
-    yintercept = 0,
-
+    yintercept = expr_threshold,
     linetype = "dashed",
-
     color = "#F72585",
-
     linewidth = 1
-
   ) +
-
   scale_fill_manual(values = c(
-
     "Tumor" = "#7B2CBF",
-
     "Normal" = "#F72585"
-
   )) +
-
   theme_bw(base_size = 14) +
-
   theme(
-
-    plot.title = element_text(
-
-      face = "bold",
-
-      size = 16,
-
-      hjust = 0.5,
-
-      color = "#3A0CA3"
-
-    ),
-
-    axis.title = element_text(
-
-      face = "bold",
-
-      color = "#240046"
-
-    ),
-
-    axis.text = element_text(
-
-      color = "black"
-
-    ),
-
+    plot.title = element_text(face = "bold", size = 16, hjust = 0.5, color = "#3A0CA3"),
+    axis.title = element_text(face = "bold", color = "#240046"),
+    axis.text = element_text(color = "black"),
     legend.position = "none",
-
     panel.grid.major = element_line(color = "grey85"),
-
     panel.grid.minor = element_blank()
-
   ) +
-
   labs(
-
     title = "Violin-QC: THCA Tumor vs Normal Expression",
-
     x = "Sample Group",
-
     y = "log2(TPM)"
-
   )
+
+```
+b) Low-expression filter based on data-driven threshold
+
+```{r}
+# Low-expression filter
+
+min_tumor_samples  <- ceiling(0.10 * ncol(thca_tumor))
+min_normal_samples <- ceiling(0.10 * ncol(thca_normal))
+
+n_expr_tumor  <- rowSums(thca_tumor > expr_threshold, na.rm = TRUE)
+n_expr_normal <- rowSums(thca_normal > expr_threshold, na.rm = TRUE)
+
+keep_genes <- (n_expr_tumor >= min_tumor_samples) |
+              (n_expr_normal >= min_normal_samples)
+
+thca_tumor_clean  <- thca_tumor[keep_genes, ]
+thca_normal_clean <- thca_normal[keep_genes, ]
+
+cat("Expression threshold:", round(expr_threshold, 3), "\n")
+cat("Original genes:", nrow(thca_tumor), "\n")
+cat("Filtered genes:", nrow(thca_tumor_clean), "\n")
+cat("Removed genes:", sum(!keep_genes), "\n")
+cat("Minimum tumor samples:", min_tumor_samples, "\n")
+cat("Minimum normal samples:", min_normal_samples, "\n")
 ```
 
-b) Low-expression filter based on Violin-QC
+c) Pathway gene filter for THCA tumor/normal RNA data
 ```{r}
+# 1. Pathway-Datensatz laden
+# Dieser Datensatz enthält die Gene, die zu den einzelnen Pathways gehören.
+genesets <- readRDS("pathways/genesets_final.rds")
 
-# Aus dem Violinplot: Werte unter/um 0 gehören zum low-expression Bereich
+# 2. Struktur anschauen
+# Damit prüfen wir, wie das Objekt aufgebaut ist.
+class(genesets)
+length(genesets)
+names(genesets)[1:10]
 
- expr_threshold <- 0
- 
-# Mindestanzahl Samples: Gen muss in mindestens 10% der Tumor- ODER Normalproben exprimiert sein
+# 3. Falls das Objekt eine Unterliste "genesets" enthält, benutzen wir diese.
+# Falls nicht, benutzen wir das Objekt selbst.
+if ("genesets" %in% names(genesets)) {
+  pathway_list <- genesets$genesets
+} else {
+  pathway_list <- genesets
+}
 
- min_tumor_samples  <- ceiling(0.10 * ncol(thca_tumor))
+# 4. Kontrolle: Namen der ersten Pathways anzeigen
+names(pathway_list)[1:10]
 
- min_normal_samples <- ceiling(0.10 * ncol(thca_normal))
- 
-# Für jedes Gen zählen, in wie vielen Samples es über dem Threshold liegt
+# 5. Alle Gene aus allen Pathways sammeln
+# unlist() macht aus allen einzelnen Pathway-Genlisten eine lange Genliste.
+# unique() entfernt doppelte Gene.
+pathway_genes <- unique(unlist(pathway_list))
 
- n_expr_tumor  <- rowSums(thca_tumor > expr_threshold, na.rm = TRUE)
+# Gene aus den low-expression-gefilterten RNA-Daten
+rna_genes_clean <- rownames(thca_tumor_clean)
 
- n_expr_normal <- rowSums(thca_normal > expr_threshold, na.rm = TRUE)
- 
-# Gen behalten, wenn es in Tumor ODER Normal ausreichend exprimiert ist
+# Gene finden, die in den Pathways vorkommen
+genes_in_pathways <- intersect(rna_genes_clean, pathway_genes)
 
- keep_genes <- (n_expr_tumor >= min_tumor_samples) |
-
-               (n_expr_normal >= min_normal_samples)
- 
-# Filter anwenden
-
- thca_tumor_clean  <- thca_tumor[keep_genes, ]
-
- thca_normal_clean <- thca_normal[keep_genes, ]
+# Neue Datensätze nur für Pathway-Analysen
+thca_tumor_pathway  <- thca_tumor_clean[genes_in_pathways, ]
+thca_normal_pathway <- thca_normal_clean[genes_in_pathways, ]
 
 # Kontrolle
+cat("Low-expression cleaned tumor genes:", nrow(thca_tumor_clean), "\n")
+cat("Low-expression cleaned normal genes:", nrow(thca_normal_clean), "\n")
 
- cat("Original genes:", nrow(thca_tumor), "\n")
-
- cat("Filtered genes:", nrow(thca_tumor_clean), "\n")
-
- cat("Removed genes:", sum(!keep_genes), "\n")
-
- cat("Minimum tumor samples:", min_tumor_samples, "\n")
-
- cat("Minimum normal samples:", min_normal_samples, "\n")
+cat("Pathway-filtered tumor genes:", nrow(thca_tumor_pathway), "\n")
+cat("Pathway-filtered normal genes:", nrow(thca_normal_pathway), "\n")
 ```
 
-e) Cleaning summary barplot
+
+d) Übersicht
 ```{r}
 library(ggplot2)
 
 # Cleaning summary
 cleaning_summary_thca <- data.frame(
-
   Step = factor(
     c(
       "Original tumor",
       "Original normal",
-      "Matched tumor",
-      "Matched normal",
-      "Filtered tumor",
-      "Filtered normal"
+      "Cleaned tumor",
+      "Cleaned normal",
+      "Pathway-filtered tumor",
+      "Pathway-filtered normal"
     ),
-
     levels = c(
       "Original tumor",
       "Original normal",
-      "Matched tumor",
-      "Matched normal",
-      "Filtered tumor",
-      "Filtered normal"
+      "Cleaned tumor",
+      "Cleaned normal",
+      "Pathway-filtered tumor",
+      "Pathway-filtered normal"
     )
   ),
 
   Genes = c(
-    nrow(thca[["tumor"]]),
-    nrow(thca[["normal"]]),
     nrow(thca_tumor),
     nrow(thca_normal),
     nrow(thca_tumor_clean),
-    nrow(thca_normal_clean)
+    nrow(thca_normal_clean),
+    nrow(thca_tumor_pathway),
+    nrow(thca_normal_pathway)
   )
 )
 
@@ -756,13 +748,11 @@ ggplot(
     fill = Step
   )
 ) +
-
   geom_col(
     width = 0.72,
     color = "black",
     alpha = 0.9
   ) +
-
   geom_text(
     aes(
       label = paste0(
@@ -777,30 +767,24 @@ ggplot(
     fontface = "bold",
     color = "#240046"
   ) +
-
   expand_limits(
     y = max(cleaning_summary_thca$Genes) * 1.15
   ) +
-
   scale_fill_manual(
     values = c(
-      "#4361EE",
-      "#4895EF",
-      "#7B2CBF",
-      "#9D4EDD",
-      "#F72585",
-      "#FF70A6"
+      "Original tumor" = "#4361EE",
+      "Original normal" = "#4895EF",
+      "Cleaned tumor" = "#F72585",
+      "Cleaned normal" = "#FF70A6",
+      "Pathway-filtered tumor" = "#7209B7",
+      "Pathway-filtered normal" = "#B5179E"
     )
   ) +
-
   theme_bw() +
-
   labs(
-    title = "Summary of THCA Cleaning Steps",
     x = "",
     y = "Number of Genes"
   ) +
-
   theme(
     plot.title = element_text(
       face = "bold",
@@ -808,31 +792,27 @@ ggplot(
       size = 16,
       color = "#3A0CA3"
     ),
-
     axis.title.y = element_text(
       face = "bold",
       size = 12
     ),
-
     axis.text.x = element_text(
       face = "bold",
       size = 10,
-      angle = 15,
+      angle = 20,
       hjust = 1,
       color = "black"
     ),
-
     axis.text.y = element_text(
       color = "black"
     ),
-
     legend.position = "none",
-
     panel.grid.minor = element_blank(),
-
     panel.grid.major.x = element_blank()
   )
 ```
+
+
 
 
 
