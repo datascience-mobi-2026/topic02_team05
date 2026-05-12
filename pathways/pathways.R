@@ -6,6 +6,8 @@ install.packages("pheatmap")
 source("pathways/Literatur_Suchbegriffe.R")
 
 #carls gene set
+genesets_carl <- readRDS("pathways/hallmarks_genesets (1).rds")
+
 #ganze pathway library
 library(msigdbr)
 
@@ -63,6 +65,31 @@ saveRDS(
 #entferne reduntante genesets
 genesets_lit <- genesets_lit[!duplicated(names(genesets_lit))]
 
+#Barplots
+geneset_counts <- c(
+  Literature = length(genesets_lit),
+  Jaccard = length(genesets_lit_jaccard),
+  Overlap = length(genesets_lit_jaccard_overlap),
+  Hallmarks = length(genesets_carl$genesets)
+)
+
+bp <- barplot(
+    geneset_counts,
+    ylim = c(0, max(geneset_counts) * 1.15),
+    main = "Gene Sets Cleaning",
+    ylab = "Number of gene sets",
+    col = c("grey", "grey", "seashell4", "seashell4"),
+    las = 2
+)
+
+text(
+  x = bp,
+  y = geneset_counts,
+  labels = geneset_counts,
+  pos = 3,
+  cex = 0.9
+)
+
 #jaccard Funktion
  jaccard <- function(a, b) {
      length(intersect(a, b)) / # Intersect : Schnittmenge
@@ -118,6 +145,8 @@ pheatmap(
        ],
      cluster_rows = TRUE,
      cluster_cols = TRUE,
+     treeheight_row = 0,
+     treeheight_col = 0,
      main = "Jaccard similarity between literature and hallmark gene sets",
      legend = TRUE,
      color = colorRampPalette(
@@ -131,6 +160,8 @@ pheatmap(
        ],
     cluster_rows = TRUE,
      cluster_cols = TRUE,
+    treeheight_row = 0,
+    treeheight_col = 0,
      show_rownames = FALSE,
      main = "Overlap coefficient between literature and hallmark gene sets",
      legend = TRUE,
@@ -176,6 +207,7 @@ genesets_lit_jaccard <- genesets_lit[keep_lit]
      })
 
  genesets_lit_jaccard_overlap <- genesets_lit_jaccard[keep_lit]
+ 
   #mergen der listen
     genesets_final <- c(
         genesets_carl$genesets,
