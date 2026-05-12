@@ -22,6 +22,10 @@ Note that the `echo = FALSE` parameter was added to the code chunk to prevent pr
 tcga_annot <- readRDS(file.choose())
 tcga_tumor_norm <- readRDS(file.choose())
 genesets <- readRDS(file.choose())
+```
+
+
+```{r} 
 tcga_exp <- readRDS(file.choose())
 ```
 
@@ -143,32 +147,110 @@ Missing values checken
 sum(is.na(tcga_exp))
 # 0 -> keine missing values
 ```
+a) Low-variance filter
+
+
+```{r}
+# Varianz pro Gen berechnen
+
+gene_var <- apply(tcga_exp, 1, var)
+
+# Threshold bestimmen: 25% niedrigste Varianz entfernen
+
+var_threshold <- quantile(gene_var, 0.25)
+
+# Histogramm
+
+hist(
+
+  gene_var,
+
+  breaks = 100,
+
+  col = "skyblue",
+
+  border = "white",
+
+  main = "Distribution of Gene Variance",
+
+  xlab = "Gene Variance",
+
+  ylab = "Number of Genes",
+
+  cex.main = 1.4,
+
+  cex.lab = 1.2
+
+)
+
+# Linie für den Threshold
+
+abline(
+
+  v = var_threshold,
+
+  col = "red",
+
+  lwd = 3,
+
+  lty = 2
+
+)
+
+# Text zur Linie
+
+text(
+
+  x = var_threshold,
+
+  y = par("usr")[4] * 0.9,
+
+  labels = paste("25% cutoff =", round(var_threshold, 2)),
+
+  col = "red",
+
+  pos = 4,
+
+  cex = 1
+
+)
+
+# Gene mit genügend Varianz behalten
+
+tcga_exp_var_filtered <- tcga_exp[gene_var > var_threshold, ]
+```
+
+
 #Violinplot
 
 #QC-Werte berechnen
+
 ```{r}
-#Diese Zeile zählt für jedes Sample, wie viele Gene einen Wert größer als 0 haben. Da Samples in den Spalten stehen, benutzen wir colSums().
-total_counts <- colSums(tcga_exp) #gesamte expression pro sample
-n_genes_expressed <- colSums(tcga_exp > 0)
+# QC nach Variance Filtering
+# Diese Zeile zählt für jedes Sample, wie viele Gene einen Wert größer als 0 haben.
+# Da Samples in den Spalten stehen, benutzen wir colSums().
+
+total_counts <- colSums(tcga_exp_var_filtered)  # gesamte Expression pro Sample
+
+n_genes_expressed <- colSums(tcga_exp_var_filtered > 0)
 
 qc_df <- data.frame(
-  sample = colnames(tcga_exp),
+  sample = colnames(tcga_exp_var_filtered),
   total_counts = total_counts,
   n_genes_expressed = n_genes_expressed
 )
 ```
 
+
 #Violin-QC
-
-
 ```{r}
 library(ggplot2)
 
-total_counts <- colSums(tcga_exp)
-n_genes_expressed <- colSums(tcga_exp > 0)
+total_counts <- colSums(tcga_exp_var_filtered)
+n_genes_expressed <- colSums(tcga_exp_var_filtered > 0)
 
 qc_df <- data.frame(
-  sample = colnames(tcga_exp),
+  sample = colnames(tcga_exp_var_filtered),
   total_counts = total_counts,
   n_genes_expressed = n_genes_expressed
 )
@@ -180,14 +262,14 @@ ggplot(qc_df, aes(x = "All samples", y = n_genes_expressed)) +
     color = "#240046",
     alpha = 0.8
   ) +
-#das zeigt jeden einzelnen sample
+
   geom_jitter(
     width = 0.12,
     alpha = 0.5,
     size = 1.5,
     color = "#F72585"     
   ) +
-#Das hilft schlechte Samples zu erkennen.
+
   geom_boxplot(
     width = 0.08,
     fill = "#4CC9F0",      
@@ -198,7 +280,7 @@ ggplot(qc_df, aes(x = "All samples", y = n_genes_expressed)) +
   theme_bw() +
 
   labs(
-    title = "QC: Number of Expressed Genes per Sample",
+    title = "QC after Variance Filtering: Number of Expressed Genes per Sample",
     x = "",
     y = "Expressed genes"
   ) +
@@ -227,100 +309,56 @@ ggplot(qc_df, aes(x = "All samples", y = n_genes_expressed)) +
     panel.grid.minor = element_blank()
   )
 ```
+
 #Low-expression Filter
 ```{r}
-#Mit min_samples <- 50 behalten wir nur Gene, die in mindestens 50 Samples exprimiert sind.
-min_samples <- 50
-#Hier zählen wir nicht mehr pro Sample, sondern pro Gen. Also: In wie vielen Samples ist jedes Gen exprimiert
-gene_expressed_in <- rowSums(tcga_exp > 0)
+# Mit min_samples <- 50 behalten wir nur Gene,die in mindestens 50 Samples exprimiert sind.
 
-#TRUE->gen behalten
+min_samples <- 50
+
+# In wie vielen Samples ist jedes Gen exprimiert?
+gene_expressed_in <- rowSums(tcga_exp_var_filtered > 0)
+
+# TRUE -> Gen behalten
 genes_keep <- gene_expressed_in >= min_samples
 
-#Damit entfernen wir Gene, die fast überall 0 sind. Diese Gene liefern wenig Information und können Noise in späteren Analysen erhöhen.
-tcga_exp_filtered <- tcga_exp[genes_keep, ]
-```
-
-
-
-b) Low-variance filter
-
-```{r}
-
-# Varianz pro Gen berechnen
-gene_var <- apply(tcga_exp_filtered, 1, var)
-
-# Threshold bestimmen (25% niedrigste Varianz entfernen)
-var_threshold <- quantile(gene_var, 0.25)
-
-# Histogramm
-hist(
-  gene_var,
-  breaks = 100,
-  col = "skyblue",
-  border = "white",
-  main = "Distribution of Gene Variance",
-  xlab = "Gene Variance",
-  ylab = "Number of Genes",
-  cex.main = 1.4,
-  cex.lab = 1.2
-)
-
-# Linie für den Threshold
-abline(
-  v = var_threshold,
-  col = "red",
-  lwd = 3,
-  lty = 2
-)
-
-# Text zur Linie
-text(
-  x = var_threshold,
-  y = par("usr")[4] * 0.9,
-  labels = paste("25% cutoff =", round(var_threshold, 2)),
-  col = "red",
-  pos = 4,
-  cex = 1
-)
-
-# Gene mit genügend Varianz behalten
-tcga_exp_var_filtered <- tcga_exp_filtered[gene_var > var_threshold, ]
+# Gene mit zu geringer Expression entfernen
+tcga_exp_final <- tcga_exp_var_filtered[genes_keep, ]
 ```
 
 c) Cleaning summary
 ```{r}
 library(ggplot2)
 
-# Anzahl Gene
+# Anzahl Gene am Anfang
 n_genes_start <- nrow(tcga_exp)
-
-# Nach Expression Filter
-n_after_expression <- nrow(tcga_exp_filtered)
 
 # Nach Variance Filter
 n_after_variance <- nrow(tcga_exp_var_filtered)
+
+# Nach Expression Filter
+n_after_expression <- nrow(tcga_exp_final)
 
 # Summary Dataframe
 filter_summary <- data.frame(
   Step = factor(
     c(
       "Original",
-      "Expression Filter",
-      "Variance Filter"
+      "Variance Filter",
+      "Expression Filter"
     ),
 
     levels = c(
       "Original",
-      "Expression Filter",
-      "Variance Filter"
+      "Variance Filter",
+      "Expression Filter"
     )
   ),
 
   Genes = c(
     n_genes_start,
-    n_after_expression,
-    n_after_variance
+    n_after_variance,
+    n_after_expression
   )
 )
 
@@ -368,9 +406,9 @@ ggplot(
 
   scale_fill_manual(
     values = c(
-      "#4361EE",   # blau
-      "#F72585",   # pink
-      "#4CC9F0"    # cyan
+      "#4361EE",
+      "#F72585",
+      "#4CC9F0"
     )
   ) +
 
@@ -414,10 +452,12 @@ ggplot(
   )
 ```
 
+
 d) Pathway reduzierte pan-cancer Daten
 ```{r}
 
 # Alle Gene sammeln, die in mindestens einem Pathway vorkommen
+
 pathway_genes <- unique(unlist(pathway_list))
 
 # Gene aus den bereits gereinigten pan-cancer RNA-Daten
