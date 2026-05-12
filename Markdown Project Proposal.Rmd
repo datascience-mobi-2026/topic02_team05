@@ -685,7 +685,6 @@ Filtering
 a) Violin-QC before filtering
 
 ```{r}
-
 library(ggplot2)
 library(reshape2)
 
@@ -696,52 +695,83 @@ thca_combined <- cbind(thca_tumor, thca_normal)
 expr_values <- as.numeric(as.matrix(thca_combined))
 expr_values <- expr_values[!is.na(expr_values)]
 
-# Threshold datenbasiert bestimmen: Density Plot
+# Threshold festlegen
+expr_threshold <- -7
+
+# Density berechnen
+dens <- density(expr_values)
+
+# Density Plot
 plot(
-  density(expr_values),
-  main = "Density distribution of THCA expression values",
+  dens,
   xlab = "log2(TPM)",
+  ylab = "Density",
   lwd = 3,
   col = "darkblue"
 )
 
-# mögliche Schwelle einzeichnen
-abline(v = -7, col = "red", lty = 2, lwd = 2)  #nach ausprobieren entscheiden wir Schwellenwert -7
+# Threshold-Linie
+abline(
+  v = expr_threshold,
+  col = "red",
+  lty = 2,
+  lwd = 2.5
+)
 
-
-# Threshold = Stelle mit niedrigster Dichte in diesem Bereich
-expr_threshold <- -7
-
-
-# Threshold im Density Plot einzeichnen
-abline(v = expr_threshold, col = "red", lty = 2, lwd = 2)
+# Threshold Label
+text(
+  x = expr_threshold + 0.5,
+  y = 0.205,
+  labels = "threshold = -7",
+  col = "red",
+  cex = 1,
+  pos = 4
+)
 
 # Info, welches Sample Tumor oder Normal ist
 sample_group <- data.frame(
   sample = colnames(thca_combined),
-  group = c(rep("Tumor", ncol(thca_tumor)),
-            rep("Normal", ncol(thca_normal)))
+  group = c(
+    rep("Tumor", ncol(thca_tumor)),
+    rep("Normal", ncol(thca_normal))
+  )
 )
 
 # Daten ins long format bringen
 expr_long <- melt(as.matrix(thca_combined))
-colnames(expr_long) <- c("gene", "sample", "expression")
+
+colnames(expr_long) <- c(
+  "gene",
+  "sample",
+  "expression"
+)
 
 # Gruppenzugehörigkeit hinzufügen
-expr_long <- merge(expr_long, sample_group, by = "sample")
+expr_long <- merge(
+  expr_long,
+  sample_group,
+  by = "sample"
+)
 
-# Violinplot mit ausgewähltem Threshold
+# Violinplot
 ggplot(expr_long, aes(x = group, y = expression, fill = group)) +
+
   annotate(
     "rect",
     xmin = -Inf,
     xmax = Inf,
     ymin = -Inf,
     ymax = expr_threshold,
-    alpha = 0.15,
-    fill = "grey70"
+    alpha = 0.12,
+    fill = "#E9D5FF"
   ) +
-  geom_violin(trim = TRUE, alpha = 0.8, color = "#240046") +
+
+  geom_violin(
+    trim = TRUE,
+    alpha = 0.85,
+    color = "#240046"
+  ) +
+
   geom_boxplot(
     width = 0.12,
     outlier.shape = NA,
@@ -749,31 +779,52 @@ ggplot(expr_long, aes(x = group, y = expression, fill = group)) +
     fill = "#4CC9F0",
     color = "black"
   ) +
+
   geom_hline(
     yintercept = expr_threshold,
     linetype = "dashed",
-    color = "#F72585",
+    color = "#C9184A",
     linewidth = 1
   ) +
-  scale_fill_manual(values = c(
-    "Tumor" = "#7B2CBF",
-    "Normal" = "#F72585"
-  )) +
+
+  annotate(
+    "text",
+    x = 1.5,
+    y = expr_threshold + 0.7,
+    label = "threshold = -7",
+    color = "#C9184A",
+    size = 4,
+    fontface = "bold"
+  ) +
+
+  scale_fill_manual(
+    values = c(
+      "Tumor" = "#7B2CBF",
+      "Normal" = "#F72585"
+    )
+  ) +
+
   theme_bw(base_size = 14) +
+
   theme(
-    plot.title = element_text(face = "bold", size = 16, hjust = 0.5, color = "#3A0CA3"),
-    axis.title = element_text(face = "bold", color = "#240046"),
+    axis.title = element_text(
+      face = "bold",
+      color = "#240046"
+    ),
+
     axis.text = element_text(color = "black"),
+
     legend.position = "none",
+
     panel.grid.major = element_line(color = "grey85"),
+
     panel.grid.minor = element_blank()
   ) +
+
   labs(
-    title = "Violin-QC: THCA Tumor vs Normal Expression",
     x = "Sample Group",
     y = "log2(TPM)"
   )
-
 ```
 b) Low-expression filter based on data-driven threshold
 
@@ -1243,6 +1294,7 @@ ggplot(
     panel.grid.major.x = element_blank()
   )
 ```
+
 
 
 
