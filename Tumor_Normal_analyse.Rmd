@@ -1,0 +1,351 @@
+---
+title: "TumorNormal_Analysis"
+author: "gruppe 5"
+date: "2026-05-14"
+output: html_document
+---
+
+## R Markdown
+
+This is an R Markdown document. Markdown is a simple formatting syntax for authoring HTML, PDF, and MS Word documents. For more details on using R Markdown see <http://rmarkdown.rstudio.com>.
+
+```{r}
+# Speicher aufräumen
+rm(list = ls())
+gc()
+```
+
+
+```{r}
+setwd("~/Documents/GitHub/topic02_team05")
+getwd()
+```
+
+#datasets laden 
+```{r}
+thca_tumor_clean <- readRDS("thca_tumor_clean.rds")
+
+thca_normal_clean <- readRDS("thca_normal_clean.rds")
+
+thca_tumor_pathway <- readRDS("thca_tumor_pathway.rds")
+
+thca_normal_pathway <- readRDS("thca_normal_pathway.rds")
+```
+
+```{r}
+#gleiche Gene, aber andere Samples und andere Expressionswerte.
+thca_tumor_pathway["BRAF", 1:5]
+
+thca_normal_pathway["BRAF", 1:5]
+```
+
+
+```{r}
+# 1. Tumor und Normal zusammenführen
+expr_pathway <- cbind(
+  thca_tumor_pathway,
+  thca_normal_pathway
+)
+
+# 2. Gruppen definieren
+#erstellt einen Vektor, der für jedes Sample sagt: gehört dieses Sample zur Tumor- oder Normalgruppe?
+group <- c(
+  rep("Tumor",  ncol(thca_tumor_pathway)),
+  rep("Normal", ncol(thca_normal_pathway))
+)
+
+# 3. Prüfen
+dim(expr_pathway) #Die Gruppenlabels funktionieren korrekt.
+table(group)
+
+identical(
+  rownames(thca_tumor_pathway),
+  rownames(thca_normal_pathway)
+)
+```
+#gensets laden
+```{r}
+genesets <- readRDS("genesets (old: pathways)/genesets_final.rds")
+```
+
+
+```{r}
+# Prüfen wie das Objekt aufgebaut ist
+if ("genesets" %in% names(genesets)) {
+  pathway_list <- genesets$genesets
+} else {
+  pathway_list <- genesets
+}
+# Kontrolle
+length(pathway_list)
+names(pathway_list)[1:10]
+```
+
+```{r}
+# Z-score normalisierte Expressionsmatrix
+THCA_zscore <- t(scale(t(expr_pathway)))
+# falls ein Gen keine Varianz hat
+THCA_zscore[is.na(THCA_zscore)] <- 0
+```
+
+```{r}
+#Z score prüfen
+THCA_zscore["BRAF", 1:10]
+THCA_zscore[1:5, 1:5]
+```
+#Gene aus euren Pathways mit euren Daten abgleichen
+```{r}
+#Das behält nur Gene, die wirklich in euren RNA-Daten vorkommen.
+pathway_list_filtered <- lapply(pathway_list, function(genes) {
+  intersect(genes, rownames(THCA_zscore))
+})
+```
+
+#Sehr kleine Pathways entfernen
+```{r}
+#Damit entfernt ihr instabile Pathways mit zu wenigen Genen.
+pathway_list_filtered <- pathway_list_filtered[
+  lengths(pathway_list_filtered) >= 5
+]
+```
+#Kontrolle
+```{r}
+#Das zeigt, wie viele Pathways übrig bleiben.
+length(pathway_list_filtered)
+```
+
+#Jetzt die eigentlichen Pathway Scores berechnen
+```{r}
+#Für jeden Pathway: → Mittelwert aller Gene-Z-scores pro Sample
+THCA_pathway_scores <- sapply(pathway_list_filtered, function(genes) #Hole die Z-score Werte dieser Gene
+
+  {
+
+  colMeans(
+
+    THCA_zscore[genes, , drop = FALSE],  #Berechne den Mittelwert pro Sample #
+    na.rm = TRUE
+
+  )
+
+})
+```
+#Matrix drehen
+```{r}
+THCA_pathway_scores <- t(THCA_pathway_scores)
+```
+
+#Ergebnis anschauen
+```{r}
+#die durchschnittlichen Z-scores der Gene dieses Pathways.
+dim(THCA_pathway_scores)
+
+THCA_pathway_scores[1:5, 1:5]
+```
+#visualisieren
+```{r}
+# Pathway score matrix in Data Frame umwandeln
+THCA_pathway_scores_df <- as.data.frame(t(THCA_pathway_scores))
+
+# Sample-Namen als Spalte hinzufügen
+THCA_pathway_scores_df$Sample <- rownames(THCA_pathway_scores_df)
+
+# Tumor / Normal Labels hinzufügen
+THCA_pathway_scores_df$Group <- group
+
+# Patient-ID extrahieren (erste 12 Zeichen)
+THCA_pathway_scores_df$Patient <- substr(
+  THCA_pathway_scores_df$Sample,
+  1,
+  12
+)
+
+# Spaltenreihenfolge festlegen
+THCA_pathway_scores_df <- THCA_pathway_scores_df[
+  ,
+  c(
+    "Sample",
+    "Patient",
+    "Group",
+    setdiff(
+      colnames(THCA_pathway_scores_df),
+      c("Sample", "Patient", "Group")
+    )
+  )
+]
+
+# Nach Patient sortieren:
+# zuerst Tumor, dann Normal
+THCA_pathway_scores_df <- THCA_pathway_scores_df[
+  order(
+    THCA_pathway_scores_df$Patient,
+    factor(
+      THCA_pathway_scores_df$Group,
+      levels = c("Tumor", "Normal")
+    )
+  ),
+]
+
+# Rownames entfernen
+rownames(THCA_pathway_scores_df) <- NULL
+
+# Kontrolle
+head(THCA_pathway_scores_df, 20)
+
+# Gruppen prüfen
+table(THCA_pathway_scores_df$Group)
+```
+#Normalverteilung prüfen
+```{r}
+#QQ-Plot
+scores <- THCA_pathway_scores["Angio_ALL", ]
+
+qqnorm(scores,
+       main = "QQ Plot: Angio_ALL pathway scores")
+
+qqline(scores) #nicht normalverteilt
+```
+
+#wilcoxon test
+```{r}
+wilcox_results <- data.frame(
+  Pathway = rownames(THCA_pathway_scores),
+  p_value = NA,
+  tumor_median = NA,
+  normal_median = NA
+)
+
+for (i in 1:nrow(THCA_pathway_scores)) {
+  
+  tumor_scores <- as.numeric(
+    THCA_pathway_scores[i, group == "Tumor"]
+  )
+  
+  normal_scores <- as.numeric(
+    THCA_pathway_scores[i, group == "Normal"]
+  )
+  
+  wt <- wilcox.test(tumor_scores, normal_scores)
+  
+  wilcox_results$p_value[i] <- wt$p.value
+  wilcox_results$tumor_median[i] <- median(tumor_scores)
+  wilcox_results$normal_median[i] <- median(normal_scores)
+}
+
+head(wilcox_results)
+```
+```{r}
+wilcox_results$FDR <- p.adjust(
+  wilcox_results$p_value,
+  method = "fdr"
+)
+```
+
+```{r}
+wilcox_results <- wilcox_results[
+  order(wilcox_results$FDR),
+  ,
+  drop = FALSE
+]
+head(wilcox_results, 20)
+```
+
+```{r}
+
+  library(ggplot2)
+
+ggplot(
+  THCA_pathway_scores_df,
+  aes(x = Group, y = Angio_ALL, fill = Group, color = Group)
+) +
+  geom_violin(
+    trim = FALSE,
+    alpha = 0.45,
+    linewidth = 1
+  ) +
+  geom_boxplot(
+    width = 0.18,
+    alpha = 0.8,
+    outlier.shape = NA,
+    color = "black"
+  ) +
+  geom_jitter(
+    width = 0.12,
+    size = 2,
+    alpha = 0.75
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Normal" = "#00A6D6",
+      "Tumor"  = "#FF4B5C"
+    )
+  ) +
+  scale_color_manual(
+    values = c(
+      "Normal" = "#0077A3",
+      "Tumor"  = "#B00020"
+    )
+  ) +
+  labs(
+    title = "Angio_ALL Pathway Activity",
+    x = "",
+    y = "Pathway Z-score"
+  ) +
+  theme_classic(base_size = 16) +
+  theme(
+    plot.title = element_text(face = "bold", size = 22),
+    legend.position = "none"
+  )
+```
+```{r}
+# Heatmap für signifikante Pathways
+
+# 1. Signifikante Pathways auswählen
+sig_pathways <- wilcox_results$Pathway[
+  wilcox_results$FDR < 0.05
+]
+
+length(sig_pathways)
+
+# 2. Heatmap-Matrix erstellen
+heatmap_matrix <- THCA_pathway_scores[
+  sig_pathways,
+  ,
+  drop = FALSE
+]
+
+# 3. Samples sortieren: Normal zuerst, dann Tumor
+sample_order <- c(
+  which(group == "Normal"),
+  which(group == "Tumor")
+)
+
+heatmap_matrix <- heatmap_matrix[
+  ,
+  sample_order,
+  drop = FALSE
+]
+
+# 4. Gruppenfarben für Samples
+sample_colors <- ifelse(
+  group[sample_order] == "Normal",
+  "#00A6D6",
+  "#FF4B5C"
+)
+
+# 5. Heatmap plotten
+heatmap(
+  heatmap_matrix,
+  ColSideColors = sample_colors,
+  scale = "row",
+  col = colorRampPalette(
+    c("#2166AC", "white", "#B2182B")
+  )(100),
+  margins = c(8, 10),
+  main = "Significant THCA Pathway Activity"
+)
+```
+
+
+
+```{r}
