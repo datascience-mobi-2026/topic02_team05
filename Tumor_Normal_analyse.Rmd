@@ -249,14 +249,100 @@ wilcox_results <- wilcox_results[
 ]
 head(wilcox_results, 20)
 ```
-
+#Visualisieren
+#globale Unterschiede der Pathway-Aktivität
 ```{r}
 
-  library(ggplot2)
+# Signifikante Pathways auswählen
+sig_pathways <- wilcox_results$Pathway[
+  wilcox_results$FDR < 0.05
+]
 
+#rot: höhere Pathway-Aktivität
+#Blau: niedrigere Pathway-Aktivität
+# Tumor-Heatmap
+tumor_matrix <- THCA_pathway_scores[
+  sig_pathways,
+  group == "Tumor",
+  drop = FALSE
+]
+
+heatmap(
+  tumor_matrix,
+
+  scale = "row",
+
+  col = colorRampPalette(
+    c("#2166AC", "white", "#B2182B")
+  )(100),
+
+  margins = c(8, 10),
+
+  main = "Tumor Pathway Activity"
+)
+
+# Normal-Heatmap
+normal_matrix <- THCA_pathway_scores[
+  sig_pathways,
+  group == "Normal",
+  drop = FALSE
+]
+
+heatmap(
+  normal_matrix,
+
+  scale = "row",
+
+  col = colorRampPalette(
+    c("#2166AC", "white", "#B2182B")
+  )(100),
+
+  margins = c(8, 10),
+
+  main = "Normal Pathway Activity"
+)
+```
+#Regulation von einen spezifischen Pathway quantitativ
+```{r}
+library(ggplot2)
+
+# Tumor-hochregulierten Top-Pathway auswählen
+tumor_upregulated <- wilcox_results[
+  wilcox_results$tumor_median >
+    wilcox_results$normal_median,
+]
+
+tumor_upregulated <- tumor_upregulated[
+  order(tumor_upregulated$FDR),
+  ,
+  drop = FALSE
+]
+
+top_pathway <- tumor_upregulated$Pathway[1]
+
+# p-value und FDR holen
+pval <- wilcox_results$p_value[
+  wilcox_results$Pathway == top_pathway
+]
+
+fdr <- wilcox_results$FDR[
+  wilcox_results$Pathway == top_pathway
+]
+
+# Titel 
+plot_title <- gsub("_", " ", top_pathway)
+plot_title <- gsub("^WP ", "", plot_title)
+plot_title <- paste(strwrap(plot_title, width = 35), collapse = "\n")
+
+# Plot
 ggplot(
   THCA_pathway_scores_df,
-  aes(x = Group, y = Angio_ALL, fill = Group, color = Group)
+  aes(
+    x = Group,
+    y = .data[[top_pathway]],
+    fill = Group,
+    color = Group
+  )
 ) +
   geom_violin(
     trim = FALSE,
@@ -264,8 +350,8 @@ ggplot(
     linewidth = 1
   ) +
   geom_boxplot(
-    width = 0.18,
-    alpha = 0.8,
+    width = 0.16,
+    alpha = 0.85,
     outlier.shape = NA,
     color = "black"
   ) +
@@ -286,66 +372,31 @@ ggplot(
       "Tumor"  = "#B00020"
     )
   ) +
+  annotate(
+    "text",
+    x = 1.5,
+    y = max(THCA_pathway_scores_df[[top_pathway]], na.rm = TRUE) + 0.15,
+    label = paste0(
+      "Wilcoxon p = ", signif(pval, 3),
+      "\nFDR = ", signif(fdr, 3)
+    ),
+    size = 5
+  ) +
   labs(
-    title = "Angio_ALL Pathway Activity",
+    title = plot_title,
     x = "",
     y = "Pathway Z-score"
   ) +
   theme_classic(base_size = 16) +
   theme(
-    plot.title = element_text(face = "bold", size = 22),
+    plot.title = element_text(
+      face = "bold",
+      size = 16,
+      hjust = 0.5
+    ),
+    axis.text = element_text(color = "black"),
     legend.position = "none"
   )
 ```
-```{r}
-# Heatmap für signifikante Pathways
-
-# 1. Signifikante Pathways auswählen
-sig_pathways <- wilcox_results$Pathway[
-  wilcox_results$FDR < 0.05
-]
-
-length(sig_pathways)
-
-# 2. Heatmap-Matrix erstellen
-heatmap_matrix <- THCA_pathway_scores[
-  sig_pathways,
-  ,
-  drop = FALSE
-]
-
-# 3. Samples sortieren: Normal zuerst, dann Tumor
-sample_order <- c(
-  which(group == "Normal"),
-  which(group == "Tumor")
-)
-
-heatmap_matrix <- heatmap_matrix[
-  ,
-  sample_order,
-  drop = FALSE
-]
-
-# 4. Gruppenfarben für Samples
-sample_colors <- ifelse(
-  group[sample_order] == "Normal",
-  "#00A6D6",
-  "#FF4B5C"
-)
-
-# 5. Heatmap plotten
-heatmap(
-  heatmap_matrix,
-  ColSideColors = sample_colors,
-  scale = "row",
-  col = colorRampPalette(
-    c("#2166AC", "white", "#B2182B")
-  )(100),
-  margins = c(8, 10),
-  main = "Significant THCA Pathway Activity"
-)
-```
 
 
-
-```{r}
