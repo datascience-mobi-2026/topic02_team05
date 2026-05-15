@@ -1,0 +1,31 @@
+---
+title: "tcga_data_analysis"
+output: html_document
+---
+Research Question: How do hallmark and metabolic pathway activity profiles differ across cancer types?
+
+## R Markdown
+
+```{r}
+setwd("~/Documents/topic02_team05")
+getwd()
+```
+
+# Laden der Daten
+
+```{r}
+tcga_exp_cleaned <- readRDS(file.choose())
+tcga_exp_pathways <- readRDS(file.choose())
+
+tcga_exp_analyzing <- tcga_exp_pathways
+```
+
+# Z-Score
+
+# Pathway Score
+
+# Hierachical Clustering
+
+# K-means & Silhouette Score
+
+# PCA

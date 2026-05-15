@@ -1,0 +1,32 @@
+---
+title: "thca_metabolic_clustering"
+output: html_document
+---
+Research Question: Can THCA samples be grouped into distinct metabolic or pathway activity clusters?
+
+## R Markdown
+
+```{r}
+setwd("~/Documents/topic02_team05")
+getwd()
+```
+
+# Laden der Daten
+
+```{r}
+thca_tumor_clean<- readRDS("Data cleaning/thca_tumor_clean.rds")
+
+thca_tumor_pathways <- readRDS("Data cleaning/thca_tumor_pathways.rds")
+
+thca_tumor_analyzing <- thca_tumor_pathways
+```
+
+# Z-Score
+
+# Pathway Score
+
+# Hierachical Clustering
+
+# K-means & Silhouette Score
+
+# PCA
