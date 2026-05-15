@@ -235,12 +235,11 @@ text(
 # Gene mit genügend Varianz behalten
 
 tcga_exp_var_filtered <- tcga_exp[gene_var > var_threshold, ]
+
 ```
 
 
-#Violinplot
-
-#QC-Werte berechnen
+#QC-Werte berechnen (tcga_exp)
 
 ```{r}
 # QC nach Variance Filtering
@@ -250,7 +249,7 @@ tcga_exp_var_filtered <- tcga_exp[gene_var > var_threshold, ]
 total_counts <- colSums(tcga_exp_var_filtered)  # gesamte Expression pro Sample
 
 n_genes_expressed <- colSums(tcga_exp_var_filtered > 0)
-
+tc
 qc_df <- data.frame(
   sample = colnames(tcga_exp_var_filtered),
   total_counts = total_counts,
@@ -259,7 +258,7 @@ qc_df <- data.frame(
 ```
 
 
-#Violin-QC
+#Violin-QC (tcga_exp)
 ```{r}
 library(ggplot2)
 
@@ -327,7 +326,7 @@ ggplot(qc_df, aes(x = "All samples", y = n_genes_expressed)) +
   )
 ```
 
-#Low-expression Filter
+#Low-expression Filter (tcga_exp)
 ```{r}
 # Mit min_samples <- 50 behalten wir nur Gene,die in mindestens 50 Samples exprimiert sind.
 
@@ -469,7 +468,7 @@ ggplot(
   )
 ```
 
-
+#Pathway reduzierte pan-cancer Daten
 d) Pathway reduzierte pan-cancer Daten
 ```{r}
 # Pathway-Liste laden
@@ -532,7 +531,7 @@ cat(
 )
 ```
 
-
+#summary RNA seq Cleaning
 e) Summary RNA seq cleaning inklusive Pathway analysis
 ```{r}
 library(ggplot2)
@@ -669,7 +668,7 @@ ggplot(
 
 
 
-# Save cleaned datasets
+# Save cleaned datasets (tcga_exp)
 
 ```{r}
 # Save cleaned datasets
@@ -960,7 +959,7 @@ c) Pathway gene filter for THCA tumor/normal RNA data
 ```{r}
 # 1. Pathway-Datensatz laden
 # Dieser Datensatz enthält die Gene, die zu den einzelnen Pathways gehören.
-genesets <- readRDS("Genesets/genesets_final.rds")
+genesets <- readRDS(file.choose())
 
 # 2. Struktur anschauen
 # Damit prüfen wir, wie das Objekt aufgebaut ist.
