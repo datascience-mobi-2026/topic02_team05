@@ -960,7 +960,7 @@ c) Pathway gene filter for THCA tumor/normal RNA data
 ```{r}
 # 1. Pathway-Datensatz laden
 # Dieser Datensatz enthält die Gene, die zu den einzelnen Pathways gehören.
-genesets <- readRDS("pathways/genesets_final.rds")
+genesets <- readRDS("Genesets/genesets_final.rds")
 
 # 2. Struktur anschauen
 # Damit prüfen wir, wie das Objekt aufgebaut ist.
