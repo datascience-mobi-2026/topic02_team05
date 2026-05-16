@@ -11,21 +11,221 @@ setwd("~/Documents/topic02_team05")
 getwd()
 ```
 
-# Laden der Daten
+# 1. Laden der Daten
 
 ```{r}
 tcga_exp_cleaned <- readRDS(file.choose())
 tcga_exp_pathways <- readRDS(file.choose())
 
-tcga_exp_analyzing <- tcga_exp_pathways
+# Arbeitsobjekt für die Expressionsdaten
+tcga_exp_analyzing <- tcga_exp_cleaned
 ```
 
-# Z-Score
+# 2. Z-Score
+```{r}
+# Expressionsdaten als Matrix speichern
+expr_mat <- as.matrix(tcga_exp_analyzing)
 
-# Pathway Score
+# Z-score pro Gen berechnen
+# t() ist nötig, weil scale() normalerweise spaltenweise arbeitet
+expr_z <- t(scale(t(expr_mat)))
 
-# Hierachical Clustering
+# Kurze Kontrolle
+dim(expr_z)
+expr_z[1:5, 1:5]
+```
+# 3. Pathway Score
+```{r}
+# Genesets extrahieren: Prüfen, ob Gensets in Unterelement oder schon als Element vorhanden
 
-# K-means & Silhouette Score
+if ("genesets" %in% names(tcga_exp_pathways)) {
+  geneset_list <- tcga_exp_pathways$genesets
+} else {
+  geneset_list <- tcga_exp_pathways
+}
 
-# PCA
+length(geneset_list)
+names(geneset_list)[1:5]
+
+
+# Pathway Scores berechnen
+
+# 1. Leere Matrix erstellen
+
+pathway_scores <- matrix(
+  NA,
+  nrow = ncol(expr_z),
+  ncol = length(geneset_list)
+)
+
+# 2. Zeilennamen = Sample IDs, Spaltennamen = Gensets
+
+rownames(pathway_scores) <- colnames(expr_z)
+colnames(pathway_scores) <- names(geneset_list)
+
+# 3. Schleife über alle Pathways
+# 3.1 Gene des aktuellen Pathways benutzen
+# 3.2 Nur Gene verwenden, die in den Daten vorhanden sind
+# 3.3 Prüfen, ob überhaupt Gene des Pathways vorhanden sind, sonst skippen
+# 3.4 Durchschnittlichen Z-score pro Pathway berechnen
+
+for (pathway_name in names(geneset_list)) {
+  
+  pathway_genes <- geneset_list[[pathway_name]]
+  available_genes <- intersect(pathway_genes, rownames(expr_z))
+  
+  if (length(available_genes) > 0) {
+    pathway_scores[, pathway_name] <- colMeans(
+      expr_z[available_genes, , drop = FALSE],
+      na.rm = TRUE
+    )
+  }
+}
+
+pathway_scores <- as.data.frame(pathway_scores)
+
+dim(pathway_scores)
+head(pathway_scores[, 1:5])
+
+# 4. Pathway scores speichern
+
+saveRDS(pathway_scores, file = "tcga_exp_pathway_scores.rds")
+```
+
+
+## 4. Pan-Cancer Analyse
+
+# 4.1 Hierarchical Clustering: Für jeden Cancer Type wurde pro Pathway der durchschnittliche Pathway Score über alle Samples dieses Cancer Types berechnet.
+
+```{r}
+# Paket installieren
+install.packages("pheatmap")
+
+# Paket laden
+library(pheatmap)
+```
+
+```{r}
+# Mean pathway scores per cancer type
+
+pathway_scores_with_type <- pathway_scores
+
+# Sample-ID als eigene Spalte ergänzen
+pathway_scores_with_type$sample <- rownames(pathway_scores_with_type)
+
+# Cancer type aus Annotation hinzufügen
+pathway_scores_with_type <- merge(
+  pathway_scores_with_type,
+  tcga_annot[, c("sample", "cancer_type_abbreviation")],
+  by = "sample"
+)
+
+# Mittelwert pro Cancer Type berechnen
+mean_scores <- aggregate(
+  . ~ cancer_type_abbreviation,
+  data = pathway_scores_with_type[, !names(pathway_scores_with_type) %in% "sample"],
+  FUN = mean
+)
+
+# Cancer Types als rownames setzen
+rownames(mean_scores) <- mean_scores$cancer_type_abbreviation
+mean_scores$cancer_type_abbreviation <- NULL
+
+# In Matrix umwandeln
+mean_scores <- as.matrix(mean_scores)
+
+# Kontrolle
+dim(mean_scores)
+head(mean_scores[, 1:5])
+```
+
+```{r}
+pheatmap(
+  mean_scores,
+  scale = "none",
+  clustering_distance_rows = "euclidean",
+  clustering_distance_cols = "euclidean",
+  clustering_method = "average",
+  show_rownames = TRUE,
+  show_colnames = FALSE,
+  fontsize_row = 8,
+  fontsize_col = 4,
+  cellheight = 12,
+  main = "Cancer types clustered by mean pathway activity"
+)
+```
+
+
+# 4.2 K-means & Silhouette Score
+
+# 4.3 PCA
+
+
+## 5. THCA Analyse
+
+# 5.1 Pathway Score
+```{r}
+# Annotierte Daten laden
+tcga_annot <- readRDS(file.choose())
+```
+
+```{r}
+# THCA-Sample-IDs aus Annotation holen
+thca_samples <- tcga_annot$sample[
+  tcga_annot$cancer_type_abbreviation == "THCA"
+]
+
+# Nur Samples behalten, die wirklich in pathway_scores vorkommen
+thca_samples <- intersect(thca_samples, rownames(pathway_scores))
+
+# THCA Pathway Scores extrahieren
+pathway_scores_thca <- pathway_scores[thca_samples, ]
+
+# Kontrolle
+dim(pathway_scores_thca)
+head(pathway_scores_thca[, 1:5])
+```
+
+```{r}
+# Pathway Scores THCA speichern
+saveRDS(pathway_scores_thca, file = "thca_pathway_scores.rds")
+```
+
+# 5.2 Hierachical Clustering
+
+```{r}
+# THCA Pathway Scores vorbereiten
+thca_heatmap <- pathway_scores_thca
+
+# Nur numerische Spalten behalten
+thca_heatmap <- thca_heatmap[, sapply(thca_heatmap, is.numeric)]
+
+# Pathways mit NA entfernen
+thca_heatmap <- thca_heatmap[, colSums(is.na(thca_heatmap)) == 0]
+
+# In Matrix umwandeln
+thca_heatmap <- as.matrix(thca_heatmap)
+
+# Kontrolle
+dim(thca_heatmap)
+any(is.na(thca_heatmap))
+```
+
+```{r}
+pheatmap(
+  thca_heatmap,
+  scale = "none",
+  clustering_distance_rows = "euclidean",
+  clustering_distance_cols = "euclidean",
+  clustering_method = "average",
+  show_rownames = FALSE,
+  show_colnames = FALSE,
+  main = "THCA samples clustered by pathway activity"
+)
+```
+
+# 5.3 K-means & Silhouette Score
+
+# 5.4 PCA
+
+```{r}
