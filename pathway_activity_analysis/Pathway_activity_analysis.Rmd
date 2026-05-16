@@ -2,29 +2,26 @@
 title: "tcga_data_analysis"
 output: html_document
 ---
-Research Question: How do hallmark and metabolic pathway activity profiles differ across cancer types?
-
-## R Markdown
-
-```{r}
-setwd("~/Documents/topic02_team05")
-getwd()
-```
+Pan Cancer Analyse: How do hallmark and metabolic pathway activity profiles differ across cancer types?
+THCA Analyse: Can THCA samples be grouped into distinct metabolic or pathway ativity clusters?
 
 # 1. Laden der Daten
 
 ```{r}
-tcga_exp_cleaned <- readRDS(file.choose())
 tcga_exp_pathways <- readRDS(file.choose())
 
-# Arbeitsobjekt für die Expressionsdaten
-tcga_exp_analyzing <- tcga_exp_cleaned
+setwd("~/Documents/topic02_team05")
+geneset_list <- readRDS("Genesets/genesets_final.rds")
+
+length(geneset_list)
+names(geneset_list)[1:5]
+
 ```
 
 # 2. Z-Score
 ```{r}
 # Expressionsdaten als Matrix speichern
-expr_mat <- as.matrix(tcga_exp_analyzing)
+expr_mat <- as.matrix(tcga_exp_pathways)
 
 # Z-score pro Gen berechnen
 # t() ist nötig, weil scale() normalerweise spaltenweise arbeitet
@@ -36,18 +33,6 @@ expr_z[1:5, 1:5]
 ```
 # 3. Pathway Score
 ```{r}
-# Genesets extrahieren: Prüfen, ob Gensets in Unterelement oder schon als Element vorhanden
-
-if ("genesets" %in% names(tcga_exp_pathways)) {
-  geneset_list <- tcga_exp_pathways$genesets
-} else {
-  geneset_list <- tcga_exp_pathways
-}
-
-length(geneset_list)
-names(geneset_list)[1:5]
-
-
 # Pathway Scores berechnen
 
 # 1. Leere Matrix erstellen
@@ -93,13 +78,17 @@ saveRDS(pathway_scores, file = "tcga_exp_pathway_scores.rds")
 ```
 
 
-## 4. Pan-Cancer Analyse
+# 4. Pan-Cancer Analyse
 
-# 4.1 Hierarchical Clustering: Für jeden Cancer Type wurde pro Pathway der durchschnittliche Pathway Score über alle Samples dieses Cancer Types berechnet.
+## 4.1 Hierarchical Clustering: Für jeden Cancer Type wurde pro Pathway der durchschnittliche Pathway Score über alle Samples dieses Cancer Types berechnet.
 
 ```{r}
 # Paket installieren
 install.packages("pheatmap")
+
+# Datensatz tcga_annot laden
+setwd("~/Documents/topic02_team05")
+tcga_annot <- readRDS("Data Cleaning/tcga_annot_clean_final.rds")
 
 # Paket laden
 library(pheatmap)
@@ -156,17 +145,19 @@ pheatmap(
 ```
 
 
-# 4.2 K-means & Silhouette Score
+## 4.2 K-means & Silhouette Score
 
-# 4.3 PCA
+## 4.3 PCA
 
 
-## 5. THCA Analyse
+# 5. THCA Analyse
 
-# 5.1 Pathway Score
+## 5.1 Pathway Score
 ```{r}
 # Annotierte Daten laden
-tcga_annot <- readRDS(file.choose())
+
+setwd("~/Documents/topic02_team05")
+tcga_annot <- readRDS("Data cleaning/tcga_annot_clean_final.rds")
 ```
 
 ```{r}
@@ -191,7 +182,7 @@ head(pathway_scores_thca[, 1:5])
 saveRDS(pathway_scores_thca, file = "thca_pathway_scores.rds")
 ```
 
-# 5.2 Hierachical Clustering
+## 5.2 Hierachical Clustering
 
 ```{r}
 # THCA Pathway Scores vorbereiten
@@ -224,8 +215,6 @@ pheatmap(
 )
 ```
 
-# 5.3 K-means & Silhouette Score
+## 5.3 K-means & Silhouette Score
 
-# 5.4 PCA
-
-```{r}
+## 5.4 PCA
