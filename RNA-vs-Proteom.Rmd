@@ -30,6 +30,229 @@ plot(pressure)
 Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.
 
 ```{r}
+# Bereinigte RNA-Daten laden
+thca_tumor_clean <- readRDS("data cleaning/thca_tumor_clean.rds")
 
+```
+
+```{r}
+# Datei auswählen UND direkt laden
+tcga_tumor_norm <- readRDS(file.choose())
+
+# THCA auswählen
+thca <- tcga_tumor_norm[["THCA"]]
+
+# Datensätze extrahieren
+thca_prot <- thca[["proteome"]]
+```
+
+
+```{r}
+# 1) Anzahl der Samples und Features anschauen
+dim(thca_tumor_clean)   # RNA Tumor (cleaned): Gene x Samples
+dim(thca_prot)          # Proteom: Proteine x Samples
+
+
+# 2) Sample-Overlap prüfen
+matched_samples <- intersect(
+  colnames(thca_tumor_clean),
+  colnames(thca_prot)
+)
+
+length(matched_samples)
+
+
+# 3) Gemeinsame Gene bestimmen
+common_genes <- intersect(
+  rownames(thca_tumor_clean),
+  rownames(thca_prot)
+)
+
+length(common_genes)
+
+head(common_genes)
+```
+```{r}
+# 4) beide Matrizen auf dieselben Gene und dieselben Samples reduzieren
+rna_matched <- thca_tumor_clean[
+  common_genes,
+  matched_samples
+]
+
+prot_matched <- thca_prot[
+  common_genes,
+  matched_samples
+]
+
+dim(rna_matched)
+dim(prot_matched)
+```
+#Spearman-Korrelation
+Wenn ein Patient hohe RNA-Werte hat — hat er auch hohe Proteinwerte?
+
+```{r}
+# 1) Vektoren vorbereiten
+gene_names <- rownames(rna_matched)
+
+rho_values <- numeric(length(gene_names))
+p_values <- numeric(length(gene_names))
+
+# 2) Spearman-Korrelation für jedes Gen: Wenn Patient A eine höhere RNA-Expression besitzt als Patient B, besitzt er dann ebenfalls höhere Proteinwerte?
+
+for(i in 1:length(gene_names)){
+
+  test <- cor.test(
+    as.numeric(rna_matched[i, ]),
+    as.numeric(prot_matched[i, ]),
+    method = "spearman"
+  )
+
+  rho_values[i] <- unname(test$estimate)
+  p_values[i] <- test$p.value
+}
+
+# 3) Ergebnisse zusammenfassen
+cor_results <- data.frame(
+  Gene = gene_names,
+  rho = rho_values,
+  pvalue = p_values
+)
+```
+
+#Statistische Signifikanz
+Da gleichzeitig 361 Gene getestet wurden, wurde eine False Discovery Rate (FDR)-Korrektur durchgeführt: Dadurch wird die Wahrscheinlichkeit reduziert, zufällige Treffer als signifikant zu interpretieren.
+
+Es wurden Gene ausgewählt mit:
+
+FDR < 0.05
+|ρ| > 0.3
+
+Bedeutung:
+
+statistisch signifikant
+biologisch mindestens moderat relevant
+
+```{r}
+# Multiple Testing Korrektur
+cor_results$FDR <- p.adjust(
+  cor_results$pvalue,
+  method = "fdr"
+)
+
+# Nach Korrelation sortieren
+cor_results <- cor_results[
+  order(abs(cor_results$rho), decreasing = TRUE),
+]
+
+head(cor_results)
+```
+
+```{r}
+summary(cor_results$rho)
+```
+
+```{r}
+significant_genes <- cor_results[
+  cor_results$FDR < 0.05 &
+  abs(cor_results$rho) > 0.3,
+]
+
+nrow(significant_genes)
+
+head(significant_genes)
+```
+
+rho > 0 → höhere RNA geht mit höherem Protein einher
+rho < 0 → höhere RNA geht mit niedrigerem Protein einher
+FDR < 0.05 → statistisch signifikant
+|rho| > 0.3 → mittlere oder stärkere Beziehung
+
+#Histogramm der Korrelationen
+```{r}
+hist(
+  cor_results$rho,
+  main = "Distribution of RNA-Protein correlations",
+  xlab = "Spearman rho"
+)
+```
+#Resultate was sie bedeuten:
+
+Wenn der Peak bei 0 läge:
+
+→ RNA und Protein hätten kaum Zusammenhang
+
+Wenn der Peak bei 0.8–1 läge:
+
+→ RNA würde Protein fast vollständig erklären
+
+Euer Peak liegt eher bei 0.1–0.2
+
+→ RNA erklärt einen Teil der Proteinmenge, aber nicht alles.
+
+
+#Ergebnisse bei uns:
+Die meisten Werte liegen ungefähr zwischen 0 und 0.3
+Der Peak liegt etwa bei ρ ≈ 0.1–0.2
+Es gibt einige stärkere positive Korrelationen (bis ~0.7–0.8)
+Es gibt nur wenige negative Korrelationen
+
+Interpretation:
+
+Die Mehrheit der Gene zeigt eine schwache bis moderate positive RNA–Protein-Beziehung.
+
+Das bedeutet:
+
+Höhere RNA-Werte gehen häufig mit höheren Proteinwerten einher, aber die Beziehung ist meist nicht sehr stark.
+
+Biologisch heißt das:
+
+RNA bestimmt die Proteinmenge nicht vollständig. Zwischen RNA und Protein liegen zusätzliche Prozesse:
+
+Translation (RNA → Protein)
+Proteinabbau
+post-transkriptionelle Regulation
+biologische Regulation durch Signalwege
+
+Deshalb sieht man keine extreme Spitze bei ρ = 1.
+
+#Welche Gene sind tatsächlich interessant?
+```{r}
+nrow(significant_genes) #Wie viele Gene zeigen überhaupt eine signifikante RNA–Protein-Beziehung?
+
+head(significant_genes)  #Welche Gene sind das konkret?
+```
+Bedeutung: 
+Von den 361 gemeinsamen Genen zeigen 77 Gene eine signifikante und biologisch relevante RNA–Protein-Beziehung.21%
+
+Scatterplot für die Top-Gene
+```{r}
+# Top 4 Gene auswählen
+top_genes <- head(significant_genes$Gene, 4)
+
+# 2x2 Layout
+par(mfrow = c(2,2))
+
+for(gene in top_genes){
+
+  plot(
+    as.numeric(rna_matched[gene, ]),
+    as.numeric(prot_matched[gene, ]),
+
+    main = gene,
+    xlab = "RNA expression",
+    ylab = "Protein abundance",
+    pch = 16
+  )
+
+  abline(
+    lm(
+      as.numeric(prot_matched[gene, ]) ~
+      as.numeric(rna_matched[gene, ])
+    )
+  )
+}
+
+# Layout zurücksetzen
+par(mfrow = c(1,1))
 ```
 
