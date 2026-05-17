@@ -149,6 +149,172 @@ pheatmap(
 
 ## 4.3 PCA
 
+Laden von tcga_annot
+```{r}
+# Datensatz tcga_annot laden
+setwd("~/Documents/topic02_team05")
+tcga_annot <- readRDS("Data Cleaning/tcga_annot_clean_final.rds")
+```
+
+Korrelationsmatrix erstellen
+```{r}
+cor_matrix <- cor(pathway_scores, method = "pearson")
+```
+
+PCA
+```{r}
+# Erstellen der PCA Daten
+pca <- prcomp(pathway_scores)
+```
+
+```{r}
+# Wie verteilt sich die erklärte Varianz der ersten 10 Hauptkomponenten (PCs)
+explained_var <- (pca$sdev^2) / sum(pca$sdev^2)
+
+bp <- barplot(explained_var[1:10],
+              names.arg = paste0("PC", 1:10),
+              ylab = "Proportion of Variance Explained",
+              xlab = "Principal Components",
+              main = "Explained Variance of First 10 PCs",
+              ylim = c(0, max(explained_var[1:10]) * 1.2))
+text(x = bp,
+     y = explained_var[1:10],
+     labels = paste0(round(explained_var[1:10] * 100, 1), "%"),
+     pos = 3,
+     cex = 0.8)
+
+```
+
+```{r}
+all(rownames(pathway_scores) == tcga_annot$sample) # prüfe dass Reihenfolge samples gleich sind: TRUE
+tumor_types <- as.factor(tcga_annot$cancer_type_abbreviation)
+
+n_pcs <- ncol(pca$x) # Anzahl PCs
+
+# Wie gut streuen die Samples nach Cancer Type im jeweiligen PC?
+cancer_type_results <- data.frame(
+  PC = paste0("PC", 1:n_pcs),
+  p_value = NA,
+  R2 = NA
+)
+
+for (i in 1:n_pcs) {
+  model <- lm(pca$x[, i] ~ tumor_types)
+  a <- anova(model)
+  ss_cancer <- a["tumor_types", "Sum Sq"]
+  ss_total <- sum(a[, "Sum Sq"])
+  cancer_type_results$p_value[i] <- a["tumor_types", "Pr(>F)"]
+  cancer_type_results$R2[i] <- ss_cancer / ss_total
+}
+
+# nach erklärter Varianz durch Cancer Type sortieren
+cancer_type_results <- cancer_type_results[order(cancer_type_results$R2, decreasing = TRUE), ]
+
+# plotten der PCs
+barplot(cancer_type_results$R2[1:20] * 100,
+        names.arg = cancer_type_results$PC[1:20],
+        las = 2,
+        ylab = "Variance explained by cancer type (%)",
+        main = "Cancer type effect across PCs")
+
+```
+
+```{r}
+#PC Plots PC5 und PC4
+
+plot(pca$x[,5],
+     pca$x[,4],
+     col = adjustcolor(as.numeric(tumor_types), alpha.f = 1),
+     pch = 16,
+     cex = 1, #Punktgröße
+     xlab = "PC5",
+     ylab = "PC6",
+    # xlim = c(-10, 20), #Begrenzung der x-Achse
+     ylim = c(-15, 10),
+     main = "PCA: PC5 vs PC6")
+
+legend("topright",
+       legend = levels(tumor_types),
+       col = 1:length(levels(tumor_types)),
+       pch = 16,
+       cex = 0.6)
+```
+
+
+Highlighten der Tumoren
+```{r}
+
+highlight_tumor <- function(highlight_tumor_name) {
+# Beispiel: Tumorart auswählen
+
+# gleiche Standardfarben wie vorher
+tumor_cols <- 1:length(levels(tumor_types))
+
+# Farbe der gewählten Tumorart finden
+highlight_col <- tumor_cols[levels(tumor_types) == highlight_tumor_name]
+
+# Farben setzen
+point_cols <- ifelse(tumor_types == highlight_tumor_name,
+                     highlight_col,
+                     "grey80")
+
+plot(pca$x[,5],
+     pca$x[,4],
+     col = adjustcolor(point_cols, alpha.f = 1),
+     pch = 16,
+     cex = 1,
+     xlab = "PC5",
+     ylab = "PC4",
+     ylim = c(-15, 10),
+     main = paste0("PC5 vs PC4: ", highlight_tumor_name))
+}
+
+highlight_tumor("LAML")
+highlight_tumor("LIHC")
+```
+Analyse von PC5 und PC4
+```{r}
+get_PC_loadings <- function(PC){
+
+pc_loadings <- pca$rotation[,PC]
+
+top_pos <- sort(pc_loadings, decreasing = TRUE)[1:10]
+top_neg <- sort(pc_loadings)[1:10]
+
+top_loadings <- c(top_neg, top_pos)
+
+# Farben
+cols <- ifelse(top_loadings > 0,
+
+               "firebrick",
+
+               "steelblue")
+
+# Plot
+barplot(top_loadings,
+        horiz = FALSE,
+        las = 1,
+        col = cols,
+        main = paste0("Top Loadings of PC:", PC),
+        xlab = "Loading",
+        cex.names = 0.8)
+
+# Tabelle
+top_loadings_table <- data.frame(
+  Pathway = names(top_loadings),
+  Loading = as.numeric(top_loadings),
+  row.names = NULL
+)
+top_loadings_table
+}
+
+get_PC_loadings(4)
+get_PC_loadings(5)
+
+```
+Result:
+a) LIHC wird durch die negativen Beiträge von PC4 abgetrennt -> negative Loadings von PC4 erkären LIHC Gruppierung (Cholesterol Synthese, Beta oxidation...)
+b) LAML wird durch die positiven Beiträge von PC5 abgetrennt -> positive Loadings von PC5 erklären LAML Gruppuierung (PI3K...)
 
 # 5. THCA Analyse
 
