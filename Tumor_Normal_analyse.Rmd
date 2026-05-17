@@ -14,23 +14,18 @@ This is an R Markdown document. Markdown is a simple formatting syntax for autho
 rm(list = ls())
 gc()
 ```
-
-
+0. Dataset laden
 ```{r}
-setwd("~/Documents/GitHub/topic02_team05")
 getwd()
+
+
+thca_tumor_clean <- readRDS("Data cleaning/thca_tumor_clean.rds")
+thca_normal_clean <- readRDS("Data cleaning/thca_normal_clean.rds")
+
+thca_tumor_pathway <- readRDS("Data cleaning/thca_tumor_pathway.rds")
+thca_normal_pathway <- readRDS("Data cleaning/thca_normal_pathway.rds")
 ```
 
-#datasets laden 
-```{r}
-thca_tumor_clean <- readRDS("thca_tumor_clean.rds")
-
-thca_normal_clean <- readRDS("thca_normal_clean.rds")
-
-thca_tumor_pathway <- readRDS("thca_tumor_pathway.rds")
-
-thca_normal_pathway <- readRDS("thca_normal_pathway.rds")
-```
 
 ```{r}
 #gleiche Gene, aber andere Samples und andere Expressionswerte.
@@ -63,9 +58,10 @@ identical(
   rownames(thca_normal_pathway)
 )
 ```
+
 #gensets laden
 ```{r}
-genesets <- readRDS("genesets (old: pathways)/genesets_final.rds")
+genesets <- readRDS("genesets/genesets_final.rds")
 ```
 
 
@@ -302,6 +298,7 @@ heatmap(
   main = "Normal Pathway Activity"
 )
 ```
+
 #Regulation von einen spezifischen Pathway quantitativ
 ```{r}
 library(ggplot2)
