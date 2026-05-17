@@ -36,7 +36,7 @@ thca_normal_pathway["BRAF", 1:5]
 
 
 ```{r}
-# 1. Tumor und Normal zusammenführen
+# 1. Tumor und Normal zusammenführen 
 expr_pathway <- cbind(
   thca_tumor_pathway,
   thca_normal_pathway
@@ -79,20 +79,21 @@ names(pathway_list)[1:10]
 
 ```{r}
 # Z-score normalisierte Expressionsmatrix
-THCA_zscore <- t(scale(t(expr_pathway)))
+THCA_zscore <- t(scale(t(expr_pathway))) #scale() berechnet den Z-Score:
 # falls ein Gen keine Varianz hat
-THCA_zscore[is.na(THCA_zscore)] <- 0
+THCA_zscore[is.na(THCA_zscore)] <- 0 #fehlende werte ersetzen
 ```
 
 ```{r}
 #Z score prüfen
-THCA_zscore["BRAF", 1:10]
+THCA_zscore["BRAF", 1:10] #'BRAF' ist ein Beispielgen
 THCA_zscore[1:5, 1:5]
 ```
 #Gene aus euren Pathways mit euren Daten abgleichen
 ```{r}
 #Das behält nur Gene, die wirklich in euren RNA-Daten vorkommen.
-pathway_list_filtered <- lapply(pathway_list, function(genes) {
+#lapply geht jeden einzelnen Pathway der Liste durch
+pathway_list_filtered <- lapply(pathway_list, function(genes) {  
   intersect(genes, rownames(THCA_zscore))
 })
 ```
@@ -113,14 +114,15 @@ length(pathway_list_filtered)
 #Jetzt die eigentlichen Pathway Scores berechnen
 ```{r}
 #Für jeden Pathway: → Mittelwert aller Gene-Z-scores pro Sample
+#sapply() geht jeden einzelnen Pathway durch.
 THCA_pathway_scores <- sapply(pathway_list_filtered, function(genes) #Hole die Z-score Werte dieser Gene
 
   {
-
+#Mittelwert aller Gene eines Pathways pro Sample}
   colMeans(
-
-    THCA_zscore[genes, , drop = FALSE],  #Berechne den Mittelwert pro Sample #
-    na.rm = TRUE
+#Hier nehmt ihr: nur die Gene dieses Pathways, aber alle Samples
+    THCA_zscore[genes, , drop = FALSE],  #Berechne den Mittelwert pro Sample , mit FALSE bleibt die Striktur immer eine Metrix
+    na.rm = TRUE # Falls fehlende Werte (NA) existieren: werden sie ignoriert
 
   )
 
@@ -194,12 +196,12 @@ table(THCA_pathway_scores_df$Group)
 #Normalverteilung prüfen
 ```{r}
 #QQ-Plot
-scores <- THCA_pathway_scores["Angio_ALL", ]
+scores <- THCA_pathway_scores["Angio_ALL", ] #man guckt nur für ein pathway
 
 qqnorm(scores,
        main = "QQ Plot: Angio_ALL pathway scores")
 
-qqline(scores) #nicht normalverteilt
+qqline(scores) #nicht normalverteilt #Referenzlinie, zeigt wie perfekte Normalverteilung aussehen würde
 ```
 
 #wilcoxon test
