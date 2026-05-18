@@ -206,6 +206,7 @@ qqline(scores) #nicht normalverteilt #Referenzlinie, zeigt wie perfekte Normalve
 
 #wilcoxon test
 ```{r}
+# Ergebnistabelle vorbereiten
 wilcox_results <- data.frame(
   Pathway = rownames(THCA_pathway_scores),
   p_value = NA,
@@ -216,7 +217,7 @@ wilcox_results <- data.frame(
 for (i in 1:nrow(THCA_pathway_scores)) {
   
   tumor_scores <- as.numeric(
-    THCA_pathway_scores[i, group == "Tumor"]
+    THCA_pathway_scores[i, group == "Tumor"] #Das erzeugt einen logischen Vektor, Damit werden nur Tumor-Spalten ausgewählt
   )
   
   normal_scores <- as.numeric(
@@ -224,6 +225,7 @@ for (i in 1:nrow(THCA_pathway_scores)) {
   )
   
   wt <- wilcox.test(tumor_scores, normal_scores)
+  #H0 :Tumor und Normal haben dieselbe Verteilung.
   
   wilcox_results$p_value[i] <- wt$p.value
   wilcox_results$tumor_median[i] <- median(tumor_scores)
@@ -233,15 +235,19 @@ for (i in 1:nrow(THCA_pathway_scores)) {
 head(wilcox_results)
 ```
 ```{r}
-wilcox_results$FDR <- p.adjust(
+#Wenn man sehr viele Tests macht, entstehen zufällig kleine p-Werte->FDR
+#Bei 610 Tests wären das ungefähr:30 falsche Treffer
+#wie viele der signifikanten Ergebnisse wahrscheinlich falsch positiv sind.
+wilcox_results$FDR <- p.adjust(        #nimmt:alle p-Werte und berechnet: korrigierte p-Werte
   wilcox_results$p_value,
   method = "fdr"
 )
 ```
 
 ```{r}
+
 wilcox_results <- wilcox_results[
-  order(wilcox_results$FDR),
+  order(wilcox_results$FDR),     # von kleinstem zu größtem FDR-Wert
   ,
   drop = FALSE
 ]
