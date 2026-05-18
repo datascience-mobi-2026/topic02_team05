@@ -1,0 +1,142 @@
+---
+title: "RNA vs Protein Pathways"
+author: "Gruppe 5"
+date: "2026-05-18"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## R Markdown
+
+This is an R Markdown document. Markdown is a simple formatting syntax for authoring HTML, PDF, and MS Word documents. For more details on using R Markdown see <http://rmarkdown.rstudio.com>.
+
+When you click the **Knit** button a document will be generated that includes both content as well as the output of any embedded R code chunks within the document. You can embed an R code chunk like this:
+
+```{r cars}
+summary(cars)
+```
+
+## Including Plots
+
+You can also embed plots, for example:
+
+```{r pressure, echo=FALSE}
+plot(pressure)
+```
+
+Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.
+
+#Proteom und Tumor Daten vorbereiten
+```{r}
+# Bereinigte RNA-Daten laden
+thca_tumor_clean <- readRDS("data cleaning/thca_tumor_clean.rds")
+
+```
+
+```{r}
+# Datei auswählen UND direkt laden
+tcga_tumor_norm <- readRDS(file.choose())
+
+# THCA auswählen
+thca <- tcga_tumor_norm[["THCA"]]
+
+# Datensätze extrahieren
+thca_prot <- thca[["proteome"]]
+```
+
+```{r}
+# 1) Anzahl der Samples und Features anschauen
+dim(thca_tumor_clean)   # RNA Tumor (cleaned): Gene x Samples
+dim(thca_prot)          # Proteom: Proteine x Samples
+
+
+# 2) Sample-Overlap prüfen
+matched_samples <- intersect(
+  colnames(thca_tumor_clean),
+  colnames(thca_prot)
+)
+
+length(matched_samples)
+
+
+# 3) Gemeinsame Gene bestimmen
+common_genes <- intersect(
+  rownames(thca_tumor_clean),
+  rownames(thca_prot)
+)
+
+length(common_genes)
+
+head(common_genes)
+```
+```{r}
+# 4) beide Matrizen auf dieselben Gene und dieselben Samples reduzieren
+rna_matched <- thca_tumor_clean[
+  common_genes,
+  matched_samples
+]
+
+prot_matched <- thca_prot[
+  common_genes,
+  matched_samples
+]
+
+dim(rna_matched)
+dim(prot_matched)
+```
+
+#Pathways laden
+```{r}
+pathway_list <- readRDS("Genesets/genesets_final.rds")
+```
+
+```{r}
+# Wie viele Gene/Proteine pro Pathway im gematchten Datensatz vorhanden sind?
+pathway_coverage <- data.frame(
+  Pathway = names(pathway_list),
+  Total_genes_in_pathway = sapply(pathway_list, length),
+  Available_genes_in_RNA_protein = sapply(pathway_list, function(gene_set) {
+    length(intersect(gene_set, rownames(prot_matched)))
+  })
+)
+
+# anschauen
+pathway_coverage
+
+# Nur Pathways behalten, die mindestens 3 Proteine haben
+min_genes <- 3
+
+valid_pathways <- pathway_coverage$Pathway[
+  pathway_coverage$Available_genes_in_RNA_protein >= min_genes
+]
+
+length(valid_pathways)
+valid_pathways
+```
+Das bedeutet:
+- ursprünglich: 611 Pathways
+- nach Filter (min_genes = 3): 334 Pathways
+- entfernt: 277 Pathways
+
+Biologisch heißt das: Da im Proteom deutlich weniger Proteine als Gene vorhanden sind, konnten nicht alle Pathways sinnvoll analysiert werden. Deshalb wurden nur Pathways mit mindestens drei verfügbaren Proteinen beibehalten.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
