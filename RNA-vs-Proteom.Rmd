@@ -29,6 +29,9 @@ plot(pressure)
 
 Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.
 
+#ANALYSE: Tumor RNA vs Tumor Proteom
+Da Proteomdaten nur für Tumorproben verfügbar sind, wurde der RNA–Protein-Vergleich ausschließlich in Tumorproben durchgeführt. Normal-RNA wurde in diesem Schritt nicht verwendet, da keine passenden Normal-Proteomdaten vorliegen.
+
 ```{r}
 # Bereinigte RNA-Daten laden
 thca_tumor_clean <- readRDS("data cleaning/thca_tumor_clean.rds")
@@ -45,7 +48,6 @@ thca <- tcga_tumor_norm[["THCA"]]
 # Datensätze extrahieren
 thca_prot <- thca[["proteome"]]
 ```
-
 
 ```{r}
 # 1) Anzahl der Samples und Features anschauen
@@ -104,8 +106,8 @@ for(i in 1:length(gene_names)){
   test <- cor.test(
     as.numeric(rna_matched[i, ]),
     as.numeric(prot_matched[i, ]),
-    method = "spearman"
-  )
+    method = "spearman",
+    exact = FALSE)     #Spearman correlations were calculated using asymptotic p-values because tied values were present in the data.
 
   rho_values[i] <- unname(test$estimate)
   p_values[i] <- test$p.value
@@ -136,8 +138,7 @@ biologisch mindestens moderat relevant
 # Multiple Testing Korrektur
 cor_results$FDR <- p.adjust(
   cor_results$pvalue,
-  method = "fdr"
-)
+  method = "BH")           # method BH = Benjamini-Hochberg
 
 # Nach Korrelation sortieren
 cor_results <- cor_results[
@@ -255,4 +256,164 @@ for(gene in top_genes){
 # Layout zurücksetzen
 par(mfrow = c(1,1))
 ```
+
+
+
+# Varianz Proteinwerte
+#a) Prüft, ob Gene/Proteine mit sehr geringer oder keiner Variabilität die Korrelationen verzerren
+```{r}
+# Varianz pro Protein berechnen
+protein_var <- apply(
+  thca_prot,
+  1,
+  var
+)
+
+summary(protein_var)
+
+hist(
+  protein_var,
+  main = "Protein variance distribution",
+  xlab = "Variance"
+)
+
+```
+Beobachtung am Histogram:
+- sehr viele Proteine mit kleiner Varianz -> Werte zwischen den Patienten ändert sich kaum
+- wenige Proteine mit sehr hoher Varianz -> unterscheiden sich zwischen Patienten stark
+- starke Rechtsschiefe -> viele kleine werte
+- aber keine riesige Spitze direkt bei 0 (Varianz 0 liefert fast keine Info für Korrelation)
+
+
+-> viele Proteine haben geringe Variabilität aber es gibt nicht extrem viele komplett konstante Proteine 
+-> Es gibt keinen offensichtlichen Hinweis, dass viele Proteine völlig uninformativ sind.
+
+
+#b) Ändern sich eure RNA–Protein-Ergebnisse überhaupt, wenn man die niedrigsten Varianzen entfernt?
+
+```{r}
+# Unterste 25 % der Proteinvarianz entfernen
+var_threshold <- quantile(
+  protein_var,
+  0.25,
+  na.rm = TRUE
+)
+
+keep_proteins <- protein_var > var_threshold
+
+thca_prot_filtered <- thca_prot[
+  keep_proteins,
+]
+
+dim(thca_prot_filtered)
+```
+```{r}
+# neue gemeinsame Gene
+common_genes_filt <- intersect(
+  rownames(thca_tumor_clean),
+  rownames(thca_prot_filtered)
+)
+
+# gleiche Patienten
+rna_matched_filt <- thca_tumor_clean[
+  common_genes_filt,
+  matched_samples
+]
+
+prot_matched_filt <- thca_prot_filtered[
+  common_genes_filt,
+  matched_samples
+]
+```
+
+Spearman
+```{r}
+# Vektoren vorbereiten
+gene_names_filt <- rownames(rna_matched_filt)
+
+rho_values_filt <- numeric(length(gene_names_filt))
+p_values_filt <- numeric(length(gene_names_filt))
+
+# Spearman erneut berechnen
+for(i in 1:length(gene_names_filt)){
+
+  test <- cor.test(
+    as.numeric(rna_matched_filt[i, ]),
+    as.numeric(prot_matched_filt[i, ]),
+    method = "spearman",
+    exact = FALSE
+  )
+
+  rho_values_filt[i] <- unname(test$estimate)
+  p_values_filt[i] <- test$p.value
+}
+
+# Ergebnisse
+cor_results_filt <- data.frame(
+  Gene = gene_names_filt,
+  rho = rho_values_filt,
+  pvalue = p_values_filt
+)
+
+# BH-Korrektur
+cor_results_filt$FDR <- p.adjust(
+  cor_results_filt$pvalue,
+  method = "BH"
+)
+
+# Signifikante Gene
+significant_genes_filt <- cor_results_filt[
+  cor_results_filt$FDR < 0.05 &
+  abs(cor_results_filt$rho) > 0.3,
+]
+
+# Vergleich
+nrow(significant_genes)
+nrow(significant_genes_filt)
+```
+ohne Varianzfilter: 77 signifikante Gene
+mit Varianzfilter: 72 signifikante Gene
+
+Ergebnis: Das Entfernen der niedrigsten 25 % der Proteinvarianzen (390 -> 292 Proteine) hat die Ergebnisse nur gering verändert (77 -> 72  signifikante Gene) 
+
+
+#c) Sind die Gene, die nach dem Filter verloren gingen/dazu kamen, zufällig oder biologisch besonders?
+```{r}
+#verloren gengangene Gene
+lost_genes <- setdiff(
+  significant_genes$Gene,
+  significant_genes_filt$Gene
+)
+
+lost_genes
+
+#neue Gene
+new_genes <- setdiff(
+  significant_genes_filt$Gene,
+  significant_genes$Gene
+)
+
+new_genes
+```
+Resultat
+ohne Filter:      77 Gene
+mit Filter:       72 Gene
+
+9 verschwunden
+4 neu hinzugekommen
+
+Netto: -5
+
+Die verlorenen Gene sind:
+- RPS6KA1
+- ESRRA → Stoffwechselregulation / Energiebalance
+- LRP6
+- RPS6KB1 → Wachstum / mTOR-Signalweg
+- SOD1 → oxidativer Stress
+- PTGS2 → Entzündung, Krebsprozesse
+- ANXA7
+- PTCH1 → Signalwegregulation
+- CDC25C
+
+Neue Gene: CD276 → Zelladhäsion / EMT, CDH1 → Immunantwort, MDM2 → Tumorsignalwege, ACTB → Strukturprotein
 
