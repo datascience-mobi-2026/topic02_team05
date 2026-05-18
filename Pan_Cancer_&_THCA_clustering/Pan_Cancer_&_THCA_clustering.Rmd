@@ -185,19 +185,47 @@ text(x = bp,
 
 ```
 
+Variance Decomposition
 ```{r}
 all(rownames(pathway_scores) == tcga_annot$sample) # prüfe dass Reihenfolge samples gleich sind: TRUE
 tumor_types <- as.factor(tcga_annot$cancer_type_abbreviation)
 
 n_pcs <- ncol(pca$x) # Anzahl PCs
 
-# Wie gut streuen die Samples nach Cancer Type im jeweiligen PC?
+# Plotten der Streuung der PC values nach Tumortyp - Visualisierung des Regressionsmodels!
+boxplot(pca$x[,4] ~ tumor_types,
+        las = 2,
+        ylab = "PC4",
+        xlab = "Tumor type",
+        main = "PC4 by tumor type")
+boxplot(pca$x[,5] ~ tumor_types,
+        las = 2,
+        ylab = "PC5",
+        xlab = "Tumor type",
+        main = "PC5 by tumor type")
+
+
+# Linear Regression Model
+# Mittelwert bzw Median ist der vorhesagte Wert 
+# Abstand sample zu Mittelwert bzw Median ist die Residue
+# -> Summe der Residuen Quadrate ist SSr
+# Model Sum of squares (SSm) entspricht Streuung der vorhergesagten Werte (Mittelwert der Tumorgruppe) zum Mittelwert aller tumor samples
+# Total Sum of Squares (SSt) entspricht Streung aller samples um den globalen Mittelwert 
+# oder: Summe SSr und SSm
+# R2 ist Verhältnis Model sum of squares (Varianz) zu Total Sum of Squares (Varianz)
+# -> Anteil der Varianz des Models (Mittelwert der samples eines tumortyps) zur Gesamtvarianz des PCs
+
+# Erstellen eines leeren Dataframes für p-wert und R2 wert jedes PCs:
 cancer_type_results <- data.frame(
   PC = paste0("PC", 1:n_pcs),
   p_value = NA,
   R2 = NA
 )
 
+# -> lm() erstellt Regressionsmodell
+# -> anova() gibt Sum sq für residuals und model aus!
+
+# Schleife die über jeden PC iterriert
 for (i in 1:n_pcs) {
   model <- lm(pca$x[, i] ~ tumor_types)
   a <- anova(model)
@@ -228,10 +256,10 @@ plot(pca$x[,5],
      pch = 16,
      cex = 1, #Punktgröße
      xlab = "PC5",
-     ylab = "PC6",
+     ylab = "PC4",
     # xlim = c(-10, 20), #Begrenzung der x-Achse
      ylim = c(-15, 10),
-     main = "PCA: PC5 vs PC6")
+     main = "PCA: PC5 vs PC4")
 
 legend("topright",
        legend = levels(tumor_types),
