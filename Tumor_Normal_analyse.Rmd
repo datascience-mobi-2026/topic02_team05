@@ -240,72 +240,144 @@ head(wilcox_results)
 #wie viele der signifikanten Ergebnisse wahrscheinlich falsch positiv sind.
 wilcox_results$FDR <- p.adjust(        #nimmt:alle p-Werte und berechnet: korrigierte p-Werte
   wilcox_results$p_value,
-  method = "fdr"
+  method = "BH"
 )
 ```
 
 ```{r}
-
+# Nach FDR sortieren
 wilcox_results <- wilcox_results[
   order(wilcox_results$FDR),     # von kleinstem zu größtem FDR-Wert
   ,
   drop = FALSE
 ]
+#Top-Ergebnisse anzeigen
 head(wilcox_results, 20)
 ```
 #Visualisieren
 #globale Unterschiede der Pathway-Aktivität
 ```{r}
-
 # Signifikante Pathways auswählen
 sig_pathways <- wilcox_results$Pathway[
   wilcox_results$FDR < 0.05
 ]
 
-#rot: höhere Pathway-Aktivität
-#Blau: niedrigere Pathway-Aktivität
-# Tumor-Heatmap
+# gleiche Reihenfolge wie in wilcox_results beibehalten
+sig_pathways <- sig_pathways[
+  sig_pathways %in% rownames(THCA_pathway_scores)
+]
+
+# Tumor-Matrix
 tumor_matrix <- THCA_pathway_scores[
   sig_pathways,
   group == "Tumor",
   drop = FALSE
 ]
 
-heatmap(
-  tumor_matrix,
-
-  scale = "row",
-
-  col = colorRampPalette(
-    c("#2166AC", "white", "#B2182B")
-  )(100),
-
-  margins = c(8, 10),
-
-  main = "Tumor Pathway Activity"
-)
-
-# Normal-Heatmap
+# Normal-Matrix
 normal_matrix <- THCA_pathway_scores[
   sig_pathways,
   group == "Normal",
   drop = FALSE
 ]
 
+# Rot = höhere relative Aktivität
+# Blau = niedrigere relative Aktivität
+
+# Farben
+hm_colors <- colorRampPalette(
+  c("#2166AC", "white", "#B2182B")
+)(100)
+
+
+#    Jeder Pathway wurde separat standardisiert. Deshalb vergleicht man hier Muster zwischen Samples — nicht absolute Aktivität.
+# Tumor-Heatmap
+heatmap(
+  tumor_matrix,
+  scale = "row",
+  Rowv = NA,          # keine neue Zeilen-Sortierung
+  Colv = NA,          # Samples nicht clustern
+  col = hm_colors,
+  margins = c(8, 14),
+  main = "Tumor Pathway Activity"
+)
+
+# Normal-Heatmap
 heatmap(
   normal_matrix,
-
   scale = "row",
-
-  col = colorRampPalette(
-    c("#2166AC", "white", "#B2182B")
-  )(100),
-
-  margins = c(8, 10),
-
+  Rowv = NA,          # gleiche Pathway-Reihenfolge
+  Colv = NA,
+  col = hm_colors,
+  margins = c(8, 14),
   main = "Normal Pathway Activity"
 )
 ```
+#Effektgröße berechnen
+```{r}
+#Man prüft, wie groß ist der Unterschied biologisch?“
+wilcox_results$log2FC <- 
+  wilcox_results$tumor_median - wilcox_results$normal_median
+```
+
+#Volcano Plot
+```{r}
+# Farben definieren
+#erstmal werden alle Pathways als nicht signifikant markiert.
+wilcox_results$Significance <- "Not Significant"
+wilcox_results$Significance[
+  #die pathways, die untere Kriteria erfüllen, werden als signifikant höher im Tumor markiert.
+  wilcox_results$FDR < 0.05 &
+    #log2FC = Tumor - Normal
+  wilcox_results$log2FC > 0 #-log10, weil kleine p-Werte/FDR-Werte sonst schwer sichtbar wären.
+] <- "Up in Tumor"
+
+#signifikant niedriger im Tumor.
+wilcox_results$Significance[
+  wilcox_results$FDR < 0.05 &
+  wilcox_results$log2FC < 0
+] <- "Down in Tumor"
+
+# Volcano Plot
+plot(
+  wilcox_results$log2FC, #Hier wird für jeden Pathway der Unterschied zwischen Tumor und Normal geplottet.
+  -log10(wilcox_results$FDR), #Hier wird die Signifikanz dargestellt.
+  pch = 16,
+  col = ifelse(
+    wilcox_results$Significance == "Up in Tumor",
+    "#B2182B",
+    ifelse(
+      wilcox_results$Significance == "Down in Tumor",
+      "#2166AC",
+      "grey70"
+    )
+  ),
+
+  xlab = "Difference in Pathway Activity (Tumor - Normal)",
+  ylab = "-log10(FDR)",
+  main = "Volcano Plot of Pathway Activity"
+)
+
+# Signifikanzlinie
+# über der Linie → FDR < 0.05 → signifikant
+# unter der Linie  → nicht signifikant
+abline(
+  h = -log10(0.05),
+  lty = 2
+)
+
+# Linie bei keinem Unterschied
+abline(
+  v = 0,
+  lty = 2
+)
+# rechts von 0: höher im Tumor
+# links von 0: höher im Normalgewebe
+```
+#Volcano plot erklärung:
+Viele normale Funktionen gehen im Tumor verloren oder werden reduziert.
+Plot ist deutlich nach links verschoben.Das heißt:
+mehr Pathways sind im Tumor reduziert oder die Reduktion ist stärker als die Aktivierung
 
 #Regulation von einen spezifischen Pathway quantitativ
 ```{r}
@@ -402,6 +474,239 @@ ggplot(
     axis.text = element_text(color = "black"),
     legend.position = "none"
   )
+```
+#GSEA
+```{r}
+#Tumor vs Normal Vergleich. Man braucht, um danach ein ranking zu erstellen
+gene_results <- data.frame( #ergebnistabelle
+  Gene = rownames(expr_pathway),
+  logFC = NA, # log FC bedeutet, wie stark sich ein Gen zwischen zwei Gruppen unterscheidet; NA bedeutet, dass es noch kein Wert vorhanden ist
+  p_value = NA
+)
+
+for (i in 1:nrow(expr_pathway)) {
+  # Tumor-Werte für das aktuelle Gen holen
+  tumor_values <- as.numeric(
+    expr_pathway[i, group == "Tumor"]
+  )
+  # Normal-Werte für das aktuelle Gen holen
+  normal_values <- as.numeric(
+    expr_pathway[i, group == "Normal"]
+  )
+  #Der Wilcoxon-Test wird auf GENE angewendet (anders, als davor)
+  # Wilcoxon-Test für dieses Gen
+  wt <- wilcox.test(
+    tumor_values,
+    normal_values
+  )
+  # Unterschied berechnen:
+  # positiv = höher im Tumor
+  # negativ = höher im Normalgewebe
+  gene_results$logFC[i] <-
+    median(tumor_values) - median(normal_values)
+  
+  # p-Wert speichern
+  gene_results$p_value[i] <- wt$p.value
+}
+
+# Kontrolle:
+# Wurden logFC und p-Werte korrekt berechnet?
+head(gene_results)
+```
+
+```{r}
+# Ranking für GSEA erstellen
+# GSEA braucht eine sortierte Genliste: oben = Gene höher im Tumor und unten = Gene höher im Normalgewebe
+ranking <- gene_results$logFC
+names(ranking) <- gene_results$Gene
+ranking <- ranking[
+  !is.na(ranking) &
+  is.finite(ranking)
+]
+ranking <- sort(
+  ranking,
+  decreasing = TRUE
+)
+# Kontrolle
+head(ranking, 10)
+# oben stehen die Gene mit dem höchsten positiven logFC, dh diese Gene sind stark hochreguliert im Tumor
+```
+
+```{r}
+# Bioconductor Installer
+install.packages(
+  "BiocManager",
+  repos = "https://cloud.r-project.org"
+)
+
+# fgsea installieren
+BiocManager::install(
+  "fgsea",
+  ask = FALSE,
+  update = FALSE
+)
+
+# Package laden
+library(fgsea)
+```
+
+```{r}
+# GSEA starten
+fgsea_results <- fgsea(
+  pathways = pathway_list_filtered,
+  stats = ranking,
+  minSize = 5,
+  maxSize = 500
+)
+
+# Nach Signifikanz sortieren
+fgsea_results <- fgsea_results[
+  order(fgsea_results$padj),
+]
+
+# Kontrolle
+head(fgsea_results, 20)
+```
+
+
+
+```{r}
+#Signifikante GSEA-Pathways auswählen
+sig_gsea <- fgsea_results[
+  #fragt für jeden Pathway: Ist der FDR-korrigierte p-Wert kleiner als 0.05?
+  fgsea_results$padj < 0.05, #ja->behalten, Nein->entfernen
+]
+
+# Kontrolle
+head(sig_gsea, 20)
+```
+
+```{r}
+
+# Alle signifikanten GSEA-Pathways visualisieren
+gsea_plot <- sig_gsea
+
+# Nach NES sortieren
+gsea_plot <- gsea_plot[
+  order(gsea_plot$NES),
+]
+
+# Farben:
+# rot = höher im Tumor
+# blau = höher im Normal
+bar_colors <- ifelse(
+  gsea_plot$NES > 0,
+  "#B2182B",
+  "#2166AC"
+)
+
+# Größere Plot-Fläche für viele Pathways
+par(
+  mar = c(5, 18, 4, 2)
+)
+
+# Horizontaler NES-Barplot
+barplot(
+  gsea_plot$NES,
+  names.arg = gsea_plot$pathway,
+  horiz = TRUE,
+  las = 1,
+  col = bar_colors,
+  main = "Significant GSEA Pathways",
+  xlab = "Normalized Enrichment Score (NES)",
+  cex.names = 0.6
+)
+
+abline(v = 0, lty = 2)
+```
+
+```{r}
+#enrichment plot für pathway wie vorher 
+# ggplot2 laden
+library(ggplot2)
+
+# Pathway auswählen
+gsea_pathway <- "REACTOME_PYRIMIDINE_SALVAGE"
+
+# GSEA Enrichment Plot
+plotEnrichment(
+  pathway_list_filtered[[gsea_pathway]],
+  ranking
+) +
+  labs(
+    title = "GSEA Enrichment Plot: Reactome Pyrimidine Salvage",
+    x = "Ranked genes",
+    y = "Enrichment score"
+  ) +
+  theme_classic(base_size = 15)
+#zwei unabhängige Methoden konsistente Ergebnisse liefern.
+
+```
+#Methodenverglecih
+```{r}
+# Gemeinsame signifikante Pathways
+# Signifikante Pathways aus Methode 1
+wilcox_sig <- wilcox_results$Pathway[
+  wilcox_results$FDR < 0.05
+]
+
+# Signifikante GSEA-Pathways
+gsea_sig <- fgsea_results$pathway[
+  fgsea_results$padj < 0.05
+]
+
+# Gemeinsame Pathways
+common_pathways <- intersect(
+  wilcox_sig,
+  gsea_sig
+)
+
+# Kontrolle
+length(common_pathways)
+
+common_pathways
+```
+```{r}
+#Visualisierung-Venndiagramm
+install.packages("VennDiagram")
+library(VennDiagram)
+```
+```{r}
+library(VennDiagram)
+library(grid)
+
+# Venn Diagram erstellen
+venn_plot <- venn.diagram(
+  
+  x = list(
+    "Pathway Scores" = wilcox_sig,
+    "GSEA" = gsea_sig
+  ),
+  
+  filename = NULL,
+  
+  fill = c("#D95F5F", "#5F8DD9"),
+  
+  alpha = 0.6,
+  
+  cex = 1.6,
+  
+  cat.cex = 1.4,
+  
+  cat.pos = c(-20, 20),
+  
+  cat.dist = c(0.05, 0.05),
+  
+  lwd = 2,
+  
+  margin = 0.1,
+  
+  scaled = FALSE
+)
+
+# Plot anzeigen
+grid.newpage()
+grid.draw(venn_plot)
 ```
 
 
