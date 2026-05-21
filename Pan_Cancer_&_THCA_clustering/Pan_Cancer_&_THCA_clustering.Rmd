@@ -147,7 +147,33 @@ pheatmap(
 
 ## 4.2 K-means & Silhouette Score
 
-## 4.3 PCA
+## 4.3 U-Map
+
+Package loading
+```{r}
+install.packages("umap")
+library(umap)
+```
+
+U-Map plot
+```{r}
+um <- umap(pathway_scores)
+
+plot(um$layout,
+     pch = 16,
+     col = adjustcolor(as.numeric(tumor_types), alpha.f = 1),
+     xlab = "UMAP1",
+     ylab = "UMAP2",
+     main = "UMAP of all cancer type pathway scores")
+legend("topright",
+       legend = levels(tumor_types),
+       col = 1:length(levels(tumor_types)),
+       pch = 16,
+       cex = 0.6)
+
+```
+  
+## 4.4 PCA
 
 Laden von tcga_annot
 ```{r}
@@ -161,14 +187,14 @@ Korrelationsmatrix erstellen
 cor_matrix <- cor(pathway_scores, method = "pearson")
 ```
 
-PCA
+Erstellen der PCA Daten
 ```{r}
-# Erstellen der PCA Daten
 pca <- prcomp(pathway_scores)
 ```
 
+
+Wie verteilt sich die erklärte Varianz der ersten 10 Hauptkomponenten (PCs)
 ```{r}
-# Wie verteilt sich die erklärte Varianz der ersten 10 Hauptkomponenten (PCs)
 explained_var <- (pca$sdev^2) / sum(pca$sdev^2)
 
 bp <- barplot(explained_var[1:10],
@@ -185,19 +211,47 @@ text(x = bp,
 
 ```
 
+Variance Decomposition
 ```{r}
 all(rownames(pathway_scores) == tcga_annot$sample) # prüfe dass Reihenfolge samples gleich sind: TRUE
 tumor_types <- as.factor(tcga_annot$cancer_type_abbreviation)
 
 n_pcs <- ncol(pca$x) # Anzahl PCs
 
-# Wie gut streuen die Samples nach Cancer Type im jeweiligen PC?
+# Plotten der Streuung der PC values nach Tumortyp - Visualisierung des Regressionsmodels!
+boxplot(pca$x[,4] ~ tumor_types,
+        las = 2,
+        ylab = "PC4",
+        xlab = "Tumor type",
+        main = "PC4 by tumor type")
+boxplot(pca$x[,5] ~ tumor_types,
+        las = 2,
+        ylab = "PC5",
+        xlab = "Tumor type",
+        main = "PC5 by tumor type")
+
+
+# Linear Regression Model
+# Mittelwert bzw Median ist der vorhesagte Wert 
+# Abstand sample zu Mittelwert bzw Median ist die Residue
+# -> Summe der Residuen Quadrate ist SSr
+# Model Sum of squares (SSm) entspricht Streuung der vorhergesagten Werte (Mittelwert der Tumorgruppe) zum Mittelwert aller tumor samples
+# Total Sum of Squares (SSt) entspricht Streung aller samples um den globalen Mittelwert 
+# oder: Summe SSr und SSm
+# R2 ist Verhältnis Model sum of squares (Varianz) zu Total Sum of Squares (Varianz)
+# -> Anteil der Varianz des Models (Mittelwert der samples eines tumortyps) zur Gesamtvarianz des PCs
+
+# Erstellen eines leeren Dataframes für p-wert und R2 wert jedes PCs:
 cancer_type_results <- data.frame(
   PC = paste0("PC", 1:n_pcs),
   p_value = NA,
   R2 = NA
 )
 
+# -> lm() erstellt Regressionsmodell
+# -> anova() gibt Sum sq für residuals und model aus!
+
+# Schleife die über jeden PC iterriert
 for (i in 1:n_pcs) {
   model <- lm(pca$x[, i] ~ tumor_types)
   a <- anova(model)
@@ -219,19 +273,19 @@ barplot(cancer_type_results$R2[1:20] * 100,
 
 ```
 
-```{r}
-#PC Plots PC5 und PC4
 
+PC Plots PC5 und PC4
+```{r}
 plot(pca$x[,5],
      pca$x[,4],
      col = adjustcolor(as.numeric(tumor_types), alpha.f = 1),
      pch = 16,
      cex = 1, #Punktgröße
      xlab = "PC5",
-     ylab = "PC6",
+     ylab = "PC4",
     # xlim = c(-10, 20), #Begrenzung der x-Achse
      ylim = c(-15, 10),
-     main = "PCA: PC5 vs PC6")
+     main = "PCA: PC5 vs PC4")
 
 legend("topright",
        legend = levels(tumor_types),
@@ -383,4 +437,188 @@ pheatmap(
 
 ## 5.3 K-means & Silhouette Score
 
-## 5.4 PCA
+
+## 5.4 U-Map
+
+Package loading
+```{r}
+install.packages("umap")
+library(umap)
+```
+
+Annot Faktoren
+```{r}
+histological_types <- as.factor(
+  tcga_annot$histological_type[
+    match(rownames(pathway_scores_thca), tcga_annot$sample)
+  ]
+)
+```
+
+U-Map plot
+```{r}
+um_thca <- umap(pathway_scores_thca)
+
+plot(um_thca$layout,
+     pch = 16,
+     col = adjustcolor(as.numeric(histological_types), alpha.f = 1),
+     xlab = "UMAP1",
+     ylab = "UMAP2",
+     main = "UMAP of THCA pathway scores")
+```
+
+## 5.5 PCA
+
+Erstellen der PCA Daten
+```{r}
+pca_thca <- prcomp(pathway_scores_thca)
+```
+
+Wie verteilt sich die erklärte Varianz der ersten 10 Hauptkomponenten (PCs)
+```{r}
+explained_var_thca <- (pca_thca$sdev^2) / sum(pca_thca$sdev^2)
+
+bp <- barplot(explained_var_thca[1:10],
+              names.arg = paste0("PC", 1:10),
+              ylab = "Proportion of Variance Explained",
+              xlab = "Principal Components",
+              main = "Explained Variance of First 10 PCs",
+              ylim = c(0, max(explained_var_thca[1:10]) * 1.2))
+text(x = bp,
+     y = explained_var_thca[1:10],
+     labels = paste0(round(explained_var_thca[1:10] * 100, 1), "%"),
+     pos = 3,
+     cex = 0.8)
+
+```
+
+Variance Decomposition
+```{r}
+# Linear Regression Model
+# Mittelwert bzw Median ist der vorhesagte Wert 
+# Abstand sample zu Mittelwert bzw Median ist die Residue
+# -> Summe der Residuen Quadrate ist SSr
+# Model Sum of squares (SSm) entspricht Streuung der vorhergesagten Werte (Mittelwert der Tumorgruppe) zum Mittelwert aller tumor samples
+# Total Sum of Squares (SSt) entspricht Streung aller samples um den globalen Mittelwert 
+# oder: Summe SSr und SSm
+# R2 ist Verhältnis Model sum of squares (Varianz) zu Total Sum of Squares (Varianz)
+# -> Anteil der Varianz des Models (Mittelwert der samples eines tumortyps) zur Gesamtvarianz des PCs
+
+# Erstellen eines leeren Dataframes für p-wert und R2 wert jedes PCs:
+n_pcs_thca <- ncol(pca_thca$x) # Anzahl PCs
+
+histological_type_results <- data.frame(
+  PC = paste0("PC", 1:n_pcs_thca),
+  p_value = NA,
+  R2 = NA
+)
+
+# -> lm() erstellt Regressionsmodell
+# -> anova() gibt Sum sq für residuals und model aus!
+
+# Schleife die über jeden PC iterriert
+for (i in 1:n_pcs_thca) {
+  model <- lm(pca_thca$x[, i] ~ histological_types)
+  a <- anova(model)
+  ss_cancer <- a["histological_types", "Sum Sq"]
+  ss_total <- sum(a[, "Sum Sq"])
+  histological_type_results$p_value[i] <- a["histological_types", "Pr(>F)"]
+  histological_type_results$R2[i] <- ss_cancer / ss_total
+}
+
+# nach erklärter Varianz durch Cancer Type sortieren
+histological_type_results <- histological_type_results[order(histological_type_results$R2, decreasing = TRUE), ]
+
+# plotten der PCs
+barplot(histological_type_results$R2[1:20] * 100,
+        names.arg = histological_type_results$PC[1:20],
+        las = 2,
+        ylab = "Variance explained by histological type (%)",
+        main = "histological type effect across PCs")
+
+```
+
+Plotten der Streuung der PC values nach Tumortyp - Visualisierung des Regressionsmodels!
+```{r}
+plot_pc_variance_decomposition <- function (PC) {
+  boxplot(pca_thca$x[,PC] ~ histological_type,
+        las = 2,
+        ylab = "PC2",
+        xlab = "histological type",
+        main = paste0("PC",PC, " by histological type"))
+}
+
+# Top 10 PCs nach R²
+top_pcs_thca <- histological_type_results$PC[1:10]
+top_pc_thca_numbers <- as.numeric(gsub("PC", "", top_pcs_thca))
+
+# Schleife
+for (pc in top_pc_thca_numbers) {
+  plot_pc_variance_decomposition(pc)
+}
+
+#plot_pc_variance_decomposition(2)
+
+
+```
+
+PC Plots
+```{r}
+plot(pca_thca$x[,2],
+     pca_thca$x[,4],
+     col = adjustcolor(as.numeric(histological_type), alpha.f = 1),
+     pch = 16,
+     cex = 1, #Punktgröße
+     xlab = "PC2",
+     ylab = "PC4",
+    # xlim = c(-10, 20), #Begrenzung der x-Achse
+    # ylim = c(-15, 10),
+     main = "PCA: PC2 vs PC4")
+
+legend("topright",
+       legend = levels(histological_types),
+       col = 1:length(levels(histological_types)),
+       pch = 16,
+       cex = 0.6)
+```
+
+Analyse von PC2 und PC4
+```{r}
+get_PC_loadings_thca <- function(PC){
+
+pc_loadings <- pca_thca$rotation[,PC]
+
+top_pos <- sort(pc_loadings, decreasing = TRUE)[1:10]
+top_neg <- sort(pc_loadings)[1:10]
+
+top_loadings <- c(top_neg, top_pos)
+
+# Farben
+cols <- ifelse(top_loadings > 0,
+
+               "firebrick",
+
+               "steelblue")
+
+# Plot
+barplot(top_loadings,
+        horiz = FALSE,
+        las = 1,
+        col = cols,
+        main = paste0("Top Loadings of PC:", PC),
+        xlab = "Loading",
+        cex.names = 0.8)
+
+# Tabelle
+top_loadings_table <- data.frame(
+  Pathway = names(top_loadings),
+  Loading = as.numeric(top_loadings),
+  row.names = NULL
+)
+top_loadings_table
+}
+
+get_PC_loadings_thca(2)
+get_PC_loadings_thca(4)
+
+```
