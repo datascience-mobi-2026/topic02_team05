@@ -127,7 +127,7 @@ mean_scores <- as.matrix(mean_scores)
 dim(mean_scores)
 head(mean_scores[, 1:5])
 ```
-
+UMAP cluster benutzen, mean berechnen für jedes cluster, Leiden clustering machen und k-means probieren, so viele Methoden benutzen wie möglich -> argumentieren warum was besser war aufgrund sample type
 ```{r}
 pheatmap(
   mean_scores,
