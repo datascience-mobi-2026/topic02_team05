@@ -695,6 +695,10 @@ legend("topright",
        cex = 0.6)
 ```
 
+Interpretation of PC Plot:
+Follicular type separated by Classical and Tall Cell type. 
+Classical and Tall Cell types not separated by PC2 and PC4
+
 PC plots Tumor stage
 ```{r}
 plot(pca_thca$x[,13],
@@ -714,6 +718,8 @@ legend("topright",
        pch = 16,
        cex = 0.6)
 ```
+Interpretation of PC Plot:
+no sepparation by PCs observable
 
 PC Plots heat map clustering
 ```{r}
@@ -734,11 +740,8 @@ legend("topright",
        pch = 16,
        cex = 0.6)
 ```
-
 Interpretation of PC Plot:
-Follicular type separated by Classical and Tall Cell type. 
-Classical and Tall Cell types not separated by PC2 and PC4
-
+Sepparation by PC1 and PC2 of heat map clusters very good
 
 Analyse von PC2 und PC4
 ```{r}
