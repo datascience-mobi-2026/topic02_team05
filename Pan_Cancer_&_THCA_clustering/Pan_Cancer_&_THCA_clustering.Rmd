@@ -3,15 +3,14 @@ title: "tcga_data_analysis"
 output: html_document
 ---
 Pan Cancer Analyse: How do hallmark and metabolic pathway activity profiles differ across cancer types?
-THCA Analyse: Can THCA samples be grouped into distinct metabolic or pathway ativity clusters?
+THCA Analyse: Can THCA samples be grouped into distinct metabolic or pathway activity clusters?
 
-# 1. Laden der Daten
+# 1. Data Loading
 
 ```{r}
 tcga_exp_pathways <- readRDS(file.choose())
 
-setwd("~/Documents/topic02_team05")
-geneset_list <- readRDS("Genesets/genesets_final.rds")
+geneset_list <- readRDS(file.choose())
 
 length(geneset_list)
 names(geneset_list)[1:5]
@@ -20,22 +19,23 @@ names(geneset_list)[1:5]
 
 # 2. Z-Score
 ```{r}
-# Expressionsdaten als Matrix speichern
+# Save expression data as matrix
 expr_mat <- as.matrix(tcga_exp_pathways)
 
-# Z-score pro Gen berechnen
-# t() ist nötig, weil scale() normalerweise spaltenweise arbeitet
+# Calculate Z-score for each gene
+# t(), because scale() works column by column
 expr_z <- t(scale(t(expr_mat)))
 
-# Kurze Kontrolle
+# Quick check
 dim(expr_z)
 expr_z[1:5, 1:5]
 ```
+
 # 3. Pathway Score
 ```{r}
-# Pathway Scores berechnen
+# Calculate Pathway Scores
 
-# 1. Leere Matrix erstellen
+# 1. Create empty matrix
 
 pathway_scores <- matrix(
   NA,
@@ -43,16 +43,16 @@ pathway_scores <- matrix(
   ncol = length(geneset_list)
 )
 
-# 2. Zeilennamen = Sample IDs, Spaltennamen = Gensets
+# 2. Row names = Sample IDs, Column names = Genesets
 
 rownames(pathway_scores) <- colnames(expr_z)
 colnames(pathway_scores) <- names(geneset_list)
 
-# 3. Schleife über alle Pathways
-# 3.1 Gene des aktuellen Pathways benutzen
-# 3.2 Nur Gene verwenden, die in den Daten vorhanden sind
-# 3.3 Prüfen, ob überhaupt Gene des Pathways vorhanden sind, sonst skippen
-# 3.4 Durchschnittlichen Z-score pro Pathway berechnen
+# 3. Loop through all pathways
+# 3.1 Use the genes of the current pathway
+# 3.2 Keep only genes that are present in the dataset
+# 3.3 Check whether any pathway genes are present; otherwise skip
+# 3.4 Calculate the average Z-score for the pathway
 
 for (pathway_name in names(geneset_list)) {
   
@@ -72,26 +72,32 @@ pathway_scores <- as.data.frame(pathway_scores)
 dim(pathway_scores)
 head(pathway_scores[, 1:5])
 
-# 4. Pathway scores speichern
+# 4. Save pathway scores
 
 saveRDS(pathway_scores, file = "tcga_exp_pathway_scores.rds")
 ```
 
 
+# 4. Pan-Cancer Analysis
 
-# 4. Pan-Cancer Analyse
-## 4.1 Hierarchical Clustering: Für jeden Cancer Type wurde pro Pathway der durchschnittliche Pathway Score über alle Samples dieses Cancer Types berechnet.
+## 4.1 Clustering
+### 4.1.1 Hierarchical Clustering: For each cancer type and pathway, the average pathway score was calculated across all samples of that cancer type.
 
 ```{r}
-# Paket installieren
+# Install package
 install.packages("pheatmap")
 
-# Datensatz tcga_annot laden
-setwd("~/Documents/topic02_team05")
-tcga_annot <- readRDS("Data Cleaning/tcga_annot_clean_final.rds")
-
-# Paket laden
+# Load package
 library(pheatmap)
+
+```
+
+```{r}
+# Load dataset
+tcga_annot <- readRDS(file.choose())
+
+# Shortcut to load pathway scores directly
+pathway_scores <- readRDS(file.choose())
 ```
 
 ```{r}
@@ -99,35 +105,35 @@ library(pheatmap)
 
 pathway_scores_with_type <- pathway_scores
 
-# Sample-ID als eigene Spalte ergänzen
+# Add sample-ID as column
 pathway_scores_with_type$sample <- rownames(pathway_scores_with_type)
 
-# Cancer type aus Annotation hinzufügen
+# Add cancer type from annotation dataset
 pathway_scores_with_type <- merge(
   pathway_scores_with_type,
   tcga_annot[, c("sample", "cancer_type_abbreviation")],
   by = "sample"
 )
 
-# Mittelwert pro Cancer Type berechnen
+# Calculate mean per cancer type
 mean_scores <- aggregate(
   . ~ cancer_type_abbreviation,
   data = pathway_scores_with_type[, !names(pathway_scores_with_type) %in% "sample"],
   FUN = mean
 )
 
-# Cancer Types als rownames setzen
+# Set cancer types as rownames
 rownames(mean_scores) <- mean_scores$cancer_type_abbreviation
 mean_scores$cancer_type_abbreviation <- NULL
 
-# In Matrix umwandeln
+# Convert into matrix
 mean_scores <- as.matrix(mean_scores)
 
-# Kontrolle
+# Check
 dim(mean_scores)
 head(mean_scores[, 1:5])
 ```
-UMAP cluster benutzen, mean berechnen für jedes cluster, Leiden clustering machen und k-means probieren, so viele Methoden benutzen wie möglich -> argumentieren warum was besser war aufgrund sample type
+
 ```{r}
 pheatmap(
   mean_scores,
@@ -144,10 +150,209 @@ pheatmap(
 )
 ```
 
+```{r}
+# Save image
 
-## 4.2 K-means & Silhouette Score
+png(
+  "PanCancer_Heatmap_Mean_Pathway_Activity_HierarchicalC.png",
+  width = 3000,
+  height = 2500,
+  res = 300
+)
 
-## 4.3 U-Map
+pheatmap(
+  mean_scores,
+  scale = "none",
+  clustering_distance_rows = "euclidean",
+  clustering_distance_cols = "euclidean",
+  clustering_method = "average",
+  show_rownames = TRUE,
+  show_colnames = FALSE,
+  fontsize_row = 8,
+  fontsize_col = 4,
+  cellheight = 12,
+  main = "Cancer types (rows) clustered by mean pathway activity of pathways (columns)"
+)
+
+dev.off()
+```
+
+
+### 4.1.2 Silhouette Score & K-means
+
+```{r}
+# Prepare data
+pan_cancer <- pathway_scores
+
+# Keep only numeric columns
+pan_cancer <- pan_cancer[, sapply(pan_cancer, is.numeric)]
+
+# Remove columns with missing values
+pan_cancer <- pan_cancer[, colSums(is.na(pan_cancer)) == 0]
+
+# Convert to matrix
+pan_cancer <- as.matrix(pan_cancer)
+
+# Check dimensions and missing values
+dim(pan_cancer)
+any(is.na(pan_cancer))
+```
+
+```{r}
+# Install package
+install.packages("factoextra")
+library(factoextra)
+```
+
+#### 4.1.2.1 Silhouette Scores
+```{r}
+# Silhouette Scores 
+set.seed(123)
+
+sil_plot <- fviz_nbclust(
+  pan_cancer,
+  kmeans,
+  method = "silhouette",
+  k.max = 10
+)
+
+# Plot annotations
+sil_plot +
+  geom_text(
+    aes(label = round(y, 3)),
+    vjust = -0.7,
+    size = 4
+  )
+```
+
+
+#### 4.1.2.2 K-means for different k
+```{r}
+# K-means with k = 3
+set.seed(123)
+
+kmeans_pan_3 <- kmeans(
+  pan_cancer,
+  centers = 3,   # the k suggested by the silhouette plot
+  nstart = 50
+)
+
+# Check cluster sizes
+table(kmeans_pan_3$cluster)
+```
+
+```{r}
+# K-means with k = 2
+set.seed(123)
+
+kmeans_pan_2 <- kmeans(
+  pan_cancer,
+  centers = 2,   # the k suggested by the silhouette plot
+  nstart = 50
+)
+
+# Check cluster sizes
+table(kmeans_pan_2$cluster)
+```
+
+```{r}
+# Combine K-Means clusters for k =2 with cancer type annotation
+kmeans_pan_k2_df <- data.frame(
+  sample = rownames(pan_cancer),
+  kmeans_cluster = factor(kmeans_pan_2$cluster)
+)
+
+kmeans_pan_k2_df <- merge(
+  kmeans_pan_k2_df,
+  tcga_annot[, c("sample", "cancer_type_abbreviation")],
+  by = "sample"
+)
+
+head(kmeans_pan_df)
+
+# Overview: which cancer types are assigned to which clusters?
+table(
+  kmeans_pan_k2_df$kmeans_cluster,
+  kmeans_pan_k2_df$cancer_type_abbreviation
+)
+```
+
+```{r}
+# Combine K-Means clusters for k = 3 with cancer type annotation
+kmeans_pan_k3_df <- data.frame(
+  sample = rownames(pan_cancer),
+  kmeans_cluster = factor(kmeans_pan_3$cluster)
+)
+
+kmeans_pan_k3_df <- merge(
+  kmeans_pan_k3_df,
+  tcga_annot[, c("sample", "cancer_type_abbreviation")],
+  by = "sample"
+)
+
+head(kmeans_pan_df)
+
+# Overview: which cancer types are assigned to which clusters?
+table(
+  kmeans_pan_k3_df$kmeans_cluster,
+  kmeans_pan_k3_df$cancer_type_abbreviation
+)
+```
+
+```{r}
+# Save k-means results
+saveRDS(kmeans_pan_k2_df, file = "PanCancer_KMeans2_Clusters_.rds")
+saveRDS(kmeans_pan_k3_df, file = "PanCancer_KMeans3_Clusters_.rds")
+```
+
+#### 4.1.2.3 Analysis of clusters for different k
+
+```{r}
+# Distribution of Cancer Types within clusters k = 2
+
+cluster_table <- table(
+  kmeans_pan_k2_df$kmeans_cluster,
+  kmeans_pan_k2_df$cancer_type_abbreviation
+)
+
+round(
+  prop.table(cluster_table, margin = 2) * 100,
+  1
+)
+```
+
+```{r}
+# Distribution of Cancer Types within clusters k = 3
+
+cluster_table <- table(
+  kmeans_pan_k3_df$kmeans_cluster,
+  kmeans_pan_k3_df$cancer_type_abbreviation
+)
+
+round(
+  prop.table(cluster_table, margin = 2) * 100,
+  1
+)
+```
+
+
+```{r}
+# For which pathways do the clusters differ? (k=2)
+cluster_scores <- pathway_scores
+
+cluster_scores$cluster <- factor(kmeans_pan_k2$cluster)
+
+aggregate(
+  . ~ cluster,
+  data = cluster_scores,
+  FUN = mean
+)
+```
+
+
+### 4.1.3 Leiden Clustering
+
+## 4.2 U-Map
 
 Package loading
 ```{r}
@@ -173,13 +378,18 @@ legend("topright",
 
 ```
   
-## 4.4 PCA
+## 4.3 PCA
 
 Laden von tcga_annot
 ```{r}
 # Datensatz tcga_annot laden
 setwd("~/Documents/topic02_team05")
 tcga_annot <- readRDS("Data Cleaning/tcga_annot_clean_final.rds")
+```
+
+Korrelationsmatrix erstellen
+```{r}
+cor_matrix <- cor(pathway_scores, method = "pearson")
 ```
 
 Erstellen der PCA Daten
@@ -206,7 +416,7 @@ text(x = bp,
 
 ```
 
-Variance Decomposition nach cancer type
+Variance Decomposition
 ```{r}
 all(rownames(pathway_scores) == tcga_annot$sample) # prüfe dass Reihenfolge samples gleich sind: TRUE
 tumor_types <- as.factor(tcga_annot$cancer_type_abbreviation)
@@ -243,12 +453,6 @@ cancer_type_results <- data.frame(
   R2 = NA
 )
 
-dlbc_vs_rest_results <- data.frame(
-  PC = paste0("PC", 1:n_pcs),
-  p_value = NA,
-  R2 = NA
-)
-
 # -> lm() erstellt Regressionsmodell
 # -> anova() gibt Sum sq für residuals und model aus!
 
@@ -274,65 +478,9 @@ barplot(cancer_type_results$R2[1:20] * 100,
 
 ```
 
-varaince decomposition: cancer type vs rest
-```{r}
-variance_decomp_by_cancer_type_vs_rest <- function(cancer_type) {
-
-  n_pcs <- ncol(pca$x)
-
-  # Faktor: gewählter Tumortyp vs Rest
-  cancer_vs_rest <- as.factor(
-    ifelse(tcga_annot$cancer_type_abbreviation == cancer_type,
-           cancer_type,
-           "Other")
-  )
-
-  # leeres Ergebnis-Dataframe
-  cancer_vs_rest_results <- data.frame(
-    PC = paste0("PC", 1:n_pcs),
-    p_value = NA,
-    R2 = NA
-  )
-
-  # Regression über alle PCs
-  for (i in 1:n_pcs) {
-    model <- lm(pca$x[, i] ~ cancer_vs_rest)
-    a <- anova(model)
-    ss_cancer <- a[1, "Sum Sq"]
-    ss_total <- sum(a[, "Sum Sq"])
-    cancer_vs_rest_results$p_value[i] <- a[1, "Pr(>F)"]
-    cancer_vs_rest_results$R2[i] <- ss_cancer / ss_total
-  }
-
-  # nach R² sortieren
-  cancer_vs_rest_results <- cancer_vs_rest_results[order(cancer_vs_rest_results$R2,decreasing = TRUE),]
-
-  return(cancer_vs_rest_results)
-}
-
-top_pc_summary <- data.frame()
-
-for (ct in levels(tumor_types)) {
-  res <- variance_decomp_by_cancer_type_vs_rest(ct)
-  top_pc_summary <- rbind(
-    top_pc_summary,
-    data.frame(Cancer_Type = ct, Top_PC = res$PC[1], R2 = res$R2[1]
-    )
-  )
-}
-
-barplot(top_pc_summary$R2 * 100,
-        names.arg = paste(top_pc_summary$Cancer_Type, top_pc_summary$Top_PC, sep = "\n"),
-        las = 2,
-        ylab = "Variance explained (%)",
-        main = "Best separating PC for each cancer type")
-
-```
 
 PC Plots PC5 und PC4
 ```{r}
-par(mar = c(5, 5, 4, 10))
-
 plot(pca$x[,5],
      pca$x[,4],
      col = adjustcolor(as.numeric(tumor_types), alpha.f = 1),
@@ -340,19 +488,15 @@ plot(pca$x[,5],
      cex = 1, #Punktgröße
      xlab = "PC5",
      ylab = "PC4",
-    #xlim = c(-15, 15), #Begrenzung der x-Achse
-    ylim = c(-15, 12),
+    # xlim = c(-10, 20), #Begrenzung der x-Achse
+     ylim = c(-15, 10),
      main = "PCA: PC5 vs PC4")
 
-par(xpd = TRUE)
-
 legend("topright",
-       inset = c(-0.3, 0),
        legend = levels(tumor_types),
        col = 1:length(levels(tumor_types)),
        pch = 16,
-       cex = 0.6,
-       ncol = 2)
+       cex = 0.6)
 ```
 
 
@@ -431,72 +575,62 @@ Result:
 a) LIHC wird durch die negativen Beiträge von PC4 abgetrennt -> negative Loadings von PC4 erkären LIHC Gruppierung (Cholesterol Synthese, Beta oxidation...)
 b) LAML wird durch die positiven Beiträge von PC5 abgetrennt -> positive Loadings von PC5 erklären LAML Gruppuierung (PI3K...)
 
+# 5. THCA Analysis
 
-
-# 5. THCA Analyse
 ## 5.1 Pathway Score
 ```{r}
-# Annotierte Daten laden
+# Load annotation dataset
 
 setwd("~/Documents/topic02_team05")
 tcga_annot <- readRDS("Data cleaning/tcga_annot_clean_final.rds")
 ```
 
 ```{r}
-# THCA-Sample-IDs aus Annotation holen
+# Extract THCA-Sample-IDs from annotations
 thca_samples <- tcga_annot$sample[
   tcga_annot$cancer_type_abbreviation == "THCA"
 ]
 
-# Nur Samples behalten, die wirklich in pathway_scores vorkommen
+# Only keep samples that show up in pathway_scores
 thca_samples <- intersect(thca_samples, rownames(pathway_scores))
 
-# THCA Pathway Scores extrahieren
+# Extract THCA Pathway Scores
 pathway_scores_thca <- pathway_scores[thca_samples, ]
 
-# Kontrolle
+# Check
 dim(pathway_scores_thca)
 head(pathway_scores_thca[, 1:5])
 ```
 
 ```{r}
-# Pathway Scores THCA speichern
+# Save Pathway Scores THCA
 saveRDS(pathway_scores_thca, file = "thca_pathway_scores.rds")
 ```
 
-## 5.2 Hierachical Clustering
+## 5.2 Clustering 
+### 5.2.1 Hierachical Clustering
 
 ```{r}
-# THCA Pathway Scores vorbereiten
+# Prepare THCA Pathway Scores
 thca_heatmap <- pathway_scores_thca
 
-# Nur numerische Spalten behalten
+# Only keep numerical columns
 thca_heatmap <- thca_heatmap[, sapply(thca_heatmap, is.numeric)]
 
-# Pathways mit NA entfernen
+# Remove pathways with NA
 thca_heatmap <- thca_heatmap[, colSums(is.na(thca_heatmap)) == 0]
 
-# In Matrix umwandeln
+# Convert into matrix
 thca_heatmap <- as.matrix(thca_heatmap)
 
-# Kontrolle
+# Check
 dim(thca_heatmap)
 any(is.na(thca_heatmap))
 ```
 
-Meta Daten für Heatmap
 ```{r}
-annotation_df <- data.frame(
-  Histology = histological_types,
-  Stage = tumor_stages
-)
+# Plot heatmap  
 
-rownames(annotation_df) <- rownames(pathway_scores_thca)
-```
-
-
-Heatmap
-```{r}
 pheatmap(
   thca_heatmap,
   scale = "none",
@@ -505,34 +639,40 @@ pheatmap(
   clustering_method = "average",
   show_rownames = FALSE,
   show_colnames = FALSE,
-  main = "THCA samples clustered by pathway activity",
-  annotation_row = annotation_df
+  main = "THCA samples (rows) clustered by pathway activity (columns)"
 )
+
 ```
-Dendrogramm plotten
+
 ```{r}
-plot(hc_thca)
+# Save image
+png(
+  "THCA_Heatmap_HierarchicalC.png",
+  width = 3000,
+  height = 2500,
+  res = 300
+)
 
-abline(h = 10,
-       col = "red",
-       lty = 2,
-       lwd = 2)
+pheatmap(
+  thca_heatmap,
+  scale = "none",
+  clustering_distance_rows = "euclidean",
+  clustering_distance_cols = "euclidean",
+  clustering_method = "average",
+  show_rownames = FALSE,
+  show_colnames = FALSE,
+  main = "THCA samples (rows) clustered by pathway activity (columns)"
+)
+
+dev.off()
 ```
 
-Cluster der Heatmap als globalen Faktor extrahieren
-```{r}
-hc_thca <- hclust(dist(thca_heatmap, method = "euclidean"), method = "average")
-heatmap_clusters_thca <- cutree(hc_thca, h = 10) # nach Höhe (h) oder k
-heatmap_clusters_thca <- as.factor(heatmap_clusters_thca)
 
-```
+### 5.2.2 K-means & Silhouette Score
 
+### 5.2.3 Leiden Clustering
 
-## 5.3 K-means & Silhouette Score
-
-
-
-## 5.4 U-Map
+## 5.3 U-Map
 
 Package loading
 ```{r}
@@ -547,47 +687,21 @@ histological_types <- as.factor(
     match(rownames(pathway_scores_thca), tcga_annot$sample)
   ]
 )
-
-tumor_stages <- as.factor(
-  tcga_annot$ajcc_pathologic_tumor_stage[
-    match(rownames(pathway_scores_thca), tcga_annot$sample)
-  ]
-)
-
-# heatmap_clusters_thca aus heatmap section!
 ```
 
 U-Map plot
 ```{r}
 um_thca <- umap(pathway_scores_thca)
 
-# histological types
 plot(um_thca$layout,
      pch = 16,
      col = adjustcolor(as.numeric(histological_types), alpha.f = 1),
      xlab = "UMAP1",
      ylab = "UMAP2",
      main = "UMAP of THCA pathway scores")
-
-# tumor stages
-plot(um_thca$layout,
-     pch = 16,
-     col = adjustcolor(as.numeric(tumor_stages), alpha.f = 1),
-     xlab = "UMAP1",
-     ylab = "UMAP2",
-     main = "UMAP of THCA pathway scores")
-
-# heatmap cluster
-plot(um_thca$layout,
-     pch = 16,
-     col = adjustcolor(as.numeric(heatmap_clusters_thca), alpha.f = 1),
-     xlab = "UMAP1",
-     ylab = "UMAP2",
-     main = "UMAP of THCA pathway scores")
-
 ```
 
-## 5.5 PCA
+## 5.4 PCA
 
 Erstellen der PCA Daten
 ```{r}
@@ -633,23 +747,10 @@ histological_type_results <- data.frame(
   R2 = NA
 )
 
-tumor_stages_results <- data.frame(
-  PC = paste0("PC", 1:n_pcs_thca),
-  p_value = NA,
-  R2 = NA
-)
-
-heatmap_clusters_thca_results <- data.frame(
-  PC = paste0("PC", 1:n_pcs_thca),
-  p_value = NA,
-  R2 = NA
-)
-
 # -> lm() erstellt Regressionsmodell
 # -> anova() gibt Sum sq für residuals und model aus!
 
 # Schleife die über jeden PC iterriert
-# histological types
 for (i in 1:n_pcs_thca) {
   model <- lm(pca_thca$x[, i] ~ histological_types)
   a <- anova(model)
@@ -659,31 +760,8 @@ for (i in 1:n_pcs_thca) {
   histological_type_results$R2[i] <- ss_cancer / ss_total
 }
 
-# tumor stages
-for (i in 1:n_pcs_thca) {
-  model <- lm(pca_thca$x[, i] ~ tumor_stages)
-  a <- anova(model)
-  ss_cancer <- a["tumor_stages", "Sum Sq"]
-  ss_total <- sum(a[, "Sum Sq"])
-  tumor_stages_results$p_value[i] <- a["tumor_stages", "Pr(>F)"]
-  tumor_stages_results$R2[i] <- ss_cancer / ss_total
-}
-
-# heat map clusters
-for (i in 1:n_pcs_thca) {
-  model <- lm(pca_thca$x[, i] ~ heatmap_clusters_thca)
-  a <- anova(model)
-  ss_cancer <- a["heatmap_clusters_thca", "Sum Sq"]
-  ss_total <- sum(a[, "Sum Sq"])
-  heatmap_clusters_thca_results$p_value[i] <- a["heatmap_clusters_thca", "Pr(>F)"]
-  heatmap_clusters_thca_results$R2[i] <- ss_cancer / ss_total
-}
-
 # nach erklärter Varianz durch Cancer Type sortieren
-histological_type_results <- histological_type_results[order(histological_type_results$R2, decreasing = TRUE),]
-tumor_stages_results <- tumor_stages_results[order(tumor_stages_results$R2, decreasing = TRUE),]
-heatmap_clusters_thca_results <- heatmap_clusters_thca_results[order(heatmap_clusters_thca_results$R2, decreasing = TRUE),]
-
+histological_type_results <- histological_type_results[order(histological_type_results$R2, decreasing = TRUE), ]
 
 # plotten der PCs
 barplot(histological_type_results$R2[1:20] * 100,
@@ -692,42 +770,25 @@ barplot(histological_type_results$R2[1:20] * 100,
         ylab = "Variance explained by histological type (%)",
         main = "histological type effect across PCs")
 
-barplot(tumor_stages_results$R2[1:20] * 100,
-        names.arg = tumor_stages_results$PC[1:20],
-        las = 2,
-        ylab = "Variance explained by tumor stages (%)",
-        main = "tumor stage effect across PCs")
-
-barplot(heatmap_clusters_thca_results$R2[1:20] * 100,
-        names.arg = heatmap_clusters_thca_results$PC[1:20],
-        las = 2,
-        ylab = "Variance explained by heat map clusters (%)",
-        main = "heat map cluster effect across PCs")
-
 ```
 
 Plotten der Streuung der PC values nach Tumortyp - Visualisierung des Regressionsmodels!
 ```{r}
-plot_pc_variance_decomposition <- function (PC, annot_class) {
-  boxplot(pca_thca$x[,PC] ~ annot_class,
+plot_pc_variance_decomposition <- function (PC) {
+  boxplot(pca_thca$x[,PC] ~ histological_type,
         las = 2,
         ylab = "PC2",
-        xlab = deparse(substitute(annot_class)),
-        main = paste0("PC",PC, " by", deparse(substitute(annot_class))))
+        xlab = "histological type",
+        main = paste0("PC",PC, " by histological type"))
 }
-
-#plot_pc_variance_decomposition(2, tumor_stages)
-#plot_pc_variance_decomposition(2, histological_types)
-
 
 # Top 10 PCs nach R²
-# Schleife
-for (pc in as.numeric(gsub("PC", "", histological_type_results$PC[1:10]))) {
-  plot_pc_variance_decomposition(pc, histological_types)
-}
+top_pcs_thca <- histological_type_results$PC[1:10]
+top_pc_thca_numbers <- as.numeric(gsub("PC", "", top_pcs_thca))
 
-for (pc in as.numeric(gsub("PC", "", tumor_stages_results$PC[1:10]))) {
-  plot_pc_variance_decomposition(pc, tumor_stages)
+# Schleife
+for (pc in top_pc_thca_numbers) {
+  plot_pc_variance_decomposition(pc)
 }
 
 #plot_pc_variance_decomposition(2)
@@ -735,9 +796,8 @@ for (pc in as.numeric(gsub("PC", "", tumor_stages_results$PC[1:10]))) {
 
 ```
 
-PC Plots Histological types
+PC Plots
 ```{r}
-# Histological Type
 plot(pca_thca$x[,2],
      pca_thca$x[,4],
      col = adjustcolor(as.numeric(histological_type), alpha.f = 1),
@@ -755,54 +815,6 @@ legend("topright",
        pch = 16,
        cex = 0.6)
 ```
-
-Interpretation of PC Plot:
-Follicular type separated by Classical and Tall Cell type. 
-Classical and Tall Cell types not separated by PC2 and PC4
-
-PC plots Tumor stage
-```{r}
-plot(pca_thca$x[,13],
-     pca_thca$x[,36],
-     col = adjustcolor(as.numeric(tumor_stages), alpha.f = 1),
-     pch = 16,
-     cex = 1, #Punktgröße
-     xlab = "PC2",
-     ylab = "PC13",
-    # xlim = c(-10, 20), #Begrenzung der x-Achse
-    # ylim = c(-15, 10),
-     main = "PCA: PC2 vs PC13")
-
-legend("topright",
-       legend = levels(tumor_stages),
-       col = 1:length(levels(tumor_stages)),
-       pch = 16,
-       cex = 0.6)
-```
-Interpretation of PC Plot:
-no sepparation by PCs observable
-
-PC Plots heat map clustering
-```{r}
-plot(pca_thca$x[,1],
-     pca_thca$x[,2],
-     col = adjustcolor(as.numeric(heatmap_clusters_thca), alpha.f = 1),
-     pch = 16,
-     cex = 1, #Punktgröße
-     xlab = "PC1",
-     ylab = "PC2",
-    # xlim = c(-10, 20), #Begrenzung der x-Achse
-    # ylim = c(-15, 10),
-     main = "PCA: PC1 vs PC2")
-
-legend("topright",
-       legend = levels(heatmap_clusters_thca),
-       col = 1:length(levels(heatmap_clusters_thca)),
-       pch = 16,
-       cex = 0.6)
-```
-Interpretation of PC Plot:
-Sepparation by PC1 and PC2 of heat map clusters very good
 
 Analyse von PC2 und PC4
 ```{r}
