@@ -334,14 +334,14 @@ PC Plots PC5 und PC4
 par(mar = c(5, 5, 4, 10))
 
 plot(pca$x[,5],
-     pca$x[,14],
+     pca$x[,4],
      col = adjustcolor(as.numeric(tumor_types), alpha.f = 1),
      pch = 16,
      cex = 1, #Punktgröße
      xlab = "PC5",
      ylab = "PC4",
-    # xlim = c(-10, 20), #Begrenzung der x-Achse
-    # ylim = c(-15, 10),
+    #xlim = c(-15, 15), #Begrenzung der x-Achse
+    ylim = c(-15, 12),
      main = "PCA: PC5 vs PC4")
 
 par(xpd = TRUE)
