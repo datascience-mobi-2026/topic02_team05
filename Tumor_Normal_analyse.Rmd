@@ -550,6 +550,7 @@ fgsea_results <- fgsea_results[
 # Kontrolle
 head(fgsea_results, 20)
 ```
+
 ```{r}
 # Wie viele Pathways insgesamt?
 nrow(fgsea_results)
