@@ -532,40 +532,34 @@ head(ranking, 10)
 # oben stehen die Gene mit dem höchsten positiven logFC, dh diese Gene sind stark hochreguliert im Tumor
 ```
 
-```{r}
-# Bioconductor Installer
-install.packages(
-  "BiocManager",
-  repos = "https://cloud.r-project.org"
-)
-
-# fgsea installieren
-BiocManager::install(
-  "fgsea",
-  ask = FALSE,
-  update = FALSE
-)
-
-# Package laden
-library(fgsea)
-```
 
 ```{r}
 # GSEA starten
 fgsea_results <- fgsea(
   pathways = pathway_list_filtered,
-  stats = ranking,
-  minSize = 5,
-  maxSize = 500
+  stats = ranking, #Das ist unsere sortierte Genliste.
+  minSize = 5, #Sehr kleine Pathways sind oft instabi
+  maxSize = 500 #sind oft unspezifisch und enthalten sehr viele Gene->werden biologisch schwer interpretierbar
 )
 
 # Nach Signifikanz sortieren
 fgsea_results <- fgsea_results[
-  order(fgsea_results$padj),
+  order(fgsea_results$padj), #liefert Reihernfolge: die signifikantesten Pathways ganz oben
 ]
 
 # Kontrolle
 head(fgsea_results, 20)
+```
+```{r}
+# Wie viele Pathways insgesamt?
+nrow(fgsea_results)
+
+# Wie viele wären bei verschiedenen Schwellen signifikant?
+sum(fgsea_results$padj < 0.05, na.rm = TRUE)   #normaler p-Wert
+
+sum(fgsea_results$padj < 0.1, na.rm = TRUE)
+
+sum(fgsea_results$pval < 0.05, na.rm = TRUE)   #korrigierter p-Wert (FDR)
 ```
 
 
@@ -666,12 +660,9 @@ length(common_pathways)
 
 common_pathways
 ```
+`
 ```{r}
-#Visualisierung-Venndiagramm
-install.packages("VennDiagram")
-library(VennDiagram)
-```
-```{r}
+#Visualisierung Venndiagramm
 library(VennDiagram)
 library(grid)
 
