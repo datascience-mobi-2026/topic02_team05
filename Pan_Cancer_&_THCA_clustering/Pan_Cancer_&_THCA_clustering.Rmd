@@ -182,11 +182,6 @@ setwd("~/Documents/topic02_team05")
 tcga_annot <- readRDS("Data Cleaning/tcga_annot_clean_final.rds")
 ```
 
-Korrelationsmatrix erstellen
-```{r}
-cor_matrix <- cor(pathway_scores, method = "pearson")
-```
-
 Erstellen der PCA Daten
 ```{r}
 pca <- prcomp(pathway_scores)
@@ -211,7 +206,7 @@ text(x = bp,
 
 ```
 
-Variance Decomposition
+Variance Decomposition nach cancer type
 ```{r}
 all(rownames(pathway_scores) == tcga_annot$sample) # prüfe dass Reihenfolge samples gleich sind: TRUE
 tumor_types <- as.factor(tcga_annot$cancer_type_abbreviation)
@@ -248,6 +243,12 @@ cancer_type_results <- data.frame(
   R2 = NA
 )
 
+dlbc_vs_rest_results <- data.frame(
+  PC = paste0("PC", 1:n_pcs),
+  p_value = NA,
+  R2 = NA
+)
+
 # -> lm() erstellt Regressionsmodell
 # -> anova() gibt Sum sq für residuals und model aus!
 
@@ -273,25 +274,85 @@ barplot(cancer_type_results$R2[1:20] * 100,
 
 ```
 
+varaince decomposition: cancer type vs rest
+```{r}
+variance_decomp_by_cancer_type_vs_rest <- function(cancer_type) {
+
+  n_pcs <- ncol(pca$x)
+
+  # Faktor: gewählter Tumortyp vs Rest
+  cancer_vs_rest <- as.factor(
+    ifelse(tcga_annot$cancer_type_abbreviation == cancer_type,
+           cancer_type,
+           "Other")
+  )
+
+  # leeres Ergebnis-Dataframe
+  cancer_vs_rest_results <- data.frame(
+    PC = paste0("PC", 1:n_pcs),
+    p_value = NA,
+    R2 = NA
+  )
+
+  # Regression über alle PCs
+  for (i in 1:n_pcs) {
+    model <- lm(pca$x[, i] ~ cancer_vs_rest)
+    a <- anova(model)
+    ss_cancer <- a[1, "Sum Sq"]
+    ss_total <- sum(a[, "Sum Sq"])
+    cancer_vs_rest_results$p_value[i] <- a[1, "Pr(>F)"]
+    cancer_vs_rest_results$R2[i] <- ss_cancer / ss_total
+  }
+
+  # nach R² sortieren
+  cancer_vs_rest_results <- cancer_vs_rest_results[order(cancer_vs_rest_results$R2,decreasing = TRUE),]
+
+  return(cancer_vs_rest_results)
+}
+
+top_pc_summary <- data.frame()
+
+for (ct in levels(tumor_types)) {
+  res <- variance_decomp_by_cancer_type_vs_rest(ct)
+  top_pc_summary <- rbind(
+    top_pc_summary,
+    data.frame(Cancer_Type = ct, Top_PC = res$PC[1], R2 = res$R2[1]
+    )
+  )
+}
+
+barplot(top_pc_summary$R2 * 100,
+        names.arg = paste(top_pc_summary$Cancer_Type, top_pc_summary$Top_PC, sep = "\n"),
+        las = 2,
+        ylab = "Variance explained (%)",
+        main = "Best separating PC for each cancer type")
+
+```
 
 PC Plots PC5 und PC4
 ```{r}
+par(mar = c(5, 5, 4, 10))
+
 plot(pca$x[,5],
-     pca$x[,4],
+     pca$x[,14],
      col = adjustcolor(as.numeric(tumor_types), alpha.f = 1),
      pch = 16,
      cex = 1, #Punktgröße
      xlab = "PC5",
      ylab = "PC4",
     # xlim = c(-10, 20), #Begrenzung der x-Achse
-     ylim = c(-15, 10),
+    # ylim = c(-15, 10),
      main = "PCA: PC5 vs PC4")
 
+par(xpd = TRUE)
+
 legend("topright",
+       inset = c(-0.3, 0),
        legend = levels(tumor_types),
        col = 1:length(levels(tumor_types)),
        pch = 16,
-       cex = 0.6)
+       cex = 0.6,
+       ncol = 2)
 ```
 
 
