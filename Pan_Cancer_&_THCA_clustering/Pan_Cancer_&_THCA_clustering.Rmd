@@ -1,4 +1,3 @@
-YAML
 ---
 title: "tcga_data_analysis"
 output: html_document: number_sections: true
