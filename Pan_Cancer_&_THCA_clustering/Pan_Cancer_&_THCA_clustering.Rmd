@@ -13,12 +13,12 @@ library(ggplot2)
 ```
 
 ## Data Loading
-```{r, eval=FALSE}
+```{r}
 setwd("~/Documents/topic02_team05")
-tcga_exp_pathways <- readRDS(file.choose())
+tcga_exp_pathways <- readRDS("~/Documents/Bioinfo_local_data/tcga_exp_pathway.rds") # OUTDATED!
 geneset_list <- readRDS("Genesets/genesets_final.rds")
 tcga_annot <- readRDS("Data Cleaning/tcga_annot_clean_final.rds")
-pathway_scores <- readRDS(file.choose()) # Shortcut to load pathway scores directly
+pathway_scores <- readRDS("Pan_Cancer_&_THCA_clustering/tcga_exp_pathway_scores.rds") # Shortcut to load pathway scores directly
 ```
 
 ## Annotation Factors
