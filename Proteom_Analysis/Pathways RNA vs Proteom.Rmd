@@ -29,31 +29,36 @@ plot(pressure)
 
 Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.
 
-#Proteom und Tumor Daten vorbereiten
-```{r}
-# Bereinigte RNA-Daten laden
-thca_tumor_clean <- readRDS("../Data cleaning/thca_tumor_clean.rds")
+###RNA and proteome pathway comparison
+The aim of this analysis was to investigate whether pathway activities
+observed at the RNA level are also reflected at the protein level.
+Therefore, pathway activities were calculated separately for both datasets
+and compared across patients.
 
+##Load thca_tumor_clean
+```{r}
+thca_tumor_clean <- readRDS("../Data cleaning/thca_tumor_clean.rds")
 ```
 
+##Load tcga_tumor_norm
 ```{r}
-# Datei auswählen UND direkt laden
 tcga_tumor_norm <- readRDS(file.choose())
 
-# THCA auswählen
 thca <- tcga_tumor_norm[["THCA"]]
 
-# Datensätze extrahieren
 thca_prot <- thca[["proteome"]]
 ```
 
+
+Dataset overview
+
 ```{r}
-# 1) Anzahl der Samples und Features anschauen
+#First, the dimensions of both datasets were examined to determine the number of available features and samples.
 dim(thca_tumor_clean)   # RNA Tumor (cleaned): Gene x Samples
 dim(thca_prot)          # Proteom: Proteine x Samples
 
 
-# 2) Sample-Overlap prüfen
+# Identification of overlapping samples and genes
 matched_samples <- intersect(
   colnames(thca_tumor_clean),
   colnames(thca_prot)
@@ -61,8 +66,6 @@ matched_samples <- intersect(
 
 length(matched_samples)
 
-
-# 3) Gemeinsame Gene bestimmen
 common_genes <- intersect(
   rownames(thca_tumor_clean),
   rownames(thca_prot)
@@ -72,8 +75,9 @@ length(common_genes)
 
 head(common_genes)
 ```
+
 ```{r}
-# 4) beide Matrizen auf dieselben Gene und dieselben Samples reduzieren
+# Identification of overlapping samples and genes
 rna_matched <- thca_tumor_clean[
   common_genes,
   matched_samples
@@ -87,14 +91,21 @@ prot_matched <- thca_prot[
 dim(rna_matched)
 dim(prot_matched)
 ```
+After matching, both datasets contained identical samples and identical genes,
+allowing direct comparison of RNA expression and protein abundance values.
 
-#Pathways laden + vorbereiten
+
+
+Pathway preparation and filtering
+
+## Load pathway_list
 ```{r}
 pathway_list <- readRDS("../Genesets/genesets_final.rds")
 ```
 
+Pathway preparation and filtering
 ```{r}
-# Wie viele Gene/Proteine pro Pathway im gematchten Datensatz vorhanden sind?
+# To assess pathway coverage, the number of available genes/proteins per pathway was determined.
 pathway_coverage <- data.frame(
   Pathway = names(pathway_list),
   Total_genes_in_pathway = sapply(pathway_list, length),
@@ -103,7 +114,7 @@ pathway_coverage <- data.frame(
   })
 )
 
-# anschauen
+
 pathway_coverage
 
 # Nur Pathways behalten, die mindestens 3 Proteine haben
@@ -116,27 +127,39 @@ valid_pathways <- pathway_coverage$Pathway[
 length(valid_pathways)
 valid_pathways
 ```
-Das bedeutet:
-- ursprünglich: 611 Pathways
-- nach Filter (min_genes = 3): 334 Pathways
-- entfernt: 277 Pathways
+Results
 
-Biologisch heißt das: Da im Proteom deutlich weniger Proteine als Gene vorhanden sind, konnten nicht alle Pathways sinnvoll analysiert werden. Deshalb wurden nur Pathways mit mindestens drei verfügbaren Proteinen beibehalten.
+- Original pathways: 611
+- Remaining pathways: 334
+- Removed pathways: 277
+
+Because proteome data contain substantially fewer measured features than RNA
+data, not all pathways contained enough proteins for meaningful analysis.
+Therefore, only pathways with at least three available proteins were retained
+for subsequent analyses.
+
 
 ```{r} 
 # Pathway coverage speichern
-
-# Datei speichern
 write.csv(
-  pathway_info,
+  pathway_coverage,
   "../Proteom_Analysis/pathway_coverage.csv",
   row.names = FALSE
 )
 ```
 
 
-#Z-Score 
-Vor der Z-Transformation wurden Gene/Proteine mit Varianz 0 entfernt, da sie keine Unterschiede zwischen Patienten zeigen und keine sinnvollen Z-Scores liefern.
+
+####Calculation of pathway activity scores
+
+To summarize pathway activity into a single value per patient, pathway scores
+were calculated separately for RNA and proteome data using a Z-score-based
+approach.
+
+Before score calculation, genes/proteins with zero variance were removed
+because they do not contribute to differences between patients and cannot
+provide meaningful Z-scores.
+
 ```{r}
 # Funktion zur Berechnung von Z-Score-basierten Pathway-Scores
 
@@ -203,8 +226,11 @@ calculate_pathway_scores_z <- function(
 }
 ```
 
+
+Pathway scores were then calculated independently for RNA and protein data
+
 ```{r}
-# RNA-Pathway-Scores berechnen
+# RNA-Pathway-Scores 
 rna_pathway_scores <- calculate_pathway_scores_z(
   data_matrix = rna_matched,
   pathway_list = pathway_list,
@@ -212,7 +238,7 @@ rna_pathway_scores <- calculate_pathway_scores_z(
   min_genes = 3
 )
 
-# Protein-Pathway-Scores berechnen
+# Protein-Pathway-Scores 
 prot_pathway_scores <- calculate_pathway_scores_z(
   data_matrix = prot_matched,
   pathway_list = pathway_list,
@@ -226,8 +252,11 @@ dim(prot_pathway_scores)
 rna_pathway_scores[1:5, 1:5]
 prot_pathway_scores[1:5, 1:5]
 ```
+
+To ensure direct comparability, pathways with non-informative scores (only NA
+values) in either dataset were removed.
+
 ```{r}
-# Pathways behalten, die sowohl in RNA als auch Protein verwertbare Scores haben
 
 keep_pathways <- rowSums(is.na(rna_pathway_scores)) < ncol(rna_pathway_scores) &
                  rowSums(is.na(prot_pathway_scores)) < ncol(prot_pathway_scores)
@@ -238,9 +267,21 @@ prot_pathway_scores <- prot_pathway_scores[keep_pathways, , drop = FALSE]
 dim(rna_pathway_scores)
 dim(prot_pathway_scores)
 ```
+The resulting pathway score matrices contain one pathway activity score per
+patient and pathway. This reduces thousands of individual genes into a smaller
+set of biologically interpretable features and enables direct comparison
+between RNA and protein pathway activities.
 
-#Vergleich zwischen RNA- und Protein-Pathway-Aktivitäten
-Wenn ein Pathway in einem Patienten auf RNA-Ebene stark aktiv ist, ist er dann auch auf Proteinebene stark aktiv?
+
+
+####Comparison of RNA and protein pathway activities
+To investigate whether pathway activity observed at the RNA level is also
+reflected at the protein level, correlations between RNA and protein pathway
+scores were calculated across patients.
+
+Spearman correlation was used because pathway scores were not assumed to be
+normally distributed.
+
 ```{r}
 #Leere Ergebnistabelle erstellen
 pathway_cor_results <- data.frame(
@@ -249,7 +290,7 @@ pathway_cor_results <- data.frame(
   pvalue = NA
 )
 
-#Spearman-Korrelation berechnen
+#Spearman
 for (i in 1:nrow(rna_pathway_scores)) {
   
   test <- cor.test(
@@ -281,59 +322,96 @@ pathway_cor_results
 head(pathway_cor_results)
 summary(pathway_cor_results$rho)
 
-hist(
-  pathway_cor_results$rho,
-  main="Distribution of pathway correlations",
-  xlab="Spearman rho"
+library(ggplot2)
+
+cor_df <- data.frame(
+  rho = pathway_cor_results$rho
 )
+
+ggplot(cor_df, aes(x = rho)) +
+
+  geom_histogram(
+    bins = 20,
+    color = "black",
+    fill = "steelblue",
+    alpha = 0.8
+  ) +
+
+  geom_vline(
+    xintercept = median(cor_df$rho),
+    linetype = "dashed",
+    linewidth = 1
+  ) +
+
+  labs(
+    title = "Distribution of RNA–Protein pathway correlations",
+    x = "Spearman correlation (ρ)",
+    y = "Number of pathways"
+  ) +
+
+  theme_classic(base_size = 13)
 ```
+Results
+ Median correlation: ~0.05
+- Mean correlation: ~0.06
+- Most pathways showed weak correlations
+- A small number of pathways showed stronger positive correlations (up to ~0.69)
+
+Overall, RNA-derived pathway activity showed only limited agreement with
+protein-derived pathway activity. This suggests that RNA expression explains
+only part of the variability observed at the protein level and that additional
+regulatory processes may contribute to pathway activity.
 
 
-#Resultate
-für jeden Pathway eine Spearman-Korrelation (ρ) zwischen: RNA-Pathway-Score ↔ Protein-Pathway-Score
-
-- Median der Korrelationen ≈ 0.05
-- Durchschnittliche Korrelation ≈ 0.06
-- Die meisten Pathways zeigen schwache Zusammenhänge
-- Einige wenige Pathways zeigen starke positive Beziehungen (bis ρ ≈ 0.69)
-- RNA erklärt die Proteinaktivität nur teilweise
-- Zusätzliche Regulation zwischen RNA und Protein beeinflusst die Pathway-Aktivität
 
 
-
-
-#weitere Tests
-a) Haben Pathways mit mehr verfügbaren Proteinen stärkere oder stabilere RNA–Protein-Korrelationen?
+####Influence of protein coverage on pathway correlations
+To investigate whether pathways with more available proteins show stronger or
+more stable RNA–protein relationships, the number of available proteins per
+pathway was compared with the corresponding RNA–protein correlation.
 
 ```{r}
 # Proteinanzahl mit Korrelationsergebnissen zusammenführen
 
 pathway_cor_coverage <- merge(
   pathway_cor_results,
-  pathway_info,
+  pathway_coverage,
   by = "Pathway"
 )
 
 head(pathway_cor_coverage)
 ```
 ```{r}
-plot(
-  pathway_cor_coverage$Available_genes_in_RNA_protein,
-  pathway_cor_coverage$rho,
-  
-  xlab = "Available proteins per pathway",
-  ylab = "Spearman rho",
-  main = "Protein coverage vs pathway correlation",
-  pch = 16
-)
+library(ggplot2)
 
-abline(
-  lm(
-    rho ~ Available_genes_in_RNA_protein,
-    data = pathway_cor_coverage
+ggplot(
+  pathway_cor_coverage,
+  aes(
+    x = Available_genes_in_RNA_protein,
+    y = rho
   )
-)
+) +
+
+geom_point(
+  alpha = 0.6,
+  size = 2
+) +
+
+geom_smooth(
+  method = "lm",
+  se = TRUE
+) +
+
+labs(
+  title = "Protein coverage vs RNA–protein pathway correlation",
+  x = "Available proteins per pathway",
+  y = expression("Spearman correlation ("*rho*")")
+) +
+
+theme_classic(base_size = 13)
 ```
+
+
 
 ```{r}
 cor.test(
@@ -343,11 +421,46 @@ cor.test(
   exact = FALSE
 )
 ```
-- Mehrere Pathways haben die gleiche Anzahl verfügbarer Proteine (z. B. viele Pathways haben genau 3, 4 oder 5 Proteine).
 
-Interpretation:
-- rho = 0.036 → praktisch kein Zusammenhang
-- p = 0.514 → nicht signifikant
--> Die Anzahl verfügbarer Proteine pro Pathway scheint keinen erkennbaren Einfluss auf die Stärke der RNA–Protein-Korrelation zu haben.
+Results
+- Spearman correlation: ρ ≈ 0.036
+- p-value ≈ 0.514
 
+No significant association was observed between the number of available
+proteins per pathway and RNA–protein pathway correlations. Therefore,
+pathways with greater protein coverage did not systematically show stronger
+agreement between RNA and protein activity.
+
+
+#### Evaluation of biologically relevant pathways
+The selected pathways showed strong differences between tumor and normal
+samples and were therefore considered biologically relevant candidates.
+
+To further investigate these pathways, RNA–protein pathway correlations,
+FDR values and the number of available proteins were examined.
+
+Higher RNA–protein correlations indicate stronger agreement between pathway
+activity at both molecular levels, whereas weak correlations may suggest that
+additional regulatory mechanisms influence pathway activity beyond RNA
+expression alone.
+```{r}
+selected_pathways <- c(
+  "REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES",
+  "HALLMARK_KRAS_SIGNALING_DN",
+  "HALLMARK_P53_PATHWAY"
+)
+
+merge(
+  pathway_cor_results,
+  pathway_coverage,
+  by = "Pathway"
+) |>
+subset(Pathway %in% selected_pathways) |>
+select(
+  Pathway,
+  rho,
+  FDR,
+  Available_genes_in_RNA_protein
+)
+```
 
