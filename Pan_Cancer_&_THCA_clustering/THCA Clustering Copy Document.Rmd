@@ -1,0 +1,1037 @@
+---
+title: "Copy of THCA Clustering"
+author: "Group 5"
+date: "2026-05-26"
+output: html_document
+---
+
+## THCA Analysis
+
+Clustering analyses were performed on the THCA pathway activity matrix to investigate whether THCA samples can be grouped into distinct metabolic or pathway activity states. By clustering samples based on their pathway activity profiles, potential biological subgroups and sources of heterogeneity within THCA can be identified.
+
+### Preparing the Dateset
+
+This step was already done during the pan-cancer analysis. The data was then used for the following analysis and calculations. 
+
+### Pathway Score
+
+To summarize gene expression at the pathway level, a pathway activity score was calculated for each sample and pathway.
+
+```{r}
+# Load annotation dataset
+
+setwd("~/Documents/topic02_team05")
+tcga_annot <- readRDS("Data cleaning/tcga_annot_clean_final.rds")
+```
+
+```{r}
+# Extract THCA-Sample-IDs from annotations
+thca_samples <- tcga_annot$sample[
+  tcga_annot$cancer_type_abbreviation == "THCA"
+]
+
+# Only keep samples that show up in pathway_scores
+thca_samples <- intersect(thca_samples, rownames(pathway_scores))
+
+# Extract THCA Pathway Scores
+pathway_scores_thca <- pathway_scores[thca_samples, ]
+
+# Check
+dim(pathway_scores_thca)
+head(pathway_scores_thca[, 1:5])
+```
+
+```{r}
+# Save Pathway Scores THCA
+saveRDS(pathway_scores_thca, file = "thca_pathway_scores.rds")
+```
+
+### Clustering 
+
+Clustering analyses were performed on the THCA pathway activity matrix to identify groups of samples with similar biological profiles.
+
+#### Hierachical Clustering
+
+Hierarchical clustering was applied to the THCA pathway activity scores using Euclidean distance and average linkage. This approach groups samples based on their similarity and provides a hierarchical representation of sample relationships through a dendrogram.
+
+```{r}
+# Prepare THCA Pathway Scores
+thca_heatmap <- pathway_scores_thca
+
+# Only keep numerical columns
+thca_heatmap <- thca_heatmap[, sapply(thca_heatmap, is.numeric)]
+
+# Remove pathways with NA
+thca_heatmap <- thca_heatmap[, colSums(is.na(thca_heatmap)) == 0]
+
+# Convert into matrix
+thca_heatmap <- as.matrix(thca_heatmap)
+
+# Check
+dim(thca_heatmap)
+any(is.na(thca_heatmap))
+```
+
+```{r}
+# Plot heatmap  
+
+pheatmap(
+  thca_heatmap,
+  scale = "none",
+  clustering_distance_rows = "euclidean",
+  clustering_distance_cols = "euclidean",
+  clustering_method = "average",
+  show_rownames = FALSE,
+  show_colnames = FALSE,
+  main = "THCA samples (rows) clustered by pathway activity (columns)"
+)
+
+```
+
+```{r}
+# Save image
+png(
+  "THCA_Heatmap_HierarchicalC.png",
+  width = 3000,
+  height = 2500,
+  res = 300
+)
+
+pheatmap(
+  thca_heatmap,
+  scale = "none",
+  clustering_distance_rows = "euclidean",
+  clustering_distance_cols = "euclidean",
+  clustering_method = "average",
+  show_rownames = FALSE,
+  show_colnames = FALSE,
+  main = "THCA samples (rows) clustered by pathway activity (columns)"
+)
+
+dev.off()
+```
+
+The gradual transitions between regions of the heatmap suggest that the differences between samples may represent a continuum of pathway activity states rather than completely discrete groups, which can be further investigated using K-means clustering.
+
+#### K-means & Silhouette Score
+
+K-means clustering was used to partition THCA samples into distinct groups based on pathway activity profiles. The optimal number of clusters was determined using silhouette analysis, allowing the identification of biologically meaningful sample subgroups within the THCA cohort.
+
+##### Silhouette Score 
+
+```{r}
+# Prepare THCA data for K-Means
+
+thca_kmeans_data <- pathway_scores_thca
+
+# Keep only numeric columns
+thca_kmeans_data <- thca_kmeans_data[, sapply(thca_kmeans_data, is.numeric)]
+
+# Remove pathways with missing values
+thca_kmeans_data <- thca_kmeans_data[, colSums(is.na(thca_kmeans_data)) == 0]
+
+# Convert to matrix
+thca_kmeans_data <- as.matrix(thca_kmeans_data)
+
+# Check
+dim(thca_kmeans_data)
+any(is.na(thca_kmeans_data))
+```
+
+```{r}
+# Load packages
+library(factoextra)
+library(cluster)
+```
+
+```{r}
+# Calculate Silhouette score 
+set.seed(123)
+fviz_nbclust(
+  thca_kmeans_data,
+  kmeans,
+  method = "silhouette",
+  k.max = 10
+) +
+labs(
+  title = "Optimal number of clusters for THCA",
+  x = "Number of clusters k",
+  y = "Average silhouette width"
+)
+```
+
+```{r, eval=FALSE}
+# Save plot as png
+
+png(
+  "THCA_silhouette_plot.png",
+  width = 3000,
+  height = 2000,
+  res = 300
+)
+
+fviz_nbclust(
+  thca_kmeans_data,
+  kmeans,
+  method = "silhouette",
+  k.max = 10
+)
+
+dev.off()
+```
+
+##### K-means for different k
+The average silhouette score was highest for k=2 and k=3. As a result, k-means clustering was performed for these k values.
+
+```{r}
+# k-means for k=2
+set.seed(123)
+
+kmeans_thca_2 <- kmeans(
+  thca_kmeans_data,
+  centers = 2,
+  nstart = 25
+)
+
+table(kmeans_thca_2$cluster)
+```
+
+```{r}
+# k-means for k=3
+set.seed(123)
+
+kmeans_thca_3 <- kmeans(
+  thca_kmeans_data,
+  centers = 3,
+  nstart = 25
+)
+
+table(kmeans_thca_3$cluster)
+```
+
+```{r}
+# Save clusters (which samples belong to which clusters) 
+thca_clusters <- data.frame(
+  sample = rownames(thca_kmeans_data),
+  cluster_k2 = factor(kmeans_thca_2$cluster),
+  cluster_k3 = factor(kmeans_thca_3$cluster)
+)
+
+head(thca_clusters)
+```
+
+##### Analysis of clusters for different k
+This analysis is done for both k=2 and k=3 in two parts: 
+
+1. Visualisation of clusters using PCA
+
+```{r}
+# Perform PCA
+thca_pca <- prcomp(
+  thca_kmeans_data,
+  center = TRUE,
+  scale. = TRUE
+)
+
+thca_pca_df <- data.frame(
+  PC1 = thca_pca$x[,1],
+  PC2 = thca_pca$x[,2],
+  sample = rownames(thca_kmeans_data),
+  cluster_k2 = factor(kmeans_thca_2$cluster),
+  cluster_k3 = factor(kmeans_thca_3$cluster)
+)
+```
+
+```{r}
+# Plot PCA for k=2
+library(ggplot2)
+
+ggplot(
+  thca_pca_df,
+  aes(PC1, PC2, colour = cluster_k2)
+) +
+  geom_point(alpha = 0.7) +
+  labs(
+    title = "PCA coloured by K-Means clusters THCA (k = 2)",
+    x = "PC1",
+    y = "PC2",
+    colour = "Cluster"
+  ) +
+  theme_minimal()
+```
+
+```{r, eval=FALSE}
+#save plot as png
+png(
+  "THCA_PCA_KMeans_k2.png",
+  width = 3000,
+  height = 2500,
+  res = 300
+)
+
+ggplot(
+  thca_pca_df,
+  aes(PC1, PC2, colour = cluster_k2)
+) +
+  geom_point(alpha = 0.7) +
+  labs(
+    title = "THCA PCA coloured by K-Means clusters THCA (k = 2)",
+    x = "PC1",
+    y = "PC2",
+    colour = "Cluster"
+  ) +
+  theme_minimal()
+
+dev.off()
+```
+
+The PCA coloured by the k = 2 K-means solution revealed a clear separation of THCA samples primarily along PC1. The two clusters occupy different regions of the PCA space, suggesting that the major source of variation in pathway activity can be captured by two broad biological states. However, some overlap remains between the clusters, indicating that the transition between these states is gradual rather than completely discrete.
+
+```{r}
+# Plot PCA for k=3
+ggplot(
+  thca_pca_df,
+  aes(PC1, PC2, colour = cluster_k3)
+) +
+  geom_point(alpha = 0.7) +
+  labs(
+    title = "PCA coloured by K-Means clusters THCA (k = 3)",
+    x = "PC1",
+    y = "PC2",
+    colour = "Cluster"
+  ) +
+  theme_minimal()
+```
+
+```{r, eval=FALSE}
+# Save plot as png
+png(
+  "THCA_PCA_KMeans_k3.png",
+  width = 3000,
+  height = 2500,
+  res = 300
+)
+
+ggplot(
+  thca_pca_df,
+  aes(PC1, PC2, colour = cluster_k3)
+) +
+  geom_point(alpha = 0.7) +
+  labs(
+    title = "THCA PCA coloured by K-Means clusters THCA (k = 3)",
+    x = "PC1",
+    y = "PC2",
+    colour = "Cluster"
+  ) +
+  theme_minimal()
+
+dev.off()
+```
+
+The k = 3 solution further subdivided the major pathway activity gradient observed in the k = 2 analysis. Cluster 2 occupied one extreme of the PC1 axis, Cluster 3 the opposite extreme, while Cluster 1 displayed an intermediate position. This pattern suggests the presence of three pathway activity states arranged along a continuum rather than three completely independent groups.
+
+2. Differences in pathway activity across clusters
+
+For k=2:
+As in the pan-cancer analysis, pathways differentiating the K-means clusters were identified by comparing the mean pathway activity between clusters. For the k = 2 solution, the difference in mean pathway score between Cluster 1 and Cluster 2 was calculated for each pathway. Pathways showing the largest positive or negative differences were considered the main contributors to cluster separation and were visualized using a bar plot.
+
+```{r}
+# Add cluster assignment
+thca_cluster_scores_k2 <- as.data.frame(thca_kmeans_data)
+
+thca_cluster_scores_k2$cluster <- factor(
+  kmeans_thca_2$cluster
+)
+
+# Mean pathway score per cluster
+thca_cluster_means_k2 <- aggregate(
+  . ~ cluster,
+  data = thca_cluster_scores_k2,
+  FUN = mean
+)
+
+head(thca_cluster_means_k2)
+```
+
+```{r}
+# Difference between Cluster 2 and Cluster 1
+thca_cluster_diff_k2 <- as.numeric(
+  thca_cluster_means_k2[2, -1] -
+  thca_cluster_means_k2[1, -1]
+)
+
+names(thca_cluster_diff_k2) <-
+  colnames(thca_cluster_means_k2)[-1]
+
+thca_cluster_diff_k2 <- sort(
+  thca_cluster_diff_k2,
+  decreasing = TRUE
+)
+```
+
+```{r}
+# Top pathways differentiating THCA K-Means clusters (k = 2)
+
+# Top 10 pathways higher in Cluster 2
+top_pos <- sort(
+  thca_cluster_diff_k2,
+  decreasing = TRUE
+)[1:10]
+
+# Top 10 pathways higher in Cluster 1
+top_neg <- sort(
+  thca_cluster_diff_k2,
+  decreasing = FALSE
+)[1:10]
+
+# Combine
+plot_data_k2 <- c(top_neg, top_pos)
+
+# Plot
+par(mar = c(5, 25, 4, 2))
+
+barplot(
+  plot_data_k2,
+  horiz = TRUE,
+  las = 1,
+  cex.names = 0.4,
+  xlab = "Difference in mean pathway score",
+  main = "Pathways differentiating THCA K-Means clusters (k = 2)"
+)
+
+abline(v = 0)
+```
+
+```{r, eval=FALSE}
+# Save plot as png
+
+png(
+  "THCA_KMeans_k2_pathway_differences.png",
+  width = 3500,
+  height = 2500,
+  res = 300
+)
+
+par(mar = c(5, 35, 4, 2))
+
+barplot(
+  plot_data_k2,
+  horiz = TRUE,
+  las = 1,
+  cex.names = 0.5,
+  xlab = "Difference in mean pathway score",
+  main = "Pathways differentiating THCA K-Means clusters (k = 2)"
+)
+
+abline(v = 0)
+
+dev.off()
+```
+
+Since almost no positive values are shown, the range was analysed. This showed that the highest value is 0,10 which indicates that the pathways in cluster 1 are more highly active. 
+
+```{r}
+range(thca_cluster_diff_k2)
+head(sort(thca_cluster_diff_k2, decreasing = TRUE))
+tail(sort(thca_cluster_diff_k2, decreasing = TRUE))
+```
+
+The k = 2 solution separated THCA samples into two pathway activity states. Most of the strongest differences were observed in pathways related to DNA damage response, TGF-β signalling, cell cycle progression, and acetyl-CoA production, which showed substantially higher activity in one cluster. In contrast, only a few pathways, such as oxidative phosphorylation, showed slightly higher activity in the second cluster.
+
+For k=3: 
+As in the pan-cancer analysis, mean pathway activities were calculated for each cluster. The resulting cluster-level pathway profiles were visualized using a heatmap to identify pathways contributing to the observed cluster structure and to characterize potential THCA-specific pathway activity states.
+
+```{r}
+# Mean pathway scores per THCA K-Means cluster k = 3
+thca_cluster_scores_k3 <- as.data.frame(thca_kmeans_data)
+
+thca_cluster_scores_k3$cluster <- factor(kmeans_thca_3$cluster)
+
+thca_cluster_means_k3 <- aggregate(
+  . ~ cluster,
+  data = thca_cluster_scores_k3,
+  FUN = mean
+)
+
+# Prepare heatmap input
+cluster_heatmap_k3 <- thca_cluster_means_k3[, -1]
+
+rownames(cluster_heatmap_k3) <- paste0(
+  "Cluster ",
+  thca_cluster_means_k3$cluster
+)
+
+cluster_heatmap_k3 <- as.matrix(cluster_heatmap_k3)
+
+# Check: should be 3 rows x pathways
+dim(cluster_heatmap_k3)
+```
+
+
+```{r}
+# Heatmap of mean pathway activity per cluster
+
+pheatmap(
+  cluster_heatmap_k3,
+  scale = "column",
+  show_rownames = TRUE,
+  show_colnames = FALSE,
+  clustering_distance_rows = "euclidean",
+  clustering_distance_cols = "euclidean",
+  clustering_method = "average",
+  main = "Mean pathway activity per THCA K-Means cluster (k = 3)"
+)
+```
+
+```{r, eval=FALSE}
+png(
+  "THCA_KMeans_k3_cluster_heatmap.png",
+  width = 4000,
+  height = 2500,
+  res = 300
+)
+
+pheatmap(
+  cluster_heatmap_k3,
+  scale = "column",
+  show_rownames = TRUE,
+  show_colnames = FALSE,
+  clustering_distance_rows = "euclidean",
+  clustering_distance_cols = "euclidean",
+  clustering_method = "average",
+  main = "Mean pathway activity per THCA K-Means cluster (k = 3)"
+)
+
+dev.off()
+```
+
+The k = 3 heatmap shows a clear pathway activity gradient across the THCA clusters. Cluster 3 displays the highest relative pathway activity across most pathways, Cluster 2 shows the lowest activity, and Cluster 1 represents an intermediate state. This supports the PCA result, where the three clusters were arranged along a continuum rather than forming completely separate groups.
+
+Overall, K-means clustering revealed three THCA subgroups that differed primarily in their overall pathway activity levels. The consistent separation observed in both PCA and heatmap analyses suggests that pathway activity patterns capture meaningful biological heterogeneity within THCA.
+
+#### Leiden Clustering
+
+To complement hierarchical clustering and K-means clustering, Leiden clustering was applied to identify communities of samples based on their similarity in pathway activity profiles. Unlike K-means, which requires a predefined number of clusters, Leiden clustering detects groups directly from a graph representation of the data and can therefore reveal more complex structures within the THCA cohort.
+
+##### PCA Preparation & K-nearest-neighbor (KNN) Graph
+
+First, a k-nearest neighbour (KNN) graph was constructed using the PCA coordinates. In this graph, each sample is connected to its nearest neighbours in pathway activity space. The graph serves as the input for Leiden clustering.
+
+```{r}
+# PCA input
+
+# Calculate explained variance for THCA PCA
+thca_variance_explained <- thca_pca$sdev^2 / sum(thca_pca$sdev^2)
+
+# Calculate cumulative explained variance
+thca_cumulative_variance <- cumsum(thca_variance_explained)
+
+# Check how much variance is explained by the first 20 PCs
+thca_cumulative_variance_20 <- thca_cumulative_variance[20]
+
+thca_cumulative_variance_20
+
+# Use the first 20 principal components
+thca_pcs_for_leiden <- thca_pca$x[, 1:20]
+
+# Check dimensions
+dim(thca_pcs_for_leiden)
+```
+
+The first 20 PCs explain 94% of variance which is why they will be used in further analyses. 
+
+```{r}
+# Construct THCA KNN graph
+
+library(FNN)
+library(igraph)
+
+# Find 20 nearest neighbours for each THCA sample
+thca_knn <- get.knn(
+  thca_pcs_for_leiden,
+  k = 20
+)
+
+# Create edge list
+thca_edges <- matrix(
+  ncol = 2,
+  nrow = 0
+)
+
+for (i in 1:nrow(thca_knn$nn.index)) {
+  
+  thca_neighbours <- thca_knn$nn.index[i, ]
+  
+  thca_new_edges <- cbind(
+    rep(i, length(thca_neighbours)),
+    thca_neighbours
+  )
+  
+  thca_edges <- rbind(
+    thca_edges,
+    thca_new_edges
+  )
+}
+
+# Build THCA-specific graph
+thca_graph <- graph_from_edgelist(
+  thca_edges,
+  directed = FALSE
+)
+
+# Check graph
+thca_graph
+```
+
+##### Leiden Clustering
+Leiden clustering was performed on the KNN graph to identify groups of samples with similar pathway activity patterns. Several resolution values were tested to evaluate how the number of detected clusters changes. Lower resolutions produce fewer, larger clusters, whereas higher resolutions result in more, smaller clusters.
+
+```{r}
+# Perform Leiden clustering on the THCA KNN graph
+set.seed(123)
+
+thca_leiden <- cluster_leiden(
+  thca_graph,
+  resolution = 0.01
+)
+
+length(unique(thca_leiden$membership))
+sort(table(thca_leiden$membership), decreasing = TRUE)
+```
+
+```{r}
+# Test different Leiden resolutions for THCA
+thca_resolutions <- c(0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1)
+
+thca_cluster_numbers <- c()
+
+for (res in thca_resolutions) {
+  
+  thca_leiden_tmp <- cluster_leiden(
+    thca_graph,
+    resolution = res
+  )
+  
+  thca_cluster_numbers <- c(
+    thca_cluster_numbers,
+    length(unique(thca_leiden_tmp$membership))
+  )
+}
+
+thca_resolution_table <- data.frame(
+  resolution = thca_resolutions,
+  number_of_clusters = thca_cluster_numbers
+)
+
+thca_resolution_table
+```
+
+Different resolution values were tested for Leiden clustering. A resolution of 0.01 was selected because it produced two clusters, which was consistent with the optimal k = 2 solution identified by silhouette analysis for K-means, while avoiding over-fragmentation of the THCA cohort.
+
+##### Visualisation using PCA
+To assess cluster separation, Leiden cluster assignments were projected onto the PCA space. This allows direct comparison with the K-means clustering results.
+
+```{r}
+# Add Leiden cluster assignments to PCA dataframe
+
+thca_pca_df$leiden_cluster <- factor(
+  thca_leiden$membership
+)
+
+# Check
+table(thca_pca_df$leiden_cluster)
+```
+
+```{r}
+# PCA coloured by Leiden clusters
+
+library(ggplot2)
+
+ggplot(
+  thca_pca_df,
+  aes(
+    x = PC1,
+    y = PC2,
+    colour = leiden_cluster
+  )
+) +
+  geom_point(size = 2, alpha = 0.7) +
+  labs(
+    title = "PCA coloured by Leiden clusters",
+    colour = "Cluster"
+  ) +
+  theme_minimal(base_size = 14)
+```
+
+```{r, eval=FALSE}
+png(
+  "THCA_Leiden_PCA.png",
+  width = 1800,
+  height = 1400,
+  res = 200
+)
+
+ggplot(
+  thca_pca_df,
+  aes(
+    x = PC1,
+    y = PC2,
+    colour = leiden_cluster
+  )
+) +
+  geom_point(size = 2, alpha = 0.7) +
+  labs(
+    title = "PCA coloured by Leiden clusters",
+    colour = "Cluster"
+  ) +
+  theme_minimal(base_size = 14)
+
+dev.off()
+```
+
+
+Leiden clustering reproduced the two-cluster structure observed with K-means. The separation occurs mainly along PC1, while partial overlap between clusters suggests gradual rather than discrete biological differences.
+
+##### Analysis of Leiden Clustering
+For biological interpretation, the mean pathway activity of each Leiden cluster was calculated. These average pathway profiles were subsequently used to compare clusters and identify pathways driving cluster differences.
+
+First, Leiden clustering was compared to k-means.
+
+```{r}
+table(
+  thca_leiden$membership,
+  kmeans_thca_2$cluster
+)
+```
+
+Comparison of Leiden and K-means clustering showed partial agreement. Leiden Cluster 1 corresponded entirely to one K-means cluster, whereas Leiden Cluster 2 contained samples from both K-means clusters. This suggests that one pathway activity state is highly stable across clustering methods, while the second represents a more continuous transition rather than a clearly separated group.
+
+Next, the mean pathway scores were calculated and plotted as a heatmap. 
+
+```{r}
+# Check cluster size
+table(thca_leiden$membership)
+
+# Calculate mean pathway scores
+pathway_scores_thca_leiden <- pathway_scores_thca
+
+pathway_scores_thca_leiden$cluster <-
+  factor(thca_leiden$membership)
+
+thca_leiden_cluster_means <-
+  aggregate(
+    . ~ cluster,
+    data = pathway_scores_thca_leiden,
+    FUN = mean
+  )
+
+# Prepare Heatmap Input
+thca_leiden_heatmap <- thca_leiden_cluster_means[, -1]
+
+rownames(thca_leiden_heatmap) <-
+  paste0(
+    "Cluster ",
+    thca_leiden_cluster_means$cluster
+  )
+
+thca_leiden_heatmap <-
+  as.matrix(thca_leiden_heatmap)
+```
+
+```{r}
+# Plot heatmap
+library(pheatmap)
+
+pheatmap(
+  thca_leiden_heatmap,
+  scale = "column",
+  cex.names = 0.5,
+  clustering_distance_rows = "euclidean",
+  clustering_distance_cols = "euclidean",
+  clustering_method = "complete",
+  main = "Mean pathway activity per THCA Leiden cluster"
+)
+```
+
+```{r}
+# Calculate differences
+thca_leiden_diff <-
+  thca_leiden_heatmap["Cluster 2", ] -
+  thca_leiden_heatmap["Cluster 1", ]
+
+# Select top differentiating pathways
+top_pathways_leiden <-
+  names(
+    sort(
+      abs(thca_leiden_diff),
+      decreasing = TRUE
+    )[1:20]
+  )
+
+thca_leiden_heatmap_top <-
+  thca_leiden_heatmap[, top_pathways_leiden]
+
+# Plot heatmap 
+library(pheatmap)
+
+pheatmap(
+  thca_leiden_heatmap_top,
+  scale = "none",
+  cluster_rows = TRUE,
+  cluster_cols = TRUE,
+  main = "Top differentiating pathways across THCA Leiden clusters"
+)
+```
+
+Because Leiden clustering identified only two THCA communities, a heatmap of cluster-level pathway activity was not very informative. Therefore, pathway differences between the two clusters were visualized using a bar plot, which more clearly highlights the pathways contributing to cluster separation.
+
+Lastly, the pathways differentiating the different clusters were identified. 
+
+```{r}
+# Difference between Leiden Cluster 2 and Cluster 1
+thca_leiden_diff <- thca_leiden_heatmap["Cluster 2", ] -
+                    thca_leiden_heatmap["Cluster 1", ]
+
+# Top pathways
+top_pos_leiden <- sort(thca_leiden_diff, decreasing = TRUE)[1:10]
+top_neg_leiden <- sort(thca_leiden_diff, decreasing = FALSE)[1:10]
+
+plot_data_leiden <- c(top_neg_leiden, top_pos_leiden)
+
+# Plot
+par(mar = c(5, 25, 4, 2))
+
+barplot(
+  plot_data_leiden,
+  horiz = TRUE,
+  las = 1,
+  cex.names = 0.5,
+  xlab = "Difference in mean pathway score",
+  main = "Pathways differentiating THCA Leiden clusters"
+)
+
+abline(v = 0)
+```
+
+```{r, eval=FALSE}
+png(
+  "THCA_Leiden_pathway_differences.png",
+  width = 5000,
+  height = 3000,
+  res = 300
+)
+
+par(mar = c(5, 40, 4, 2))
+
+barplot(
+  plot_data_leiden,
+  horiz = TRUE,
+  las = 1,
+  cex.names = 0.45,
+  xlab = "Difference in mean pathway score",
+  main = "Pathways differentiating THCA Leiden clusters"
+)
+
+abline(v = 0)
+
+dev.off()
+```
+
+
+Similar to the K-means analysis, only a small number of pathways showed substantial differences between the two Leiden clusters. The strongest differences were observed for pathways related to DNA damage response, cell cycle regulation, TGF-β signaling, MAPK signaling, and pyruvate metabolism. In contrast, most metabolic pathways showed only minor differences between clusters, indicating that the overall pathway activity profiles of THCA samples are relatively similar.
+The close agreement between Leiden and K-means clustering suggests that the identified pathway activity patterns are robust and not dependent on the clustering algorithm used.
+
+##### Clustering Summary
+
+Hierarchical clustering, K-means clustering, and Leiden clustering were applied to THCA pathway activity scores to identify potential sample subgroups.
+
+Hierarchical clustering revealed structured variation across samples but no sharply separated clusters. K-means clustering identified two major clusters as the optimal solution, with a three-cluster solution representing a gradual subdivision of the same pathway activity gradient. In both cases, cluster separation occurred primarily along PC1.
+
+Leiden clustering also identified two clusters and produced a PCA separation pattern similar to K-means, supporting the robustness of the observed structure. Comparison of cluster assignments showed substantial overlap between both methods.
+
+Overall, all clustering approaches indicated that THCA samples form a continuous spectrum of pathway activity states rather than clearly distinct biological subtypes. The pathways contributing most strongly to cluster separation were mainly related to DNA damage response, cell cycle regulation, TGF-β signaling, MAPK signaling, and pyruvate metabolism.
+
+### U-Map
+
+Package loading
+```{r}
+install.packages("umap")
+library(umap)
+```
+
+Annot Faktoren
+```{r}
+histological_types <- as.factor(
+  tcga_annot$histological_type[
+    match(rownames(pathway_scores_thca), tcga_annot$sample)
+  ]
+)
+```
+
+U-Map plot
+```{r}
+um_thca <- umap(pathway_scores_thca)
+
+plot(um_thca$layout,
+     pch = 16,
+     col = adjustcolor(as.numeric(histological_types), alpha.f = 1),
+     xlab = "UMAP1",
+     ylab = "UMAP2",
+     main = "UMAP of THCA pathway scores")
+```
+
+### PCA
+
+Erstellen der PCA Daten
+```{r}
+pca_thca <- prcomp(pathway_scores_thca)
+```
+
+Wie verteilt sich die erklärte Varianz der ersten 10 Hauptkomponenten (PCs)
+```{r}
+explained_var_thca <- (pca_thca$sdev^2) / sum(pca_thca$sdev^2)
+
+bp <- barplot(explained_var_thca[1:10],
+              names.arg = paste0("PC", 1:10),
+              ylab = "Proportion of Variance Explained",
+              xlab = "Principal Components",
+              main = "Explained Variance of First 10 PCs",
+              ylim = c(0, max(explained_var_thca[1:10]) * 1.2))
+text(x = bp,
+     y = explained_var_thca[1:10],
+     labels = paste0(round(explained_var_thca[1:10] * 100, 1), "%"),
+     pos = 3,
+     cex = 0.8)
+
+```
+
+Variance Decomposition
+```{r}
+# Linear Regression Model
+# Mittelwert bzw Median ist der vorhesagte Wert 
+# Abstand sample zu Mittelwert bzw Median ist die Residue
+# -> Summe der Residuen Quadrate ist SSr
+# Model Sum of squares (SSm) entspricht Streuung der vorhergesagten Werte (Mittelwert der Tumorgruppe) zum Mittelwert aller tumor samples
+# Total Sum of Squares (SSt) entspricht Streung aller samples um den globalen Mittelwert 
+# oder: Summe SSr und SSm
+# R2 ist Verhältnis Model sum of squares (Varianz) zu Total Sum of Squares (Varianz)
+# -> Anteil der Varianz des Models (Mittelwert der samples eines tumortyps) zur Gesamtvarianz des PCs
+
+# Erstellen eines leeren Dataframes für p-wert und R2 wert jedes PCs:
+n_pcs_thca <- ncol(pca_thca$x) # Anzahl PCs
+
+histological_type_results <- data.frame(
+  PC = paste0("PC", 1:n_pcs_thca),
+  p_value = NA,
+  R2 = NA
+)
+
+# -> lm() erstellt Regressionsmodell
+# -> anova() gibt Sum sq für residuals und model aus!
+
+# Schleife die über jeden PC iterriert
+for (i in 1:n_pcs_thca) {
+  model <- lm(pca_thca$x[, i] ~ histological_types)
+  a <- anova(model)
+  ss_cancer <- a["histological_types", "Sum Sq"]
+  ss_total <- sum(a[, "Sum Sq"])
+  histological_type_results$p_value[i] <- a["histological_types", "Pr(>F)"]
+  histological_type_results$R2[i] <- ss_cancer / ss_total
+}
+
+# nach erklärter Varianz durch Cancer Type sortieren
+histological_type_results <- histological_type_results[order(histological_type_results$R2, decreasing = TRUE), ]
+
+# plotten der PCs
+barplot(histological_type_results$R2[1:20] * 100,
+        names.arg = histological_type_results$PC[1:20],
+        las = 2,
+        ylab = "Variance explained by histological type (%)",
+        main = "histological type effect across PCs")
+
+```
+
+Plotten der Streuung der PC values nach Tumortyp - Visualisierung des Regressionsmodels!
+```{r}
+plot_pc_variance_decomposition <- function (PC) {
+  boxplot(pca_thca$x[,PC] ~ histological_type,
+        las = 2,
+        ylab = "PC2",
+        xlab = "histological type",
+        main = paste0("PC",PC, " by histological type"))
+}
+
+# Top 10 PCs nach R²
+top_pcs_thca <- histological_type_results$PC[1:10]
+top_pc_thca_numbers <- as.numeric(gsub("PC", "", top_pcs_thca))
+
+# Schleife
+for (pc in top_pc_thca_numbers) {
+  plot_pc_variance_decomposition(pc)
+}
+
+#plot_pc_variance_decomposition(2)
+
+
+```
+
+PC Plots
+```{r}
+plot(pca_thca$x[,2],
+     pca_thca$x[,4],
+     col = adjustcolor(as.numeric(histological_type), alpha.f = 1),
+     pch = 16,
+     cex = 1, #Punktgröße
+     xlab = "PC2",
+     ylab = "PC4",
+    # xlim = c(-10, 20), #Begrenzung der x-Achse
+    # ylim = c(-15, 10),
+     main = "PCA: PC2 vs PC4")
+
+legend("topright",
+       legend = levels(histological_types),
+       col = 1:length(levels(histological_types)),
+       pch = 16,
+       cex = 0.6)
+```
+
+Analyse von PC2 und PC4
+```{r}
+get_PC_loadings_thca <- function(PC){
+
+pc_loadings <- pca_thca$rotation[,PC]
+
+top_pos <- sort(pc_loadings, decreasing = TRUE)[1:10]
+top_neg <- sort(pc_loadings)[1:10]
+
+top_loadings <- c(top_neg, top_pos)
+
+# Farben
+cols <- ifelse(top_loadings > 0,
+
+               "firebrick",
+
+               "steelblue")
+
+# Plot
+barplot(top_loadings,
+        horiz = FALSE,
+        las = 1,
+        col = cols,
+        main = paste0("Top Loadings of PC:", PC),
+        xlab = "Loading",
+        cex.names = 0.8)
+
+# Tabelle
+top_loadings_table <- data.frame(
+  Pathway = names(top_loadings),
+  Loading = as.numeric(top_loadings),
+  row.names = NULL
+)
+top_loadings_table
+}
+
+get_PC_loadings_thca(2)
+get_PC_loadings_thca(4)
+
+```
