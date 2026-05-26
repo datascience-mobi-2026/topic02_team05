@@ -1,14 +1,19 @@
 ---
 title: "tcga_data_analysis"
-output: html_document: number_sections: true
+output:
+  html_document:
+    number_sections: true
+    code_folding: hide
 ---
+
 ## Package Loading
 ```{r}
 library(umap)
 library(pheatmap)
 library(factoextra)
 library(ggplot2)
-
+library(FNN)
+library(igraph)
 ```
 
 ## Data Loading
@@ -557,7 +562,7 @@ head(
 )
 ```
 
-```{r}
+```{r, eval=FALSE}
 # Barplot for top positive and negative loadings
 par(mar = c(5, 25, 4, 2))
 
@@ -573,7 +578,7 @@ barplot(
 abline(v = 0)
 ```
 
-```{r}
+```{r, eval=FALSE}
 # Save plot as png
 png(
   "PC1_Pathway_Loadings_k2.png",
@@ -596,6 +601,12 @@ barplot(
 abline(v = 0)
 
 dev.off()
+```
+
+```{r, echo=FALSE, out.width='90%'}
+# Load the barplot
+setwd("~/Documents/topic02_team05")
+knitr::include_graphics("Pan_Cancer_&_THCA_clustering/Graphs Clustering/Pan Cancer Analysis/PC1_Pathway_Loadings_k2.png")
 ```
 
 The strongest contributors to PC1 are pathways involved in proliferation, angiogenesis, apoptosis, and MAPK/EGFR signalling. These pathways account for much of the variation separating the samples in the PCA.
@@ -853,11 +864,6 @@ dim(pcs)
 ##### K-nearest-neighbor (KNN) Graph
 
 ```{r}
-install.packages("FNN")   # nur einmal nötig
-library(FNN)
-```
-
-```{r}
 # Calculate k-nearest neighbors 
 knn <- get.knn(
   pcs,
@@ -865,11 +871,6 @@ knn <- get.knn(
 )
 
 str(knn)
-```
-
-```{r}
-install.packages("igraph")
-library(igraph)
 ```
 
 ```{r}
