@@ -2,7 +2,10 @@
 title: "Copy of THCA Clustering"
 author: "Group 5"
 date: "2026-05-26"
-output: html_document
+output:
+  html_document:
+    number_sections: true
+    code_folding: hide
 ---
 
 ## THCA Analysis

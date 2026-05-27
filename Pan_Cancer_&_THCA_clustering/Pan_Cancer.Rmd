@@ -19,10 +19,10 @@ library(igraph)
 ## Data Loading
 ```{r}
 setwd("~/Documents/topic02_team05")
-tcga_exp_pathways <- readRDS("~/Documents/Bioinfo_local_data/tcga_exp_pathway.rds") # OUTDATED!
+tcga_exp_pathways <- readRDS("~/Documents/Bioinfo_local_data/tcga_exp_clean_final.rds")
 geneset_list <- readRDS("Genesets/genesets_final.rds")
 tcga_annot <- readRDS("Data Cleaning/tcga_annot_clean_final.rds")
-pathway_scores <- readRDS("Pan_Cancer_&_THCA_clustering/tcga_exp_pathway_scores.rds") # Shortcut to load pathway scores directly
+#pathway_scores <- readRDS("Pan_Cancer_&_THCA_clustering/tcga_exp_pathway_scores.rds") # Shortcut to load pathway scores directly
 ```
 
 ## Annotation Factors
@@ -30,7 +30,7 @@ pathway_scores <- readRDS("Pan_Cancer_&_THCA_clustering/tcga_exp_pathway_scores.
 # prove if order of samples are similiar
 all(rownames(pathway_scores) == tcga_annot$sample)
 
-# create factors for turther analysis
+# create factors for further analysis
 tumor_types <- as.factor(tcga_annot$cancer_type_abbreviation)
 ```
 
@@ -251,7 +251,26 @@ dev.off()
 # load heatmap
 knitr::include_graphics("PanCancer_Heatmap_Mean_Pathway_Activity_HierarchicalC.png")
 ```
-Hierarchical clustering identified six major clusters after cutting the dendrogram at a height where the branches still showed substantial separation. One large cluster contained the majority of cancer types, including LGG and GBM. Interestingly, while LGG and GBM formed highly isolated regions in the UMAP embedding, hierarchical clustering suggests that their global pathway activity profiles still retain similarities to the broader group of cancer types. This highlights the different structural aspects captured by local UMAP neighborhoods and global hierarchical clustering. Furthermore, LAML, DLBC, LIHC, and UVM, as well as a smaller group of three cancer types, were separated by long branch lengths, indicating highly distinct global pathway activity patterns. This observation further supports the distinct clustering of LIHC and LAML observed in the UMAP embedding.
+
+```{r}
+# dendrogram of heatmap
+hc_mean <- hclust(
+  dist(mean_scores, method = "euclidean"),
+  method = "average"
+)
+
+plot(as.dendrogram(hc_mean),
+     leaflab = "perpendicular",
+     hang = -1,
+     main = "Dendrogram of cancer types",
+     ylab = "Height")
+
+abline(h = 11,
+       col = "red",
+       lwd = 2,
+       lty = 2)
+```
+The dendrogram was cut at a height of 11, where major branches still showed substantial separation. This resulted in six major clusters. One large cluster contained the majority of cancer types, including LGG and GBM. Interestingly, while LGG and GBM formed highly isolated regions in the UMAP embedding, hierarchical clustering suggests that their global pathway activity profiles still retain similarities to the broader group of cancer types. This highlights the different structural aspects captured by local UMAP neighborhoods and global hierarchical clustering. Furthermore, LAML, DLBC, LIHC, and UVM, as well as a smaller group of three cancer types, were separated by long branch lengths, indicating highly distinct global pathway activity patterns. This observation further supports the distinct clustering of LIHC and LAML observed in the UMAP embedding.
 
 
 #### K-means & Silhouette Score
@@ -332,7 +351,7 @@ table(kmeans_pan_2$cluster)
 Next, the clusters were combined with the cancer type annotations. This allows identification of which cancer types were assigned to which clusters. 
 
 ```{r}
-# Combine K-Means clusters for k =2 with cancer type annotation
+# Combine K-Means clusters for k=2 with cancer type annotation
 kmeans_pan_k2_df <- data.frame(
   sample = rownames(pan_cancer),
   kmeans_cluster = factor(kmeans_pan_2$cluster)
@@ -432,7 +451,7 @@ Overall, the k = 3 solution captures additional structure within the data and ma
 First for k=2: 
 ```{r}
 # PCA calculation
-pca_pan <- prcomp(
+pca_pan <- prcomp(x = cluster_table,
   pan_cancer,
   center = TRUE,
   scale. = TRUE
@@ -455,8 +474,6 @@ variance_percent <- round(variance_explained * 100, 1)
 
 ```{r}
 pca_df$cluster_k2 <- factor(kmeans_pan_2$cluster)
-
-library(ggplot2)
 
 ggplot(
   pca_df,
@@ -1268,6 +1285,14 @@ Hierarchical clustering revealed several major groups of samples with distinct p
 Leiden clustering provided a higher-resolution view of the dataset and identified 13 communities. These communities were characterized by distinct activity patterns in pathways related to chromatin remodeling, histone modification, DNA damage response, PI3K signaling, angiogenesis, YAP1-associated signaling and fatty acid metabolism. Several Leiden communities shared similar profiles and grouped together in the hierarchical clustering dendrogram, indicating that they likely represent finer subdivisions of broader biological states already captured by K-means.
 
 Taken together, all three clustering approaches consistently indicated that pathway activity profiles contain sufficient information to stratify samples into biologically meaningful groups. While K-means captured the major global structure of the data, Leiden clustering revealed additional substructure and pathway-specific activity states that were not apparent from broader clustering approaches alone. This suggests that variation in hallmark and metabolic pathway activities represents an important source of pan-cancer heterogeneity.
+
+
+### Annotiation Factors
+```{r}
+# create factors for further PCA analysis
+kmeans_factor <- as.factor(kmeans_pan_2$cluster)
+leiden_factor <- as.factor()
+```
 
 ### PCA-based interpretation of pathway activity axes
 So far, we identified several distinct tumor types as potential candidates for further pathway activity analysis. In particular, LIHC and LAML showed consistent separation from other cancer types in both the UMAP embedding and hierarchical clustering. In addition, GBM, LGG, and UVM also appeared as potentially distinct groups that warranted further investigation. Therefore, we performed a principal component analysis (PCA) to investigate whether these cancer types exhibit distinct pathway activity patterns. Furthermore, PCA enabled the identification of specific pathways contributing to the separation of cancer types and potentially representing characteristic pathway hallmarks.
