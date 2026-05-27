@@ -1,5 +1,5 @@
 ---
-title: "Copy of THCA Clustering"
+title: "THCA Clustering"
 author: "Group 5"
 date: "2026-05-26"
 output:
@@ -7,6 +7,34 @@ output:
     number_sections: true
     code_folding: hide
 ---
+
+## Package Loading
+```{r}
+library(umap)
+library(pheatmap)
+library(factoextra)
+library(ggplot2)
+library(FNN)
+library(igraph)
+```
+
+## Data Loading
+```{r}
+setwd("~/Documents/topic02_team05")
+tcga_exp_pathways <- readRDS("~/Documents/Bioinfo_local_data/tcga_exp_clean_final.rds")
+geneset_list <- readRDS("Genesets/genesets_final.rds")
+tcga_annot <- readRDS("Data Cleaning/tcga_annot_clean_final.rds")
+#pathway_scores <- readRDS("Pan_Cancer_&_THCA_clustering/tcga_exp_pathway_scores.rds") # Shortcut to load pathway scores directly
+```
+
+## Annotation Factors
+```{r}
+# prove if order of samples are similiar
+all(rownames(pathway_scores) == tcga_annot$sample)
+
+# create factors for further analysis
+tumor_types <- as.factor(tcga_annot$cancer_type_abbreviation)
+```
 
 ## THCA Analysis
 
