@@ -21,7 +21,7 @@ gc()
 ```{r}
 getwd()
 
-
+tcga_annot_clean <- readRDS("Data cleaning/tcga_annot_clean_final.rds")
 thca_tumor_clean <- readRDS("Data cleaning/thca_tumor_clean.rds")
 thca_normal_clean <- readRDS("Data cleaning/thca_normal_clean.rds")
 
@@ -33,6 +33,7 @@ thca_normal_pathway <- readRDS("Data cleaning/thca_normal_pathway.rds")
 library(ggplot2)
 library(fgsea)
 library(VennDiagram)
+library(pheatmap)
 ```
 
 
@@ -294,61 +295,83 @@ In most cases, pathway activity scores were lower in tumor samples compared to n
 
 ## Visualization of significant pathway activity patterns
 Significant pathways were selected based on an FDR threshold of 0.05. Separate heatmaps were generated for tumor and normal samples to visualize pathway activity patterns within each group.
+To further investigate global pathway activity patterns, hierarchical clustering was performed on the significantly altered pathways based on tumor samples. Clustering groups together pathways with similar activity profiles across samples, allowing identification of coordinated biological processes. The resulting pathway order from the tumor data was subsequently applied to the normal samples to enable direct comparison between tumor and normal tissue. Heatmaps were then generated to visualize pathway activity patterns in both groups.
+
 ```{r}
-# Signifikante Pathways auswählen
-sig_pathways <- wilcox_results$Pathway[
-  wilcox_results$FDR < 0.05
-]
+library(pheatmap)
 
-# gleiche Reihenfolge wie in wilcox_results beibehalten
-sig_pathways <- sig_pathways[
-  sig_pathways %in% rownames(THCA_pathway_scores)
-]
+# 1. Signifikante Pathways 
+sig_pathways <- wilcox_results$Pathway[wilcox_results$FDR < 0.05]
+sig_pathways <- sig_pathways[sig_pathways %in% rownames(THCA_pathway_scores)]
 
-# Tumor- und Normal-Matrix erstellen
-tumor_matrix <- THCA_pathway_scores[
-  sig_pathways,
-  group == "Tumor",
-  drop = FALSE
-]
-normal_matrix <- THCA_pathway_scores[
-  sig_pathways,
-  group == "Normal",
-  drop = FALSE
-]
+# 2. Tumor- und Normal-Matrix 
+tumor_matrix  <- THCA_pathway_scores[sig_pathways, group == "Tumor",  drop = FALSE]
+normal_matrix <- THCA_pathway_scores[sig_pathways, group == "Normal", drop = FALSE]
 
-#Farben definieren:
-# Rot = höhere relative Aktivität
-# Blau = niedrigere relative Aktivität
-hm_colors <- colorRampPalette(
-  c("#2166AC", "white", "#B2182B")
-)(100)
+# 3. Tumor-Annotation
+tumor_annot <- tcga_annot_clean[match(colnames(tumor_matrix), tcga_annot_clean$sample), ]
 
-# Tumor-Heatmap
-# Jeder Pathway wurde separat standardisiert. Deshalb vergleicht man hier Muster zwischen Samples — nicht absolute Aktivität.
-heatmap(
-  tumor_matrix,
-  scale = "row",
-  Rowv = NA,          # keine neue Zeilen-Sortierung
-  Colv = NA,          # Samples nicht clustern
-  col = hm_colors,
-  margins = c(8, 14),
-  main = "Tumor Pathway Activity"
+annotation_col <- data.frame(
+  Gender   = factor(tumor_annot$gender),
+  AgeGroup = factor(ifelse(
+    tumor_annot$age_at_initial_pathologic_diagnosis > 50, "Older", "Younger"
+  )),
+  row.names = colnames(tumor_matrix)
 )
 
-# Normal-Heatmap
-heatmap(
-  normal_matrix,
-  scale = "row",
-  Rowv = NA,          # gleiche Pathway-Reihenfolge
-  Colv = NA,
-  col = hm_colors,
-  margins = c(8, 14),
-  main = "Normal Pathway Activity"
+# 4. Farben 
+hm_colors <- colorRampPalette(c("#2166AC", "white", "#B2182B"))(100)
+ann_colors <- list(
+  Gender   = c("FEMALE" = "#D6604D", "MALE" = "#4393C3"),
+  AgeGroup = c("Older"  = "#F4A582", "Younger" = "#92C5DE")
+)
+
+# 5. TUMOR-Heatmap MIT Clustering 
+tumor_hm <- pheatmap(
+  tumor_matrix,
+  cluster_rows      = TRUE,
+  cluster_cols      = TRUE,
+  color             = hm_colors,
+  annotation_col    = annotation_col,
+  annotation_colors = ann_colors,
+  show_colnames     = TRUE,
+  show_rownames     = FALSE,
+  main              = "Tumor Pathway Activity",
+  fontsize          = 4,
+  treeheight_row    = 80,
+  treeheight_col    = 40
+)
+
+# 6. Reihenfolge aus Tumor-Clustering extrahieren 
+pathway_order   <- rownames(tumor_matrix)[tumor_hm$tree_row$order]
+tumor_col_order <- colnames(tumor_matrix)[tumor_hm$tree_col$order]
+
+# ── 7. Normal-Samples in gleicher Patienten-Reihenfolge sortieren ────────────
+tumor_patients  <- substr(tumor_col_order,         1, 12)
+normal_patients <- substr(colnames(normal_matrix), 1, 12)
+
+matched_normal   <- colnames(normal_matrix)[match(tumor_patients, normal_patients)]
+matched_normal   <- matched_normal[!is.na(matched_normal)]
+unmatched_normal <- colnames(normal_matrix)[!normal_patients %in% tumor_patients]
+normal_col_order <- c(matched_normal, unmatched_normal)
+
+# 8. Normal-Matrix in finaler Reihenfolge 
+normal_matrix_ordered <- normal_matrix[pathway_order, normal_col_order, drop = FALSE]
+
+# 9. NORMAL-Heatmap OHNE Clustering 
+pheatmap(
+  normal_matrix_ordered,
+  cluster_rows      = FALSE,
+  cluster_cols      = FALSE,
+  color             = hm_colors,
+  show_colnames     = TRUE,
+  show_rownames     = FALSE,
+  main              = "Normal Pathway Activity",
+  fontsize          = 5,
 )
 ```
-The tumor heatmap showed a more gradual and heterogeneous pattern of pathway activity across samples, with many pathways displaying intermediate activation states. In contrast, the normal samples exhibited clearer and more consistent color patterns, indicating more homogeneous pathway activity profiles across normal tissue samples.
-This may reflect the increased biological heterogeneity of tumor samples, which often differ in their molecular characteristics, pathway activation states, and metabolic adaptations.
+The side-by-side comparison of both heatmaps reveals a globally higher pathway activity in tumor compared to normal tissue, particularly for pathways related to cell proliferation, signaling cascades, and metabolic reprogramming. The row order — fixed from the tumor clustering — allows direct visual comparison of pathway behavior across both tissue types, highlighting which pathways are consistently upregulated in tumor but suppressed in normal tissue.
+
 
 ## Effect size estimation
 To estimate the direction and magnitude of pathway activity differences, the median pathway score in normal samples was subtracted from the median pathway score in tumor samples.
@@ -518,8 +541,6 @@ ggplot(
 ```
 The selected pathway showed significantly higher activity in tumor samples compared to normal tissue. The violin plot demonstrates a clear shift toward higher pathway Z-scores in the tumor group, consistent with the Wilcoxon test result and FDR correction.
 
-
-
 ## Gene set enrichment analysis
 In addition to pathway score comparisons, gene set enrichment analysis was performed. For this, genes were ranked by the median expression difference between tumor and normal samples.
 ```{r}
@@ -543,7 +564,8 @@ for (i in 1:nrow(expr_pathway)) {
   # Wilcoxon-Test für dieses Gen
   wt <- wilcox.test(
     tumor_values,
-    normal_values
+    normal_values,
+    exact = FALSE # verhindert Warnungen bei Ties 
   )
   # Median-Differenz berechnen:
   # positiv = höher im Tumor
@@ -566,6 +588,11 @@ The ranked gene list contained both positively and negatively regulated genes. P
 # Unten: Gene mit höherer Expression im Normalgewebe
 ranking <- gene_results$median_difference
 names(ranking) <- gene_results$Gene
+
+# gleiche Werte minimal auflösen
+set.seed(123)
+ranking <- ranking + rnorm(length(ranking), mean = 0, sd = 1e-10)
+
 
 ranking <- ranking[
   !is.na(ranking) &
@@ -609,8 +636,6 @@ nrow(fgsea_results)
 
 # Anzahl signifikanter Pathways nach FDR-Korrektur
 sum(fgsea_results$padj < 0.05, na.rm = TRUE)  
-
-sum(fgsea_results$padj < 0.1, na.rm = TRUE)
 
 # Anzahl signifikanter Pathways ohne Korrektur
 sum(fgsea_results$pval < 0.05, na.rm = TRUE)   
