@@ -34,6 +34,7 @@ library(ggplot2)
 library(fgsea)
 library(VennDiagram)
 library(pheatmap)
+library(grid)
 ```
 
 
@@ -750,39 +751,23 @@ Three pathways were identified as significant by both approaches: amino acid met
 ```{r}
 library(VennDiagram)
 library(grid)
-
-# Venn Diagram erstellen
-venn_plot <- venn.diagram(
-  
+grid.newpage()
+grid.draw(venn.diagram(
   x = list(
     "Pathway Scores" = wilcox_sig,
     "GSEA" = gsea_sig
   ),
-  
-  filename = NULL,
-  
-  fill = c("#D95F5F", "#5F8DD9"),
-  
-  alpha = 0.6,
-  
-  cex = 1.6,
-  
-  cat.cex = 1.4,
-  
-  cat.pos = c(-20, 20),
-  
-  cat.dist = c(0.05, 0.05),
-  
-  lwd = 2,
-  
-  margin = 0.1,
-  
-  scaled = FALSE
-)
-
-# Plot anzeigen
-grid.newpage()
-grid.draw(venn_plot)
+  filename  = NULL,
+  fill      = c("#D95F5F", "#5F8DD9"),
+  alpha     = 0.6,
+  cex       = 1.6,
+  cat.cex   = 1.4,
+  cat.pos   = c(-20, 20),
+  cat.dist  = c(0.05, 0.05),
+  lwd       = 2,
+  margin    = 0.1,
+  scaled    = FALSE
+))
 ```
 
 
