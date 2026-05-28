@@ -16,7 +16,6 @@ library(factoextra)
 library(ggplot2)
 library(FNN)
 library(igraph)
-library(dendextend)
 ```
 
 ## Data Loading
@@ -1335,6 +1334,100 @@ leiden_factor <- as.factor()
 
 ### PCA-based interpretation of pathway activity axes
 So far, we identified several distinct tumor types as potential candidates for further pathway activity analysis. In particular, LIHC and LAML showed consistent separation from other cancer types in both the UMAP embedding and hierarchical clustering. In addition, GBM, LGG, and UVM also appeared as potentially distinct groups that warranted further investigation. Therefore, we performed a principal component analysis (PCA) to investigate whether these cancer types exhibit distinct pathway activity patterns. Furthermore, PCA enabled the identification of specific pathways contributing to the separation of cancer types and potentially representing characteristic pathway hallmarks.
+
+#### PCA k-means
+```{r}
+group_vector <- as.factor(object) # eg. object = kmeans$cluster  
+```
+
+```{r}
+#create pca object
+pca <- prcomp(pathway_scores)
+```
+
+```{r}
+# create function for variance decomposition by selected group vs other groups
+variance_decomp_by_group_vs_rest <- function(group_vector, selected_group) {
+
+  n_pcs <- ncol(pca$x)
+
+  group_vs_rest <- as.factor(
+    ifelse(group_vector == selected_group,
+           as.character(selected_group),
+           "Other")
+  )
+
+  results <- data.frame(
+    PC = paste0("PC", 1:n_pcs),
+    p_value = NA,
+    R2 = NA
+  )
+
+  for (i in 1:n_pcs) {
+    model <- lm(pca$x[, i] ~ group_vs_rest)
+    a <- anova(model)
+
+    ss_model <- a[1, "Sum Sq"]
+    ss_total <- sum(a[, "Sum Sq"])
+
+    results$p_value[i] <- a[1, "Pr(>F)"]
+    results$R2[i] <- ss_model / ss_total
+  }
+
+  results <- results[order(results$R2, decreasing = TRUE), ]
+
+  return(results)
+}
+```
+
+```{r}
+# function for variance decomposition execution for all groups vs others
+variance_decomp <- function(group_vector) {
+
+top_pc_summary <- data.frame()
+
+for (group in levels(group_vector)) {
+  
+  res <- variance_decomp_by_group_vs_rest(
+    group_vector = group_vector,
+    selected_group = group
+  )
+  
+  top_pc_summary <- rbind(
+    top_pc_summary,
+    data.frame(
+      Group = group,
+      Top_PC = res$PC[1],
+      R2 = res$R2[1]
+    )
+  )
+}
+
+# order by R²
+top_pc_summary <- top_pc_summary[
+  order(top_pc_summary$R2, decreasing = TRUE),
+]
+
+# barplot with paired PCs and groups
+barplot(top_pc_summary$R2 * 100,
+        names.arg = sprintf("%-8s %s",
+                            top_pc_summary$Group,
+                            top_pc_summary$Top_PC),
+        las = 2,
+        cex.names = 0.8,
+        ylab = "Variance explained (%)",
+        main = "Best separating PC for each group")
+}
+```
+
+```{r}
+# execute variance decomposition for group_vector
+variance_decomp(group_vector)
+```
+
+```{r}
+# PC plots for k means clustering
+```
 
 #### PCA
 
