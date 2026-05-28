@@ -2,7 +2,10 @@
 title: "RNA-vs-Protein Beziehung"
 author: "Gruppe 5"
 date: "2026-05-17"
-output: html_document
+output:
+  html_document:
+    number_sections: true
+    code_folding: hide
 ---
 
 ```{r setup, include=FALSE}
@@ -29,29 +32,21 @@ plot(pressure)
 
 Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.
 
-###RNA–Protein Correlation Analysis in THCA Tumor Samples
-
-Proteome data were only available for tumor samples. Therefore, the comparison between RNA expression and protein abundance was restricted to tumor tissue. Normal RNA samples were not included in this analysis because corresponding normal proteome measurements were unavailable.
-
-To investigate the relationship between transcript and protein levels, RNA expression and proteome data were matched using shared samples and common genes.
-
-##Load thca_tumor_clean
-#FILE CHOOSE WEGMACHEN!! wie?
+## Data Loading
 ```{r}
 thca_tumor_clean <- readRDS("../data cleaning/thca_tumor_clean.rds")
-
-```
-
-
-To compare RNA expression with protein abundance, the THCA proteome dataset was extracted and matched with the cleaned tumor RNA dataset.
-
-```{r}
 tcga_tumor_norm <- readRDS(file.choose())
 thca <- tcga_tumor_norm[["THCA"]]
 thca_prot <- thca[["proteome"]]
 ```
 
 
+## RNA–Protein Correlation Analysis in THCA Tumor Samples
+
+Proteome data were only available for tumor samples. Therefore, the comparison between RNA expression and protein abundance was restricted to tumor tissue. Normal RNA samples were not included in this analysis because corresponding normal proteome measurements were unavailable.
+
+
+### Matching RNA and Proteome Data
 Only samples and genes available in both datasets were retained, to ensure a direct comparison between transcript and protein measurements. 
 
 ```{r}
@@ -90,7 +85,7 @@ dim(rna_matched)
 dim(prot_matched)
 ```
 
-#### Spearman Correlation Analysis
+### Spearman Correlation Analysis
 For each shared gene, a Spearman correlation was calculated between RNA expression and protein abundance across the matched tumor samples. This analysis tests whether patients with higher RNA expression for a given gene also tend to show higher protein abundance for the same gene.
 
 ```{r}
@@ -223,7 +218,7 @@ This indicates that transcript abundance explains part of the variability in pro
 
 
 
-#### Genes with Significant RNA–Protein Associations
+### Genes with Significant RNA–Protein Associations
 Genes with significant and biologically relevant RNA–protein correlations were selected using the previously defined thresholds.
 
 ```{r}
@@ -270,15 +265,13 @@ par(mfrow = c(1,1))
 
 
 
-#### Influence of Protein Variability on RNA–Protein Correlations
-Genes with very low variability across patients may contain limited biological information and could potentially influence correlation analyses. Therefore, protein variance was examined to determine whether proteins with little variation affected the observed RNA–protein relationships.
+### Influence of Protein Variability on RNA–Protein Correlations
+#### Examination of protein variance
+Genes with very low variability across patients may contain limited biological information and could potentially influence correlation analyses. Therefore, protein variance was examined to determine whether proteins with little variation affected the observed RNA–protein relationships.Protein variance was calculated on matched samples only, to ensure consistency with the subsequent correlation analysis.
 
 ```{r}
-protein_var <- apply(
-  thca_prot,
-  1,
-  var
-)
+# Varianz nur auf den matched samples berechnen
+protein_var <- apply(thca_prot[, matched_samples], 1, var)
 
 summary(protein_var)
 
@@ -315,8 +308,6 @@ theme(
 )
 
 ```
-Log transformiert - ist das nÖtig???
-
 A log transformation was applied because the variance distribution was strongly right-skewed. This reduces the effect of extreme values and improves visualization of the overall distribution.
 
 ```{r}
@@ -360,7 +351,7 @@ The distribution was right-skewed, indicating that most proteins exhibited modes
 Importantly, no substantial accumulation of proteins with near-zero variance was observed, suggesting that the majority of proteins still contained informative variation.
 
 
-
+#### Variance filtering
 To investigate whether proteins with low variability influence the RNA–protein correlation results, proteins within the lowest 25% of the variance distribution were removed.
 
 
@@ -399,6 +390,7 @@ prot_matched_filt <- thca_prot_filtered[
 ]
 ```
 
+#### Spearman correlation
 The RNA–protein correlation analysis was then repeated using the filtered dataset.
 
 ```{r}
@@ -445,6 +437,7 @@ significant_genes_filt <- cor_results_filt[
 nrow(significant_genes)
 nrow(significant_genes_filt)
 ```
+
 Removing the lowest 25% of protein variances reduced the number of proteins from 390 to 292.
 
 The number of significant RNA–protein associations changed only slightly:
@@ -457,7 +450,7 @@ These results indicate that removing proteins with low variability had only a mi
 This suggests that the identified RNA–protein associations are relatively robust and are not primarily driven by proteins with limited variability.
 
 
-Genes Affected by Variance Filtering
+#### Genes Affected by Variance Filtering
 ```{r}
 #Genes lost after filtering
 lost_genes <- setdiff(
@@ -476,8 +469,9 @@ new_genes <- setdiff(
 new_genes
 ```
 
-Variance filtering resulted in only minor changes in the set of significant genes:
 
+#### Results
+Variance filtering resulted in only minor changes in the set of significant genes:
 - significant genes before filtering: 77
 - significant genes after filtering: 72
 - genes lost after filtering: 9
@@ -504,7 +498,7 @@ Newly identified genes included:
 Because only a small number of genes changed after filtering, these findings suggest that the overall biological interpretation remains largely stable despite the removal of low-variance proteins.
 
 
-####Conclusion
+### Conclusion
 
 RNA–protein correlation analysis in THCA tumor samples revealed an overall weak to moderate positive relationship between transcript abundance and protein levels.
 
@@ -513,6 +507,7 @@ Although most genes showed relatively low correlation values, a subset of genes 
 Variance filtering had only a minor impact on the results, suggesting that the identified RNA–protein relationships are relatively robust and are not primarily driven by proteins with low variability.
 
 Overall, these findings suggest that RNA expression partially explains protein abundance, while additional regulatory mechanisms likely contribute substantially to protein regulation in THCA tumors.
+
 
 
 
