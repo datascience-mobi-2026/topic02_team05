@@ -16,7 +16,6 @@ library(factoextra)
 library(ggplot2)
 library(FNN)
 library(igraph)
-library(dendextend)
 ```
 
 ## Data Loading
@@ -1041,6 +1040,7 @@ The heatmap of mean pathway activities revealed clear differences between the th
 This pattern suggests that the clusters represent a continuum of pathway activity states rather than completely distinct biological groups. The intermediate position of Cluster 3 is consistent with the PCA results, where Cluster 3 was located between Clusters 1 and 2 along PC1.
 The consistency between PCA and cluster-level pathway activity profiles suggests that the identified clusters reflect robust differences in global pathway activity across samples.
 
+
 #### Leiden Clustering
 To complement the K-means analysis, Leiden clustering was applied. Leiden is a graph-based clustering method that identifies groups of samples based on their similarity network. Unlike K-means, it does not rely on spherical cluster shapes and is well suited for detecting complex biological structures in high-dimensional data.
 
@@ -1482,9 +1482,130 @@ leiden_factor <- as.factor()
 ### PCA-based interpretation of pathway activity axes
 So far, we identified several distinct tumor types as potential candidates for further pathway activity analysis. In particular, LIHC and LAML showed consistent separation from other cancer types in both the UMAP embedding and hierarchical clustering. In addition, GBM, LGG, and UVM also appeared as potentially distinct groups that warranted further investigation. Therefore, we performed a principal component analysis (PCA) to investigate whether these cancer types exhibit distinct pathway activity patterns. Furthermore, PCA enabled the identification of specific pathways contributing to the separation of cancer types and potentially representing characteristic pathway hallmarks.
 
-#### PCA
+#### PCA k-means
+```{r}
+group_vector <- as.factor(object) # eg. object = kmeans$cluster  
+```
 
 ```{r}
+#create pca object
+pca <- prcomp(pathway_scores)
+```
+
+```{r}
+# create function for variance decomposition by selected group vs other groups
+variance_decomp_by_group_vs_rest <- function(group_vector, selected_group) {
+
+  n_pcs <- ncol(pca$x)
+
+  group_vs_rest <- as.factor(
+    ifelse(group_vector == selected_group,
+           as.character(selected_group),
+           "Other")
+  )
+
+  results <- data.frame(
+    PC = paste0("PC", 1:n_pcs),
+    p_value = NA,
+    R2 = NA
+  )
+
+  for (i in 1:n_pcs) {
+    model <- lm(pca$x[, i] ~ group_vs_rest)
+    a <- anova(model)
+
+    ss_model <- a[1, "Sum Sq"]
+    ss_total <- sum(a[, "Sum Sq"])
+
+    results$p_value[i] <- a[1, "Pr(>F)"]
+    results$R2[i] <- ss_model / ss_total
+  }
+
+  results <- results[order(results$R2, decreasing = TRUE), ]
+
+  return(results)
+}
+```
+
+```{r}
+# function for variance decomposition execution for all groups vs others
+variance_decomp <- function(group_vector) {
+
+top_pc_summary <- data.frame()
+
+for (group in levels(group_vector)) {
+  
+  res <- variance_decomp_by_group_vs_rest(
+    group_vector = group_vector,
+    selected_group = group
+  )
+  
+  top_pc_summary <- rbind(
+    top_pc_summary,
+    data.frame(
+      Group = group,
+      Top_PC = res$PC[1],
+      R2 = res$R2[1]
+    )
+  )
+}
+
+# order by R²
+top_pc_summary <- top_pc_summary[
+  order(top_pc_summary$R2, decreasing = TRUE),
+]
+
+# barplot with paired PCs and groups
+barplot(top_pc_summary$R2 * 100,
+        names.arg = sprintf("%-8s %s",
+                            top_pc_summary$Group,
+                            top_pc_summary$Top_PC),
+        las = 2,
+        cex.names = 0.8,
+        ylab = "Variance explained (%)",
+        main = "Best separating PC for each group")
+}
+```
+
+```{r}
+# execute variance decomposition for group_vector
+variance_decomp(group_vector)
+```
+
+```{r}
+# PC plots for k means clustering
+
+par(mar = c(5, 5, 4, 10))
+
+plot(pca$x[,5],
+     pca$x[,4],
+     col = adjustcolor(as.numeric(group_vector), alpha.f = 1),
+     pch = 16,
+     cex = 1, #Punktgröße
+     xlab = "PC5",
+     ylab = "PC4",
+    # xlim = c(-10, 20), #Begrenzung der x-Achse
+     ylim = c(-15, 10),
+     main = "PCA: PC5 vs PC4")
+
+par(xpd = TRUE)
+
+legend("topright",
+       inset = c(-0.3, 0),
+       legend = levels(group_vector),
+       col = 1:length(levels(group_vector)),
+       pch = 16,
+       cex = 0.7,
+       ncol = 2)
+```
+
+#### PCA by tumor types
+
+```{r}
+group_vector <- tumor_types
+```
+
+```{r, eval=FALSE}
 #create pca data
 pca <- prcomp(pathway_scores)
 ```
@@ -1509,7 +1630,8 @@ text(x = bp,
 ```
 As expected, the first principal component accounted for the largest proportion of global variance, explaining more than 59% of the total variance in the pathway activity data. In contrast, all remaining PCs each explained less than 10% of the total variance.
 
-#### Variance Decomposition
+#### Variance Decomposition - tumor types
+
 Understanding the explained variance of the PCs is important for evaluating their relevance for pathway interpretation. However, it remained unclear which PCs were most informative for distinguishing between different cancer types. To identify the most relevant PCs, we performed a variance decomposition using linear regression models, testing how strongly each principal component was associated with cancer type.
 
 The regression model aims to quantify how much variance of each PC can be explained by differences between cancer type group means. To illustrate this principle, the following boxplot shows the distribution of PC values across all samples grouped by cancer type for PC5. PCs in which cancer type group means differ strongly from the global mean, while showing relatively low within-group variance, explain a larger proportion of variance by cancer type.
@@ -1527,73 +1649,18 @@ Interestingly, PC5 strongly separated LAML from the remaining cancer types, indi
 To identify which PCs most strongly separate individual cancer types, we further refined the regression model by performing a one-vs-rest variance decomposition. For each cancer type, samples were grouped into the selected cancer type versus all remaining tumor types. This approach enabled the identification of PCs that specifically distinguish individual cancer types from the broader pan-cancer background.
 
 ```{r}
-variance_decomp_by_cancer_type_vs_rest <- function(cancer_type) {
-
-  # number of PCs
-  n_pcs <- ncol(pca$x)
-
-  # factor of selected cancer type vs rest
-  cancer_vs_rest <- as.factor(
-    ifelse(tcga_annot$cancer_type_abbreviation == cancer_type,
-           cancer_type,
-           "Other")
-  )
-
-  # create empty result dataframe
-  cancer_vs_rest_results <- data.frame(
-    PC = paste0("PC", 1:n_pcs),
-    p_value = NA,
-    R2 = NA
-  )
-
-  # regression over all PCs
-  for (i in 1:n_pcs) {
-    model <- lm(pca$x[, i] ~ cancer_vs_rest)
-    a <- anova(model)
-    ss_cancer <- a[1, "Sum Sq"]
-    ss_total <- sum(a[, "Sum Sq"])
-    cancer_vs_rest_results$p_value[i] <- a[1, "Pr(>F)"]
-    cancer_vs_rest_results$R2[i] <- ss_cancer / ss_total
-  }
-
-  # sort by R²
-  cancer_vs_rest_results <- cancer_vs_rest_results[order(cancer_vs_rest_results$R2,decreasing = TRUE),]
-
-  return(cancer_vs_rest_results)
-}
-
-# create dataframe for summary of top PCs 
-top_pc_summary <- data.frame()
-
-# iteration if the regression function over all tumor types
-for (ct in levels(tumor_types)) {
-  res <- variance_decomp_by_cancer_type_vs_rest(ct)
-  top_pc_summary <- rbind(
-    top_pc_summary,
-    data.frame(Cancer_Type = ct, Top_PC = res$PC[1], R2 = res$R2[1]
-    )
-  )
-}
-
-# order PCs
-top_pc_summary <- top_pc_summary[order(top_pc_summary$R2, decreasing = TRUE),]
-
-# bar plot of the top PC for each tumor type
-barplot(top_pc_summary$R2 * 100,
-        names.arg = sprintf( "%-4s %s", top_pc_summary$Cancer_Type, top_pc_summary$Top_PC),
-        las = 2,
-        cex.names = 0.8,
-        ylab = "Variance explained (%)",
-        main = "Best separating PC for each cancer type")
+#execute variance decomposition for tumor types
+variance_decomp(group_vector)
 ```
 
 PC Plots PC5 und PC4
 ```{r}
+# PC plots
 par(mar = c(5, 5, 4, 10))
 
 plot(pca$x[,5],
      pca$x[,4],
-     col = adjustcolor(as.numeric(tumor_types), alpha.f = 1),
+     col = adjustcolor(as.numeric(group_vector), alpha.f = 1),
      pch = 16,
      cex = 1, #Punktgröße
      xlab = "PC5",
@@ -1606,43 +1673,16 @@ par(xpd = TRUE)
 
 legend("topright",
        inset = c(-0.3, 0),
-       legend = levels(tumor_types),
-       col = 1:length(levels(tumor_types)),
+       legend = levels(group_vector),
+       col = 1:length(levels(group_vector)),
        pch = 16,
        cex = 0.7,
        ncol = 2)
 ```
 
-```{r, echo=FALSE}
-# highlighting tumor types in PC plot
 
-highlight_tumor <- function(highlight_tumor_name) {
+#### PC Loading Analysis
 
-# same colours
-tumor_cols <- 1:length(levels(tumor_types))
-
-# find tumor colour of selected tumor type
-highlight_col <- tumor_cols[levels(tumor_types) == highlight_tumor_name]
-
-# set colours
-point_cols <- ifelse(tumor_types == highlight_tumor_name,
-                     highlight_col,
-                     "grey80")
-
-plot(pca$x[,5],
-     pca$x[,4],
-     col = adjustcolor(point_cols, alpha.f = 1),
-     pch = 16,
-     cex = 1,
-     xlab = "PC5",
-     ylab = "PC4",
-     ylim = c(-15, 10),
-     main = paste0("PC5 vs PC4: ", highlight_tumor_name))
-}
-
-highlight_tumor("LAML")
-highlight_tumor("LIHC")
-```
 Analyse von PC5 und PC4
 ```{r}
 get_PC_loadings <- function(PC){
