@@ -311,10 +311,11 @@ pheatmap(
   main = "Samples clustered by pathway activity"
 )
 ```
-#### K-means & Silhouette Score
-To identify the most probable number of clusters we did a K-Means analysis using Silhouette Scores.
 
-##### Silhouette Scores
+#### Silhouette Scores & K-means
+To identify the most probable number of clusters a K-Means analysis was performed using Silhouette Scores.
+
+##### Silhouette Scores & Elbow Plot
 
 ```{r}
 # Prepare data
@@ -354,9 +355,30 @@ sil_plot +
   )
 ```
 
+```{r}
+# Elbow plot 
+library(factoextra)
 
-##### K-means for different k
-The average silhouette score was highest for k=2 and k=3. As a result, k-means clustering was performed for these k values.
+set.seed(123)
+
+fviz_nbclust(
+  pan_cancer,
+  kmeans,
+  method = "wss",
+  k.max = 10,
+  nstart = 50
+) +
+  labs(
+    title = "Elbow plot for Pan-Cancer K-Means clustering",
+    x = "Number of clusters k",
+    y = "Total within-cluster sum of squares"
+  )
+```
+
+The elbow plot showed a strong reduction in within-cluster variance from k = 1 to k = 2, indicating a dominant global separation of samples. Further decreases became progressively smaller at higher k values, with a visible flattening around k = 5–6, suggesting additional but weaker substructure within the pan-cancer dataset.
+
+##### K-means for different k & Adjusted Rand Index (ARI)
+The average silhouette score was highest for k=2 and k=3. Additionally, k=5, k=6 and k=7 showed the most promise for weaker substructures as depicted in the hierarchical clustering heatmap and the elbow plot. As a result, k-means clustering was performed for these k values.
 
 ```{r}
 # K-means with k = 3
@@ -385,6 +407,100 @@ kmeans_pan_2 <- kmeans(
 # Check cluster sizes
 table(kmeans_pan_2$cluster)
 ```
+
+```{r}
+# K-means with k = 5
+set.seed(123)
+
+kmeans_pan_5 <- kmeans(
+  pan_cancer,
+  centers = 5,   # the k suggested by the silhouette plot
+  nstart = 50
+)
+
+# Check cluster sizes
+table(kmeans_pan_5$cluster)
+```
+
+```{r}
+# K-means with k = 6
+set.seed(123)
+
+kmeans_pan_6 <- kmeans(
+  pan_cancer,
+  centers = 6,   # the k suggested by the silhouette plot
+  nstart = 50
+)
+
+# Check cluster sizes
+table(kmeans_pan_6$cluster)
+```
+
+```{r}
+# K-means with k = 7
+set.seed(123)
+
+kmeans_pan_7 <- kmeans(
+  pan_cancer,
+  centers = 7,   # the k suggested by the silhouette plot
+  nstart = 50
+)
+
+# Check cluster sizes
+table(kmeans_pan_7$cluster)
+```
+
+ARI analysis was performed to assess how strongly the higher-resolution clustering solutions (k = 5–7) agreed with the dominant k = 2 and k = 3 structures.
+
+```{r}
+install.packages("mclust")
+```
+
+
+```{r}
+# Comparison with k=2
+library(mclust)
+
+# k=6
+adjustedRandIndex(
+  kmeans_pan_2$cluster,
+  kmeans_pan_6$cluster
+)
+
+# k=5
+adjustedRandIndex(
+  kmeans_pan_2$cluster,
+  kmeans_pan_5$cluster
+)
+
+# k=7
+adjustedRandIndex(
+  kmeans_pan_2$cluster,
+  kmeans_pan_7$cluster
+)
+```
+
+```{r}
+# Comparison with k=3
+# k=6
+adjustedRandIndex(
+  kmeans_pan_3$cluster,
+  kmeans_pan_6$cluster
+)
+
+# k=5
+adjustedRandIndex(
+  kmeans_pan_3$cluster,
+  kmeans_pan_5$cluster
+)
+
+# k=7
+adjustedRandIndex(
+  kmeans_pan_3$cluster,
+  kmeans_pan_7$cluster
+)
+```
+ARI analysis showed that the higher-resolution clustering solutions remained partially consistent with the dominant k = 2 and k = 3 structures. While k = 5 showed slightly higher agreement with the lower-resolution clusterings, k = 6 was selected as a compromise between stability and the ability to capture additional biological substructure. In contrast, k = 7 showed lower agreement, suggesting increasing fragmentation of the clustering structure.
 
 Next, the clusters were combined with the cancer type annotations. This allows identification of which cancer types were assigned to which clusters. 
 
@@ -432,12 +548,42 @@ table(
 )
 ```
 
+```{r}
+# Combine K-Means clusters for k = 6 with cancer type annotation
+kmeans_pan_k6_df <- data.frame(
+  sample = rownames(pan_cancer),
+  kmeans_cluster = factor(kmeans_pan_6$cluster)
+)
+
+kmeans_pan_k6_df <- merge(
+  kmeans_pan_k6_df,
+  tcga_annot[, c("sample", "cancer_type_abbreviation")],
+  by = "sample"
+)
+
+head(kmeans_pan_k6_df)
+
+```
+
+```{r}
+# Overview: which cancer types are assigned to which clusters?
+k6_table <- table(
+  kmeans_pan_k6_df$kmeans_cluster,
+  kmeans_pan_k6_df$cancer_type_abbreviation
+)
+
+k6_table
+```
+
+
 ```{r, eval=FALSE, echo=FALSE}
 # Save k-means results
 setwd("~/Documents/topic02_team05")
 saveRDS(kmeans_pan_k2_df, file = "Pan_Cancer_&_THCA_clustering/PanCancer_KMeans2_Clusters_.rds")
 saveRDS(kmeans_pan_k3_df, file = "Pan_Cancer_&_THCA_clustering/PanCancer_KMeans3_Clusters_.rds")
+saveRDS(kmeans_pan_k6_df, file = "Pan_Cancer_&_THCA_clustering/PanCancer_KMeans6_Clusters_.rds")
 ```
+
 
 ##### Analysis of clusters for different k
 The clusters for k=2 and k=3 were analysed in three parts: 
