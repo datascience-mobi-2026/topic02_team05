@@ -630,6 +630,21 @@ A similar distribution can be observed for BRCA, PRAD, SKCM, and several other t
 
 Overall, the k = 3 solution captures additional structure within the data and may better reflect biologically distinct pathway activity states than the simpler two-cluster model.
 
+```{r}
+# Distribution (percent) of Cancer Types within clusters k = 6
+
+cluster_table <- table(
+  kmeans_pan_k6_df$kmeans_cluster,
+  kmeans_pan_k6_df$cancer_type_abbreviation
+)
+
+round(
+  prop.table(cluster_table, margin = 2) * 100,
+  1
+)
+```
+
+
 2. PCA: Visualisation of cancer type distribution & pathways contributing to the explained variance of the first primary component
 
 First for k=2: 
