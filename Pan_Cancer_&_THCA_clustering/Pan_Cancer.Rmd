@@ -16,6 +16,7 @@ library(factoextra)
 library(ggplot2)
 library(FNN)
 library(igraph)
+library(dendextend)
 ```
 
 ## Data Loading
@@ -30,7 +31,7 @@ tcga_annot <- readRDS("Data Cleaning/tcga_annot_clean_final.rds")
 ## Annotation Factors
 ```{r}
 # prove if order of samples are similiar
-all(rownames(pathway_scores) == tcga_annot$sample)
+#all(rownames(pathway_scores) == tcga_annot$sample)
 
 # create factors for further analysis
 tumor_types <- as.factor(tcga_annot$cancer_type_abbreviation)
@@ -249,10 +250,12 @@ pheatmap(
 
 dev.off()
 ```
+
 ```{r, echo=FALSE, out.width='90%'}
 # load heatmap
 knitr::include_graphics("PanCancer_Heatmap_Mean_Pathway_Activity_HierarchicalC.png")
 ```
+
 
 ```{r}
 # dendrogram of heatmap
@@ -274,7 +277,41 @@ abline(h = 11,
 ```
 The dendrogram was cut at a height of 11, where major branches still showed substantial separation. This resulted in six major clusters. One large cluster contained the majority of cancer types, including LGG and GBM. Interestingly, while LGG and GBM formed highly isolated regions in the UMAP embedding, hierarchical clustering suggests that their global pathway activity profiles still retain similarities to the broader group of cancer types. This highlights the different structural aspects captured by local UMAP neighborhoods and global hierarchical clustering. Furthermore, LAML, DLBC, LIHC, and UVM, as well as a smaller group of three cancer types, were separated by long branch lengths, indicating highly distinct global pathway activity patterns. This observation further supports the distinct clustering of LIHC and LAML observed in the UMAP embedding.
 
+```{r, fig.width=12,fig.height=25,out.width='100%'}
+setwd("~/Documents/topic02_team05")
 
+# Annotation dataframe
+annotation_df <- data.frame(
+  Cancer_Type = tumor_types
+)
+
+rownames(annotation_df) <- rownames(pathway_scores)
+
+# Correlation distance between samples
+row_dist <- as.dist(
+  1 - cor(t(pathway_scores),
+          method = "pearson")
+)
+
+# Correlation distance between pathways
+col_dist <- as.dist(
+  1 - cor(pathway_scores,
+          method = "pearson")
+)
+
+# Heatmap
+pheatmap(
+  pathway_scores,
+  scale = "none",
+  clustering_distance_rows = row_dist,
+  clustering_distance_cols = col_dist,
+  clustering_method = "average",
+  annotation_row = annotation_df,
+  show_rownames = FALSE,
+  show_colnames = FALSE,
+  main = "Samples clustered by pathway activity"
+)
+```
 #### K-means & Silhouette Score
 To identify the most probable number of clusters we did a K-Means analysis using Silhouette Scores.
 
@@ -453,7 +490,7 @@ Overall, the k = 3 solution captures additional structure within the data and ma
 First for k=2: 
 ```{r}
 # PCA calculation
-pca_pan <- prcomp(x = cluster_table,
+pca_pan <- prcomp(
   pan_cancer,
   center = TRUE,
   scale. = TRUE
@@ -1290,7 +1327,7 @@ Taken together, all three clustering approaches consistently indicated that path
 
 
 ### Annotiation Factors
-```{r}
+```{r, eval=FALSE}
 # create factors for further PCA analysis
 kmeans_factor <- as.factor(kmeans_pan_2$cluster)
 leiden_factor <- as.factor()
