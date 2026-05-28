@@ -1570,11 +1570,17 @@ top_pc_summary <- top_pc_summary[
   order(top_pc_summary$R2, decreasing = TRUE),
 ]
 
-# barplot with paired PCs and groups
+# more space at bottom
+par(mar = c(6, 5, 4, 2))
+
+# aligned labels
+labels <- sprintf("%-8s %s",
+                  top_pc_summary$Group,
+                  top_pc_summary$Top_PC)
+
+# barplot
 barplot(top_pc_summary$R2 * 100,
-        names.arg = sprintf("%-8s %s",
-                            top_pc_summary$Group,
-                            top_pc_summary$Top_PC),
+        names.arg = labels,
         las = 2,
         cex.names = 0.8,
         ylab = "Variance explained (%)",
@@ -1665,7 +1671,7 @@ To identify which PCs most strongly separate individual cancer types, we further
 
 ```{r}
 #execute variance decomposition for tumor types
-variance_decomp(group_vector)
+variance_decomp(tumor_types)
 ```
 
 PC Plots PC5 und PC4

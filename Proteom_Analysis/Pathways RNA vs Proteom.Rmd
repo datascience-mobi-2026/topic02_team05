@@ -2,7 +2,10 @@
 title: "RNA vs Protein Pathways"
 author: "Gruppe 5"
 date: "2026-05-18"
-output: html_document
+output:
+  html_document:
+    number_sections: true
+    code_folding: hide
 ---
 
 ```{r setup, include=FALSE}
@@ -29,28 +32,26 @@ plot(pressure)
 
 Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.
 
-###RNA and proteome pathway comparison
-The aim of this analysis was to investigate whether pathway activities
-observed at the RNA level are also reflected at the protein level.
-Therefore, pathway activities were calculated separately for both datasets
-and compared across patients.
-
-##Load thca_tumor_clean
+## Data loading
 ```{r}
 thca_tumor_clean <- readRDS("../Data cleaning/thca_tumor_clean.rds")
-```
 
-##Load tcga_tumor_norm
-```{r}
 tcga_tumor_norm <- readRDS(file.choose())
 
 thca <- tcga_tumor_norm[["THCA"]]
 
 thca_prot <- thca[["proteome"]]
+
+pathway_list <- readRDS("../Genesets/genesets_final.rds")
 ```
 
+## RNA and proteome pathway comparison
+The aim of this analysis was to investigate whether pathway activities
+observed at the RNA level are also reflected at the protein level.
+Therefore, pathway activities were calculated separately for both datasets
+and compared across patients.
 
-Dataset overview
+### Matching RNA and Proteome Data
 
 ```{r}
 #First, the dimensions of both datasets were examined to determine the number of available features and samples.
@@ -96,14 +97,8 @@ allowing direct comparison of RNA expression and protein abundance values.
 
 
 
-Pathway preparation and filtering
+###Pathway preparation and filtering
 
-## Load pathway_list
-```{r}
-pathway_list <- readRDS("../Genesets/genesets_final.rds")
-```
-
-Pathway preparation and filtering
 ```{r}
 # To assess pathway coverage, the number of available genes/proteins per pathway was determined.
 pathway_coverage <- data.frame(
@@ -127,7 +122,7 @@ valid_pathways <- pathway_coverage$Pathway[
 length(valid_pathways)
 valid_pathways
 ```
-Results
+#### Results
 
 - Original pathways: 611
 - Remaining pathways: 334
@@ -150,7 +145,7 @@ write.csv(
 
 
 
-####Calculation of pathway activity scores
+### Calculation of pathway activity scores
 
 To summarize pathway activity into a single value per patient, pathway scores
 were calculated separately for RNA and proteome data using a Z-score-based
@@ -274,11 +269,12 @@ between RNA and protein pathway activities.
 
 
 
-####Comparison of RNA and protein pathway activities
+### Comparison of RNA and protein pathway activities
 To investigate whether pathway activity observed at the RNA level is also
 reflected at the protein level, correlations between RNA and protein pathway
 scores were calculated across patients.
 
+#### Spearman correlation 
 Spearman correlation was used because pathway scores were not assumed to be
 normally distributed.
 
@@ -351,7 +347,8 @@ ggplot(cor_df, aes(x = rho)) +
 
   theme_classic(base_size = 13)
 ```
-Results
+
+#### Results
  Median correlation: ~0.05
 - Mean correlation: ~0.06
 - Most pathways showed weak correlations
@@ -365,7 +362,7 @@ regulatory processes may contribute to pathway activity.
 
 
 
-####Influence of protein coverage on pathway correlations
+### Influence of protein coverage on pathway correlations
 To investigate whether pathways with more available proteins show stronger or
 more stable RNA–protein relationships, the number of available proteins per
 pathway was compared with the corresponding RNA–protein correlation.
@@ -422,7 +419,7 @@ cor.test(
 )
 ```
 
-Results
+#### Results
 - Spearman correlation: ρ ≈ 0.036
 - p-value ≈ 0.514
 
@@ -432,7 +429,7 @@ pathways with greater protein coverage did not systematically show stronger
 agreement between RNA and protein activity.
 
 
-#### Evaluation of biologically relevant pathways
+### Evaluation of biologically relevant pathways
 The selected pathways showed strong differences between tumor and normal
 samples and were therefore considered biologically relevant candidates.
 
@@ -443,24 +440,6 @@ Higher RNA–protein correlations indicate stronger agreement between pathway
 activity at both molecular levels, whereas weak correlations may suggest that
 additional regulatory mechanisms influence pathway activity beyond RNA
 expression alone.
-```{r}
-selected_pathways <- c(
-  "REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES",
-  "HALLMARK_KRAS_SIGNALING_DN",
-  "HALLMARK_P53_PATHWAY"
-)
 
-merge(
-  pathway_cor_results,
-  pathway_coverage,
-  by = "Pathway"
-) |>
-subset(Pathway %in% selected_pathways) |>
-select(
-  Pathway,
-  rho,
-  FDR,
-  Available_genes_in_RNA_protein
-)
-```
+
 
