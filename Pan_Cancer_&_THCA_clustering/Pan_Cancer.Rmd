@@ -647,80 +647,237 @@ round(
 
 2. PCA: Visualisation of cancer type distribution & pathways contributing to the explained variance of the first primary component
 
-First for k=2: 
+###### Visualisation by PCA
+First for k=2:
 ```{r}
-# PCA calculation
-pca_pan <- prcomp(
-  pan_cancer,
-  center = TRUE,
-  scale. = TRUE
-)
-
-# First two principal components
-pca_df <- as.data.frame(
-  pca_pan$x[, 1:2]
-)
-
-# Add sample IDs
-pca_df$sample <- rownames(pca_df)
+group_vector <- as.factor(kmeans_pan_2$cluster) # eg. object = kmeans$cluster  
 ```
 
 ```{r}
-# Variance explained
-variance_explained <- pca_pan$sdev^2 / sum(pca_pan$sdev^2)
-variance_percent <- round(variance_explained * 100, 1)
+#create pca object
+pca <- prcomp(pathway_scores)
 ```
 
 ```{r}
-pca_df$cluster_k2 <- factor(kmeans_pan_2$cluster)
+# create function for variance decomposition by selected group vs other groups
+variance_decomp_by_group_vs_rest <- function(group_vector, selected_group) {
 
-ggplot(
-  pca_df,
-  aes(
-    x = PC1,
-    y = PC2,
-    color = cluster_k2
+  n_pcs <- ncol(pca$x)
+
+  group_vs_rest <- as.factor(
+    ifelse(group_vector == selected_group,
+           as.character(selected_group),
+           "Other")
   )
-) +
-  geom_point(size = 1.5, alpha = 0.6) +
-  theme_minimal() +
-  labs(
-    title = "PCA coloured by K-Means clusters (k = 2)",
-    x = paste0("PC1 (", variance_percent[1], "%)"),
-    y = paste0("PC2 (", variance_percent[2], "%)"),
-    color = "Cluster"
+
+  results <- data.frame(
+    PC = paste0("PC", 1:n_pcs),
+    p_value = NA,
+    R2 = NA
   )
+
+  for (i in 1:n_pcs) {
+    model <- lm(pca$x[, i] ~ group_vs_rest)
+    a <- anova(model)
+
+    ss_model <- a[1, "Sum Sq"]
+    ss_total <- sum(a[, "Sum Sq"])
+
+    results$p_value[i] <- a[1, "Pr(>F)"]
+    results$R2[i] <- ss_model / ss_total
+  }
+
+  results <- results[order(results$R2, decreasing = TRUE), ]
+
+  return(results)
+}
 ```
 
 ```{r}
-# Save PCA plot as png
-png(
-  "PCA_KMeans_k2.png",
-  width = 3000,
-  height = 2500,
-  res = 300
-)
+# create table for variance decomposition of all groups
+variance_decomp_table <- function(group_vector) {
 
-ggplot(
-  pca_df,
-  aes(
-    x = PC1,
-    y = PC2,
-    color = cluster_k2
-  )
-) +
-  geom_point(size = 1.5, alpha = 0.6) +
-  theme_minimal() +
-  labs(
-    title = "PCA coloured by K-Means clusters (k = 2)",
-    x = paste0("PC1 (", variance_percent[1], "%)"),
-    y = paste0("PC2 (", variance_percent[2], "%)"),
-    color = "Cluster"
-  )
+    output_table <- data.frame()
 
-dev.off()
+  for (group in levels(group_vector)) {
+
+    res <- variance_decomp_by_group_vs_rest(
+      group_vector = group_vector,
+      selected_group = group
+    )
+
+    top_res <- res[1:3, ]
+
+    output_table <- rbind(
+      output_table,
+      data.frame(
+        Group = group,
+        PC_1 = top_res$PC[1],
+        R2_1 = round(top_res$R2[1], 3),
+        PC_2 = top_res$PC[2],
+        R2_2 = round(top_res$R2[2], 3),
+        PC_3 = top_res$PC[3],
+        R2_3 = round(top_res$R2[3], 3)
+      )
+    )
+  }
+
+  return(output_table)
+}
 ```
 
+```{r}
+# function for variance decomposition execution for all groups vs others
+variance_decomp_top <- function(group_vector) {
+
+top_pc_summary <- data.frame()
+
+for (group in levels(group_vector)) {
+  
+  res <- variance_decomp_by_group_vs_rest(
+    group_vector = group_vector,
+    selected_group = group
+  )
+  
+  top_pc_summary <- rbind(
+    top_pc_summary,
+    data.frame(
+      Group = group,
+      Top_PC = res$PC[1],
+      R2 = res$R2[1]
+    )
+  )
+}
+
+# order by R²
+top_pc_summary <- top_pc_summary[
+  order(top_pc_summary$R2, decreasing = TRUE),
+]
+
+# more space at bottom
+par(mar = c(6, 5, 4, 2))
+
+# aligned labels
+labels <- sprintf("%-8s %s",
+                  top_pc_summary$Group,
+                  top_pc_summary$Top_PC)
+
+# barplot
+barplot(top_pc_summary$R2 * 100,
+        names.arg = labels,
+        las = 2,
+        cex.names = 0.8,
+        ylab = "Variance explained (%)",
+        main = "Best separating PC for each group")
+}
+```
+
+```{r}
+# execute variance decomposition for group_vector
+variance_decomp_table(group_vector)
+```
+
+```{r}
+# PC plots for k means clustering
+
+par(mar = c(5, 5, 4, 10))
+
+plot(pca$x[,1],
+     pca$x[,2],
+     col = adjustcolor(as.numeric(group_vector), alpha.f = 1),
+     pch = 16,
+     cex = 1, #Punktgröße
+     xlab = "PC1",
+     ylab = "PC2",
+     xlim = c(-20, 55), #Begrenzung der x-Achse
+    # ylim = c(-15, 10),
+     main = "PCA: PC1 vs PC2")
+
+par(xpd = TRUE)
+
+legend("topright",
+       inset = c(-0.3, 0),
+       legend = levels(group_vector),
+       col = 1:length(levels(group_vector)),
+       pch = 16,
+       cex = 0.7,
+       ncol = 2)
+```
+
+
+Now for k=3: 
+```{r}
+group_vector <- as.factor(kmeans_pan_3$cluster) # eg. object = kmeans$cluster  
+```
+
+```{r}
+# execute variance decomposition for group_vector
+variance_decomp_table(group_vector)
+```
+
+```{r}
+# PC plots for k means clustering
+
+par(mar = c(5, 5, 4, 10))
+
+plot(pca$x[,1],
+     pca$x[,2],
+     col = adjustcolor(as.numeric(group_vector), alpha.f = 1),
+     pch = 16,
+     cex = 1, #Punktgröße
+     xlab = "PC1",
+     ylab = "PC2",
+     xlim = c(-20, 55), #Begrenzung der x-Achse
+    # ylim = c(-15, 10),
+     main = "PCA: PC1 vs PC2")
+
+par(xpd = TRUE)
+
+legend("topright",
+       inset = c(-0.3, 0),
+       legend = levels(group_vector),
+       col = 1:length(levels(group_vector)),
+       pch = 16,
+       cex = 0.7,
+       ncol = 2)
+```
+
+know for k=6
+```{r}
+group_vector <- as.factor(kmeans_pan_6$cluster) # eg. object = kmeans$cluster  
+```
+
+```{r}
+# execute variance decomposition for group_vector
+variance_decomp_table(group_vector)
+```
+
+```{r}
+# PC plots for k means clustering
+
+par(mar = c(5, 5, 4, 10))
+
+plot(pca$x[,1],
+     pca$x[,2],
+     col = adjustcolor(as.numeric(group_vector), alpha.f = 1),
+     pch = 16,
+     cex = 1, #Punktgröße
+     xlab = "PC1",
+     ylab = "PC2",
+     xlim = c(-20, 55), #Begrenzung der x-Achse
+     #ylim = c(-15, 10),
+     main = "PCA: PC1 vs PC2")
+
+par(xpd = TRUE)
+
+legend("topright",
+       inset = c(-0.3, 0),
+       legend = levels(group_vector),
+       col = 1:length(levels(group_vector)),
+       pch = 16,
+       cex = 0.7,
+       ncol = 2)
+```
 
 This showed one outlier which was further analysed. 
 
@@ -763,126 +920,9 @@ variance_without[1:5]
 Repeating the PCA after removing this sample resulted in nearly identical variance explained by the first principal components, indicating that the overall PCA structure was robust and not driven by a single outlier.
 The analysis was continued by identifying the pathways which make up PC1. 
 
-```{r}
-# PC1 loadings
-pc1_loadings <- pca_pan$rotation[, 1]
-
-# Most positive pathways
-head(
-  sort(pc1_loadings, decreasing = TRUE),
-  20
-)
-
-# Most negative pathways
-head(
-  sort(pc1_loadings, decreasing = FALSE),
-  20
-)
-```
-
-```{r, eval=FALSE}
-# Barplot for top positive and negative loadings
-par(mar = c(5, 25, 4, 2))
-
-barplot(
-  pc1_top,
-  horiz = TRUE,
-  las = 1,
-  cex.names = 0.5,
-  main = "Pathways contributing to PC1",
-  xlab = "PC1 loading"
-)
-
-abline(v = 0)
-```
-
-```{r, eval=FALSE}
-# Save plot as png
-png(
-  "PC1_Pathway_Loadings_k2.png",
-  width = 3500,
-  height = 2500,
-  res = 300
-)
-
-par(mar = c(5, 25, 4, 2))
-
-barplot(
-  pc1_top,
-  horiz = TRUE,
-  las = 1,
-  cex.names = 0.5,
-  main = "Pathways contributing to PC1",
-  xlab = "PC1 loading"
-)
-
-abline(v = 0)
-
-dev.off()
-```
-
-```{r, echo=FALSE, out.width='90%'}
-# Load the barplot
-setwd("~/Documents/topic02_team05")
-knitr::include_graphics("Pan_Cancer_&_THCA_clustering/Graphs Clustering/Pan Cancer Analysis/PC1_Pathway_Loadings_k2.png")
-```
-
-The strongest contributors to PC1 are pathways involved in proliferation, angiogenesis, apoptosis, and MAPK/EGFR signalling. These pathways account for much of the variation separating the samples in the PCA.
-
-Now for k=3: 
-
-```{r}
-# PCA calculation
-pca_df$cluster_k3 <- factor(kmeans_pan_3$cluster)
-
-ggplot(
-  pca_df,
-  aes(
-    x = PC1,
-    y = PC2,
-    color = cluster_k3
-  )
-) +
-  geom_point(size = 1.5, alpha = 0.6) +
-  theme_minimal() +
-  labs(
-    title = "PCA coloured by K-Means clusters (k = 3)",
-    x = paste0("PC1 (", variance_percent[1], "%)"),
-    y = paste0("PC2 (", variance_percent[2], "%)"),
-    color = "Cluster"
-  )
-```
-
-```{r}
-# Save PCA plot as png
-png(
-  "PCA_KMeans_k3.png",
-  width = 3000,
-  height = 2500,
-  res = 300
-)
-
-ggplot(
-  pca_df,
-  aes(
-    x = PC1,
-    y = PC2,
-    color = cluster_k3
-  )
-) +
-  geom_point(size = 1.5, alpha = 0.6) +
-  theme_minimal() +
-  labs(
-    title = "PCA coloured by K-Means clusters (k = 3)",
-    x = paste0("PC1 (", variance_percent[1], "%)"),
-    y = paste0("PC2 (", variance_percent[2], "%)"),
-    color = "Cluster"
-  )
-
-dev.off()
-```
+results:
 The PCA indicates that the k = 3 solution subdivides the major variation captured by PC1 into three pathway activity states. Cluster 3 appears intermediate between the two extremes, suggesting the presence of transitional biological profiles.
-
+###### Diferences in pathway activity across clusters
 
 3. Differences in pathway activity across clusters
 
@@ -1497,129 +1537,6 @@ leiden_factor <- as.factor()
 ### PCA-based interpretation of pathway activity axes
 So far, we identified several distinct tumor types as potential candidates for further pathway activity analysis. In particular, LIHC and LAML showed consistent separation from other cancer types in both the UMAP embedding and hierarchical clustering. In addition, GBM, LGG, and UVM also appeared as potentially distinct groups that warranted further investigation. Therefore, we performed a principal component analysis (PCA) to investigate whether these cancer types exhibit distinct pathway activity patterns. Furthermore, PCA enabled the identification of specific pathways contributing to the separation of cancer types and potentially representing characteristic pathway hallmarks.
 
-#### PCA k-means
-```{r}
-group_vector <- as.factor(object) # eg. object = kmeans$cluster  
-```
-
-```{r}
-#create pca object
-pca <- prcomp(pathway_scores)
-```
-
-```{r}
-# create function for variance decomposition by selected group vs other groups
-variance_decomp_by_group_vs_rest <- function(group_vector, selected_group) {
-
-  n_pcs <- ncol(pca$x)
-
-  group_vs_rest <- as.factor(
-    ifelse(group_vector == selected_group,
-           as.character(selected_group),
-           "Other")
-  )
-
-  results <- data.frame(
-    PC = paste0("PC", 1:n_pcs),
-    p_value = NA,
-    R2 = NA
-  )
-
-  for (i in 1:n_pcs) {
-    model <- lm(pca$x[, i] ~ group_vs_rest)
-    a <- anova(model)
-
-    ss_model <- a[1, "Sum Sq"]
-    ss_total <- sum(a[, "Sum Sq"])
-
-    results$p_value[i] <- a[1, "Pr(>F)"]
-    results$R2[i] <- ss_model / ss_total
-  }
-
-  results <- results[order(results$R2, decreasing = TRUE), ]
-
-  return(results)
-}
-```
-
-```{r}
-# function for variance decomposition execution for all groups vs others
-variance_decomp <- function(group_vector) {
-
-top_pc_summary <- data.frame()
-
-for (group in levels(group_vector)) {
-  
-  res <- variance_decomp_by_group_vs_rest(
-    group_vector = group_vector,
-    selected_group = group
-  )
-  
-  top_pc_summary <- rbind(
-    top_pc_summary,
-    data.frame(
-      Group = group,
-      Top_PC = res$PC[1],
-      R2 = res$R2[1]
-    )
-  )
-}
-
-# order by R²
-top_pc_summary <- top_pc_summary[
-  order(top_pc_summary$R2, decreasing = TRUE),
-]
-
-# more space at bottom
-par(mar = c(6, 5, 4, 2))
-
-# aligned labels
-labels <- sprintf("%-8s %s",
-                  top_pc_summary$Group,
-                  top_pc_summary$Top_PC)
-
-# barplot
-barplot(top_pc_summary$R2 * 100,
-        names.arg = labels,
-        las = 2,
-        cex.names = 0.8,
-        ylab = "Variance explained (%)",
-        main = "Best separating PC for each group")
-}
-```
-
-```{r}
-# execute variance decomposition for group_vector
-variance_decomp(group_vector)
-```
-
-```{r}
-# PC plots for k means clustering
-
-par(mar = c(5, 5, 4, 10))
-
-plot(pca$x[,5],
-     pca$x[,4],
-     col = adjustcolor(as.numeric(group_vector), alpha.f = 1),
-     pch = 16,
-     cex = 1, #Punktgröße
-     xlab = "PC5",
-     ylab = "PC4",
-    # xlim = c(-10, 20), #Begrenzung der x-Achse
-     ylim = c(-15, 10),
-     main = "PCA: PC5 vs PC4")
-
-par(xpd = TRUE)
-
-legend("topright",
-       inset = c(-0.3, 0),
-       legend = levels(group_vector),
-       col = 1:length(levels(group_vector)),
-       pch = 16,
-       cex = 0.7,
-       ncol = 2)
-```
-
 #### PCA by tumor types
 
 ```{r}
@@ -1671,7 +1588,7 @@ To identify which PCs most strongly separate individual cancer types, we further
 
 ```{r}
 #execute variance decomposition for tumor types
-variance_decomp(tumor_types)
+variance_decomp_top(tumor_types)
 ```
 
 PC Plots PC5 und PC4
@@ -1748,3 +1665,69 @@ Result:
 a) LIHC wird durch die negativen Beiträge von PC4 abgetrennt -> negative Loadings von PC4 erkären LIHC Gruppierung (Cholesterol Synthese, Beta oxidation...)
 b) LAML wird durch die positiven Beiträge von PC5 abgetrennt -> positive Loadings von PC5 erklären LAML Gruppuierung (PI3K...)
 
+
+```{r}
+# PC1 loadings
+pc1_loadings <- pca_pan$rotation[, 1]
+
+# Most positive pathways
+head(
+  sort(pc1_loadings, decreasing = TRUE),
+  20
+)
+
+# Most negative pathways
+head(
+  sort(pc1_loadings, decreasing = FALSE),
+  20
+)
+```
+
+```{r, eval=FALSE}
+# Barplot for top positive and negative loadings
+par(mar = c(5, 25, 4, 2))
+
+barplot(
+  pc1_top,
+  horiz = TRUE,
+  las = 1,
+  cex.names = 0.5,
+  main = "Pathways contributing to PC1",
+  xlab = "PC1 loading"
+)
+
+abline(v = 0)
+```
+
+```{r, eval=FALSE}
+# Save plot as png
+png(
+  "PC1_Pathway_Loadings_k2.png",
+  width = 3500,
+  height = 2500,
+  res = 300
+)
+
+par(mar = c(5, 25, 4, 2))
+
+barplot(
+  pc1_top,
+  horiz = TRUE,
+  las = 1,
+  cex.names = 0.5,
+  main = "Pathways contributing to PC1",
+  xlab = "PC1 loading"
+)
+
+abline(v = 0)
+
+dev.off()
+```
+
+```{r, echo=FALSE, out.width='90%'}
+# Load the barplot
+setwd("~/Documents/topic02_team05")
+knitr::include_graphics("Pan_Cancer_&_THCA_clustering/Graphs Clustering/Pan Cancer Analysis/PC1_Pathway_Loadings_k2.png")
+```
+
+The strongest contributors to PC1 are pathways involved in proliferation, angiogenesis, apoptosis, and MAPK/EGFR signalling. These pathways account for much of the variation separating the samples in the PCA.
