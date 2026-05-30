@@ -6,8 +6,6 @@ output:
     code_folding: hide
 ---
 
-Todo heatmap auch mit allen samples statt nur mean values!
-
 ## Package Loading
 ```{r}
 library(umap)
@@ -16,6 +14,7 @@ library(factoextra)
 library(ggplot2)
 library(FNN)
 library(igraph)
+library(mclust)
 ```
 
 ## Data Loading
@@ -182,7 +181,7 @@ dev.off()
 # Load the plot
 knitr::include_graphics("umap_pan_cancer.png")
 ```
-The UMAP reveals several distinct cancer type clusters together with larger overlapping neighborhood regions. Tumor types such as LAML, LIHC, and LGG form clearly separated regions, suggesting highly distinct pathway activity profiles. In contrast, THCA clusters closer to the central neighborhood of multiple cancer types, indicating more shared pathway activity patterns.
+The UMAP reveals several distinct cancer type clusters together with larger overlapping neighborhood regions. Tumor types such as LAML, LIHC, and LGG form clearly separated regions, suggesting highly distinct pathway activity profiles. Where LGG shows a close neighborhood to GBM. In contrast, THCA clusters closer to the central neighborhood of multiple cancer types, indicating more shared pathway activity patterns.
 
 #### Hierarchical Clustering
 Further we performed hierarchical clustering for each cancer type and pathway. The average pathway score was calculated across all samples of each cancer type.
@@ -453,13 +452,7 @@ table(kmeans_pan_7$cluster)
 ARI analysis was performed to assess how strongly the higher-resolution clustering solutions (k = 5–7) agreed with the dominant k = 2 and k = 3 structures.
 
 ```{r}
-install.packages("mclust")
-```
-
-
-```{r}
 # Comparison with k=2
-library(mclust)
 
 # k=6
 adjustedRandIndex(
@@ -585,10 +578,59 @@ saveRDS(kmeans_pan_k6_df, file = "Pan_Cancer_&_THCA_clustering/PanCancer_KMeans6
 ```
 
 
-##### Analysis of clusters for different k
-The clusters for k=2 and k=3 were analysed in three parts: 
+##### Creating PCA for visualizing the clusters by PCA
+```{r}
+#create pca object
+pca <- prcomp(pathway_scores)
 
-1. Distribution of cancer types within the clusters in percent
+# create function for plotting k means by PCA
+plot_kmeans <- function () {
+par(mar = c(5, 5, 4, 10))
+
+plot(pca$x[,1],
+     pca$x[,2],
+     col = adjustcolor(as.numeric(group_vector), alpha.f = 1),
+     pch = 16,
+     cex = 1, #Punktgröße
+     xlab = "PC1",
+     ylab = "PC2",
+     xlim = c(-20, 55), #Begrenzung der x-Achse
+    # ylim = c(-15, 10),
+     main = "PCA: PC1 vs PC2")
+
+par(xpd = TRUE)
+
+legend("topright",
+       inset = c(-0.3, 0),
+       legend = levels(group_vector),
+       col = 1:length(levels(group_vector)),
+       pch = 16,
+       cex = 0.7,
+       ncol = 2)
+}
+
+# PC plot for k=2  clustering
+#group_vector <- as.factor(kmeans_pan_2$cluster) # eg. object = kmeans$cluster 
+
+# PC plot for k=3  clustering
+#group_vector <- as.factor(kmeans_pan_3$cluster) # eg. object = kmeans$cluster  
+
+# PC plot for k=6 clustering
+#group_vector <- as.factor(kmeans_pan_6$cluster) # eg. object = kmeans$cluster  
+
+
+```
+
+##### Analysis of clusters for different k
+The clusters for k=2, k=3 and k=6 were analysed in two parts:
+
+###### Distribution of cancer types within the clusters in percent
+First we looked at the distribution of cancer types across all clusters. To see if tumor types can be assigned to specific k means clusters.
+
+```{r, echo=FALSE}
+group_vector <- as.factor(kmeans_pan_2$cluster) # eg. object = kmeans$cluster 
+plot_kmeans()
+```
 
 ```{r}
 # Distribution (percent) of Cancer Types within clusters k = 2
@@ -598,15 +640,27 @@ cluster_table <- table(
   kmeans_pan_k2_df$cancer_type_abbreviation
 )
 
-round(
+cluster_table <- round(
   prop.table(cluster_table, margin = 2) * 100,
   1
 )
+
+cluster_table <- cluster_table[
+  ,
+  order(cluster_table["1", ], decreasing = TRUE)
+]
+
+cluster_table
 ```
 
-The two-cluster solution suggests that several cancer types are relatively homogeneous and are predominantly assigned to one cluster. For example, BRCA (89.9%), CESC (84.3%), ESCA (96.7%), GBM (91.5%), LUAD (88.2%), and LUSC (94.6%) are mainly found in Cluster 2. In contrast, LIHC (88.9%), ACC (80.5%), and KICH (80.3%) are primarily assigned to Cluster 1.
+The two-cluster solution suggests that several cancer types are relatively homogeneous and are predominantly assigned to one cluster. For example, ESCA (96.7%), LUSC (94.6%), GBM (91.5%), LGG (90.2%), BRCA (89.9%) and LAML (89.0%) are mainly found in Cluster 2. In contrast, LIHC (88.9%), UVM (84.8%), ACC (80.5%) and KICH (80.3%) are primarily assigned to Cluster 1.
 
 However, some cancer types are distributed more evenly between the two clusters. For example, THCA consists of approximately 28.7% Cluster 1 and 71.3% Cluster 2 samples, indicating substantial intra-tumor heterogeneity. This suggests that THCA samples do not form a single homogeneous group but may contain biologically distinct subpopulations.
+
+```{r, echo=FALSE}
+group_vector <- as.factor(kmeans_pan_3$cluster) # eg. object = kmeans$cluster 
+plot_kmeans()
+```
 
 ```{r}
 # Distribution (percent) of Cancer Types within clusters k = 3
@@ -616,19 +670,32 @@ cluster_table <- table(
   kmeans_pan_k3_df$cancer_type_abbreviation
 )
 
-round(
+cluster_table <- round(
   prop.table(cluster_table, margin = 2) * 100,
   1
 )
-```
 
-The three-cluster solution reveals additional heterogeneity that is hidden in the two-cluster model. Several cancer types are now distributed across all three clusters rather than being dominated by a single cluster.
+cluster_table <- cluster_table[
+  ,
+  order(cluster_table["1", ], decreasing = TRUE)
+]
+
+cluster_table
+```
+The three-cluster solution reveals additional heterogeneity that is hidden in the two-cluster model. Several cancer types are now distributed across all three clusters rather than being dominated by a single cluster. Interestingly, ESCA (0.0%), LUSC (1.2%) and LGG (2.1%), now show lower fractions nearly zero within cluster 1, while their major part of samples are located within cluster 2. Consistently to the k=2 solution, samples from UVM (73.4%) and LIHC (68.4%) remain mostly located within cluster 1 as well as nearly zero within cluster 2.
+
+Some cancer types like PCPG (69.2%), ACC (57.2%) and THCA (54.1%) now assign dominantly to cluster 3 in middle of the of the other clusters.
 
 For THCA, samples are divided into Cluster 1 (10.4%), Cluster 2 (35.5%), and Cluster 3 (54.1%). The majority of THCA samples belong to Cluster 3, while substantial fractions are assigned to Clusters 1 and 2. This pattern suggests the presence of multiple molecular subgroups within THCA.
 
 A similar distribution can be observed for BRCA, PRAD, SKCM, and several other tumor types, indicating that these cancers exhibit considerable biological heterogeneity. In contrast, some cancer types remain strongly associated with a single cluster, suggesting more homogeneous pathway activity profiles.
 
 Overall, the k = 3 solution captures additional structure within the data and may better reflect biologically distinct pathway activity states than the simpler two-cluster model.
+
+```{r, echo=FALSE}
+group_vector <- as.factor(kmeans_pan_6$cluster) # eg. object = kmeans$cluster 
+plot_kmeans()
+```
 
 ```{r}
 # Distribution (percent) of Cancer Types within clusters k = 6
@@ -638,293 +705,30 @@ cluster_table <- table(
   kmeans_pan_k6_df$cancer_type_abbreviation
 )
 
-round(
+cluster_table <- round(
   prop.table(cluster_table, margin = 2) * 100,
   1
 )
-```
-The k = 6 clustering revealed more refined pathway activity patterns across tumor types compared to k = 2 or k = 3. Several cancer types showed strong enrichment in specific clusters, while others remained distributed across multiple clusters, indicating biological heterogeneity within tumor entities.
 
-2. PCA: Visualisation of cancer type distribution & pathways contributing to the explained variance of the first primary component
-
-###### Visualisation by PCA
-First for k=2:
-```{r}
-group_vector <- as.factor(kmeans_pan_2$cluster) # eg. object = kmeans$cluster  
-```
-
-```{r}
-#create pca object
-pca <- prcomp(pathway_scores)
-```
-
-```{r}
-# create function for variance decomposition by selected group vs other groups
-variance_decomp_by_group_vs_rest <- function(group_vector, selected_group) {
-
-  n_pcs <- ncol(pca$x)
-
-  group_vs_rest <- as.factor(
-    ifelse(group_vector == selected_group,
-           as.character(selected_group),
-           "Other")
-  )
-
-  results <- data.frame(
-    PC = paste0("PC", 1:n_pcs),
-    p_value = NA,
-    R2 = NA
-  )
-
-  for (i in 1:n_pcs) {
-    model <- lm(pca$x[, i] ~ group_vs_rest)
-    a <- anova(model)
-
-    ss_model <- a[1, "Sum Sq"]
-    ss_total <- sum(a[, "Sum Sq"])
-
-    results$p_value[i] <- a[1, "Pr(>F)"]
-    results$R2[i] <- ss_model / ss_total
-  }
-
-  results <- results[order(results$R2, decreasing = TRUE), ]
-
-  return(results)
-}
-```
-
-```{r}
-# create table for variance decomposition of all groups
-variance_decomp_table <- function(group_vector) {
-
-    output_table <- data.frame()
-
-  for (group in levels(group_vector)) {
-
-    res <- variance_decomp_by_group_vs_rest(
-      group_vector = group_vector,
-      selected_group = group
-    )
-
-    top_res <- res[1:3, ]
-
-    output_table <- rbind(
-      output_table,
-      data.frame(
-        Group = group,
-        PC_1 = top_res$PC[1],
-        R2_1 = round(top_res$R2[1], 3),
-        PC_2 = top_res$PC[2],
-        R2_2 = round(top_res$R2[2], 3),
-        PC_3 = top_res$PC[3],
-        R2_3 = round(top_res$R2[3], 3)
-      )
-    )
-  }
-
-  return(output_table)
-}
-```
-
-```{r}
-# function for variance decomposition execution for all groups vs others
-variance_decomp_top <- function(group_vector) {
-
-top_pc_summary <- data.frame()
-
-for (group in levels(group_vector)) {
-  
-  res <- variance_decomp_by_group_vs_rest(
-    group_vector = group_vector,
-    selected_group = group
-  )
-  
-  top_pc_summary <- rbind(
-    top_pc_summary,
-    data.frame(
-      Group = group,
-      Top_PC = res$PC[1],
-      R2 = res$R2[1]
-    )
-  )
-}
-
-# order by R²
-top_pc_summary <- top_pc_summary[
-  order(top_pc_summary$R2, decreasing = TRUE),
+cluster_table <- cluster_table[
+  ,
+  order(cluster_table["1", ], decreasing = TRUE)
 ]
 
-# more space at bottom
-par(mar = c(6, 5, 4, 2))
-
-# aligned labels
-labels <- sprintf("%-8s %s",
-                  top_pc_summary$Group,
-                  top_pc_summary$Top_PC)
-
-# barplot
-barplot(top_pc_summary$R2 * 100,
-        names.arg = labels,
-        las = 2,
-        cex.names = 0.8,
-        ylab = "Variance explained (%)",
-        main = "Best separating PC for each group")
-}
+cluster_table
 ```
+The k = 6 clustering revealed more refined pathway activity patterns across tumor types compared to k = 2 or k = 3. Several cancer types showed strong enrichment in specific clusters, while others remained distributed across multiple clusters, indicating biological heterogeneity within tumor entities. 
 
-```{r}
-# execute variance decomposition for group_vector
-variance_decomp_table(group_vector)
-```
+Interestingly, clustering by k=6 showed separation on a second axis Principle Component (PC) 2, specifically the two clusters 1 and 5. For example LAML (74.0%) and CESC (61.4%) were mostly assigned to cluster 1, whereas LGG (66.1%), KIRC (56.5%), PAAD (53.0%) and THCA (51.8%) majorly contain there samples within cluster 5.
 
-```{r}
-# PC plots for k means clustering
+Taken together, the k-means clustering analyses revealed both homogeneous and heterogeneous pathway activity patterns across cancer types. Several tumor entities, including LIHC, UVM, LAML, LGG, and ESCA, showed strong enrichment within specific clusters across different k values, indicating relatively distinct and homogeneous pathway activity programs. In contrast, tumor types such as THCA, BRCA, PRAD, and SKCM were consistently distributed across multiple clusters, suggesting substantial intra-tumor heterogeneity and the presence of biologically distinct subgroups.
 
-par(mar = c(5, 5, 4, 10))
+Increasing the number of clusters from k = 2 to k = 3 and k = 6 uncovered additional structure that was not visible in the simpler clustering solutions. While the k = 2 model mainly separated tumors along a dominant global pathway activity axis, higher k values revealed more refined pathway states and highlighted secondary sources of variation. In particular, the k = 6 solution identified clusters associated with separation along PC2, distinguishing tumor types such as LAML and CESC from LGG, KIRC, PAAD, and THCA. These observations suggest that pathway activity patterns are organized both along broad pan-cancer gradients and along more specific biological programs that become apparent at higher clustering resolutions.
 
-plot(pca$x[,1],
-     pca$x[,2],
-     col = adjustcolor(as.numeric(group_vector), alpha.f = 1),
-     pch = 16,
-     cex = 1, #Punktgröße
-     xlab = "PC1",
-     ylab = "PC2",
-     xlim = c(-20, 55), #Begrenzung der x-Achse
-    # ylim = c(-15, 10),
-     main = "PCA: PC1 vs PC2")
-
-par(xpd = TRUE)
-
-legend("topright",
-       inset = c(-0.3, 0),
-       legend = levels(group_vector),
-       col = 1:length(levels(group_vector)),
-       pch = 16,
-       cex = 0.7,
-       ncol = 2)
-```
-
-
-Now for k=3: 
-```{r}
-group_vector <- as.factor(kmeans_pan_3$cluster) # eg. object = kmeans$cluster  
-```
-
-```{r}
-# execute variance decomposition for group_vector
-variance_decomp_table(group_vector)
-```
-
-```{r}
-# PC plots for k means clustering
-
-par(mar = c(5, 5, 4, 10))
-
-plot(pca$x[,1],
-     pca$x[,2],
-     col = adjustcolor(as.numeric(group_vector), alpha.f = 1),
-     pch = 16,
-     cex = 1, #Punktgröße
-     xlab = "PC1",
-     ylab = "PC2",
-     xlim = c(-20, 55), #Begrenzung der x-Achse
-    # ylim = c(-15, 10),
-     main = "PCA: PC1 vs PC2")
-
-par(xpd = TRUE)
-
-legend("topright",
-       inset = c(-0.3, 0),
-       legend = levels(group_vector),
-       col = 1:length(levels(group_vector)),
-       pch = 16,
-       cex = 0.7,
-       ncol = 2)
-```
-
-know for k=6
-```{r}
-group_vector <- as.factor(kmeans_pan_6$cluster) # eg. object = kmeans$cluster  
-```
-
-```{r}
-# execute variance decomposition for group_vector
-variance_decomp_table(group_vector)
-```
-
-```{r}
-# PC plots for k means clustering
-
-par(mar = c(5, 5, 4, 10))
-
-plot(pca$x[,1],
-     pca$x[,2],
-     col = adjustcolor(as.numeric(group_vector), alpha.f = 1),
-     pch = 16,
-     cex = 1, #Punktgröße
-     xlab = "PC1",
-     ylab = "PC2",
-     xlim = c(-20, 55), #Begrenzung der x-Achse
-     #ylim = c(-15, 10),
-     main = "PCA: PC1 vs PC2")
-
-par(xpd = TRUE)
-
-legend("topright",
-       inset = c(-0.3, 0),
-       legend = levels(group_vector),
-       col = 1:length(levels(group_vector)),
-       pch = 16,
-       cex = 0.7,
-       ncol = 2)
-```
-
-This showed one outlier which was further analysed. 
-
-```{r}
-which.max(pca_df$PC1)
-
-pca_df[which.max(pca_df$PC1), ]
-```
-```{r}
-summary(pca_df$PC1)
-
-boxplot(pca_df$PC1)
-```
-
-Since the outlier could be the only reason for the high explained variance of PC1, the variances with and without the outlier were compared. 
-
-```{r}
-# PCA without outlier
-pan_cancer_no_outlier <- pan_cancer[
-  rownames(pan_cancer) != "TCGA-25-1870-01",
-]
-
-pca_no_outlier <- prcomp(
-  pan_cancer_no_outlier,
-  center = TRUE,
-  scale. = TRUE
-)
-```
-
-```{r}
-# With outlier
-variance_with <- pca_pan$sdev^2 / sum(pca_pan$sdev^2)
-
-# Without outlier
-variance_without <- pca_no_outlier$sdev^2 / sum(pca_no_outlier$sdev^2)
-
-variance_with[1:5]
-variance_without[1:5]
-```
-Repeating the PCA after removing this sample resulted in nearly identical variance explained by the first principal components, indicating that the overall PCA structure was robust and not driven by a single outlier.
-The analysis was continued by identifying the pathways which make up PC1. 
-
-results:
+muss noch in die summary rein:
 The PCA indicates that the k = 3 solution subdivides the major variation captured by PC1 into three pathway activity states. Cluster 3 appears intermediate between the two extremes, suggesting the presence of transitional biological profiles.
-###### Diferences in pathway activity across clusters
 
-3. Differences in pathway activity across clusters
+###### Diferences in pathway activity across clusters
 
 For k=2:
 To identify pathways differentiating the two K-means clusters, the mean pathway activity was calculated for each pathway within each cluster. For every pathway, the difference between the average score in Cluster 2 and Cluster 1 was then computed. Pathways with the largest positive differences were considered enriched in Cluster 2, whereas pathways with the largest negative differences were considered enriched in Cluster 1. These differences were visualized using a bar plot showing the pathways that most strongly distinguish the two clusters.
@@ -1316,6 +1120,7 @@ The differential pathway analysis of the k = 6 clustering solution revealed exte
 
 While the k = 6 clustering provided a more detailed subdivision of the samples, the k = 3 solution may better represent the major global pathway activity patterns across tumors. The additional clusters observed at k = 6 likely capture finer layers of biological heterogeneity within these broader groups.
 
+
 #### Leiden Clustering
 To complement the K-means analysis, Leiden clustering was applied. Leiden is a graph-based clustering method that identifies groups of samples based on their similarity network. Unlike K-means, it does not rely on spherical cluster shapes and is well suited for detecting complex biological structures in high-dimensional data.
 
@@ -1437,7 +1242,7 @@ leiden_df <- data.frame(
 head(leiden_df)
 ```
 
-##### Visualisation using PCA
+###### Visualisation using PCA
 
 ```{r}
 pca_df$leiden_cluster <- factor(
@@ -1464,7 +1269,7 @@ ggplot(
   )
 ```
 
-##### Analysis of Leiden Clustering
+###### Analysis of Leiden Clustering
 
 First, the Leiden clusters were compared to the previously identified k-means clusters using ARI.
 
@@ -1873,9 +1678,11 @@ ggsave(
 
 The differential pathway analysis of the Leiden communities revealed distinct cluster-specific pathway signatures involving DNA damage response, metabolic regulation, angiogenesis, autophagy, epithelial–mesenchymal transition and chromatin-associated processes. These findings suggest that Leiden clustering captures biologically meaningful local pathway activity communities that extend beyond broad cancer type classification. Compared to k-means clustering, Leiden appears to identify finer subdivisions within broader global pathway activity states, highlighting additional layers of pan-cancer heterogeneity.
 
-##### Clustering Summary 
+#### Clustering Summary 
 
-Hierarchical clustering revealed several major groups of samples with distinct pathway activity profiles, suggesting the presence of biologically meaningful structure within the pan-cancer dataset. K-means clustering identified an optimal solution of k = 2 based on the silhouette score, separating samples primarily along a major pathway activity gradient. However, the PCA visualization suggested that this separation represented a relatively continuous transition rather than two completely distinct groups. A secondary solution with k = 3 further subdivided this gradient into broader pathway activity states, while the k = 6 solution revealed additional substructure and more distinct cluster-specific pathway signatures. Differential pathway analysis showed that several of the k = 6 clusters were characterized by significant differences in pathways related to DNA damage response, cell cycle regulation, metabolism and apoptosis, indicating finer layers of biological heterogeneity within the broader k = 3 groups.
+Hierarchical clustering revealed several major groups of samples with distinct pathway activity profiles, suggesting the presence of biologically meaningful structure within the pan-cancer dataset.
+
+K-means clustering identified an optimal solution of k = 2 based on the silhouette score, separating samples primarily along a major pathway activity gradient. However, the PCA visualization suggested that this separation represented a relatively continuous transition rather than two completely distinct groups. A secondary solution with k = 3 further subdivided this gradient into broader pathway activity states, while the k = 6 solution revealed additional substructure and more distinct cluster-specific pathway signatures. Differential pathway analysis showed that several of the k = 6 clusters were characterized by significant differences in pathways related to DNA damage response, cell cycle regulation, metabolism and apoptosis, indicating finer layers of biological heterogeneity within the broader k = 3 groups.
 
 Leiden clustering provided an even higher-resolution view of the dataset and identified 13 communities with distinct activity patterns in pathways related to chromatin remodeling, histone modification, DNA damage response, PI3K signaling, angiogenesis, YAP1-associated signaling and fatty acid metabolism. Several Leiden communities shared similar profiles and grouped together in the hierarchical clustering dendrogram, suggesting that they represent finer subdivisions of broader biological states already captured by K-means.
 
@@ -1893,6 +1700,163 @@ leiden_factor <- as.factor()
 ### PCA-based interpretation of pathway activity axes
 So far, we identified several distinct tumor types as potential candidates for further pathway activity analysis. In particular, LIHC and LAML showed consistent separation from other cancer types in both the UMAP embedding and hierarchical clustering. In addition, GBM, LGG, and UVM also appeared as potentially distinct groups that warranted further investigation. Therefore, we performed a principal component analysis (PCA) to investigate whether these cancer types exhibit distinct pathway activity patterns. Furthermore, PCA enabled the identification of specific pathways contributing to the separation of cancer types and potentially representing characteristic pathway hallmarks.
 
+#### PCA variance decomp functions:
+```{r}
+# create function for variance decomposition by selected group vs other groups
+variance_decomp_by_group_vs_rest <- function(group_vector, selected_group) {
+
+  n_pcs <- ncol(pca$x)
+
+  group_vs_rest <- as.factor(
+    ifelse(group_vector == selected_group,
+           as.character(selected_group),
+           "Other")
+  )
+
+  results <- data.frame(
+    PC = paste0("PC", 1:n_pcs),
+    p_value = NA,
+    R2 = NA
+  )
+
+  for (i in 1:n_pcs) {
+    model <- lm(pca$x[, i] ~ group_vs_rest)
+    a <- anova(model)
+
+    ss_model <- a[1, "Sum Sq"]
+    ss_total <- sum(a[, "Sum Sq"])
+
+    results$p_value[i] <- a[1, "Pr(>F)"]
+    results$R2[i] <- ss_model / ss_total
+  }
+
+  results <- results[order(results$R2, decreasing = TRUE), ]
+
+  return(results)
+}
+```
+
+```{r}
+# create table for variance decomposition of all groups
+variance_decomp_table <- function(group_vector) {
+
+    output_table <- data.frame()
+
+  for (group in levels(group_vector)) {
+
+    res <- variance_decomp_by_group_vs_rest(
+      group_vector = group_vector,
+      selected_group = group
+    )
+
+    top_res <- res[1:3, ]
+
+    output_table <- rbind(
+      output_table,
+      data.frame(
+        Group = group,
+        PC_1 = top_res$PC[1],
+        R2_1 = round(top_res$R2[1], 3),
+        PC_2 = top_res$PC[2],
+        R2_2 = round(top_res$R2[2], 3),
+        PC_3 = top_res$PC[3],
+        R2_3 = round(top_res$R2[3], 3)
+      )
+    )
+  }
+
+  return(output_table)
+}
+```
+
+```{r}
+# function for variance decomposition execution for all groups vs others
+variance_decomp_top <- function(group_vector) {
+
+top_pc_summary <- data.frame()
+
+for (group in levels(group_vector)) {
+  
+  res <- variance_decomp_by_group_vs_rest(
+    group_vector = group_vector,
+    selected_group = group
+  )
+  
+  top_pc_summary <- rbind(
+    top_pc_summary,
+    data.frame(
+      Group = group,
+      Top_PC = res$PC[1],
+      R2 = res$R2[1]
+    )
+  )
+}
+
+# order by R²
+top_pc_summary <- top_pc_summary[
+  order(top_pc_summary$R2, decreasing = TRUE),
+]
+
+# more space at bottom
+par(mar = c(6, 5, 4, 2))
+
+# aligned labels
+labels <- sprintf("%-8s %s",
+                  top_pc_summary$Group,
+                  top_pc_summary$Top_PC)
+
+# barplot
+barplot(top_pc_summary$R2 * 100,
+        names.arg = labels,
+        las = 2,
+        cex.names = 0.8,
+        ylab = "Variance explained (%)",
+        main = "Best separating PC for each group")
+}
+```
+
+
+#### outlier analysis 
+This showed one outlier which was further analysed. there are to now because of plot cropping out two outliers
+
+```{r}
+which.max(pca_df$PC1)
+
+pca_df[which.max(pca_df$PC1), ]
+```
+```{r}
+summary(pca_df$PC1)
+
+boxplot(pca_df$PC1)
+```
+
+Since the outlier could be the only reason for the high explained variance of PC1, the variances with and without the outlier were compared. 
+
+```{r}
+# PCA without outlier
+pan_cancer_no_outlier <- pan_cancer[
+  rownames(pan_cancer) != "TCGA-25-1870-01",
+]
+
+pca_no_outlier <- prcomp(
+  pan_cancer_no_outlier,
+  center = TRUE,
+  scale. = TRUE
+)
+```
+
+```{r}
+# With outlier
+variance_with <- pca_pan$sdev^2 / sum(pca_pan$sdev^2)
+
+# Without outlier
+variance_without <- pca_no_outlier$sdev^2 / sum(pca_no_outlier$sdev^2)
+
+variance_with[1:5]
+variance_without[1:5]
+```
+Repeating the PCA after removing this sample resulted in nearly identical variance explained by the first principal components, indicating that the overall PCA structure was robust and not driven by a single outlier.
+The analysis was continued by identifying the pathways which make up PC1. 
 #### PCA by tumor types
 
 ```{r}
