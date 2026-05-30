@@ -309,12 +309,13 @@ As expected, the first principal component accounted for the largest proportion 
 #### outlier analysis 
 This showed one outlier which was further analysed. there are to now because of plot cropping out two outliers
 
-```{r}
+```{r, eval=FALSE}
 which.max(pca_df$PC1)
 
 pca_df[which.max(pca_df$PC1), ]
 ```
-```{r}
+
+```{r, eval=FALSE}
 summary(pca_df$PC1)
 
 boxplot(pca_df$PC1)
@@ -322,7 +323,7 @@ boxplot(pca_df$PC1)
 
 Since the outlier could be the only reason for the high explained variance of PC1, the variances with and without the outlier were compared. 
 
-```{r}
+```{r, eval=FALSE}
 # PCA without outlier
 pan_cancer_no_outlier <- pan_cancer[
   rownames(pan_cancer) != "TCGA-25-1870-01",
@@ -335,7 +336,7 @@ pca_no_outlier <- prcomp(
 )
 ```
 
-```{r}
+```{r eval=FALSE}
 # With outlier
 variance_with <- pca_pan$sdev^2 / sum(pca_pan$sdev^2)
 
@@ -1394,20 +1395,11 @@ To complement the K-means analysis, Leiden clustering was applied. Leiden is a g
 
 ##### Preparation of PCs
 
-```{r}
-# Check how much variance is explained by the first 20 principal components
-variance_explained <- pca_pan$sdev^2 / sum(pca_pan$sdev^2)
-
-cumulative_variance <- cumsum(variance_explained)
-
-cumulative_variance[20]
-```
-
 The first 20 principal components were selected for Leiden clustering. Together, they captured the majority of the variance in the pathway activity data while reducing dimensionality and noise prior to graph construction.
 
 ```{r}
 # PCA coordinates for Leiden clustering 
-pcs <- pca_pan$x[, 1:20]
+pcs <- pca$x[, 1:20]
 
 # Check dimensions
 dim(pcs)
@@ -1511,6 +1503,10 @@ head(leiden_df)
 ```
 
 ###### Visualisation using PCA
+
+```{r}
+pca_df <- as.data.frame(pca$x)
+```
 
 ```{r}
 pca_df$leiden_cluster <- factor(
@@ -1962,7 +1958,7 @@ Taken together, all clustering approaches consistently indicated that pathway ac
 #### PC Loading Analysis
 
 Analyse von PC5 und PC4
-```{r}
+```{r, eval=FALSE}
 get_PC_loadings <- function(PC){
 
 pc_loadings <- pca$rotation[,PC]
@@ -2006,7 +2002,7 @@ a) LIHC wird durch die negativen Beiträge von PC4 abgetrennt -> negative Loadin
 b) LAML wird durch die positiven Beiträge von PC5 abgetrennt -> positive Loadings von PC5 erklären LAML Gruppuierung (PI3K...)
 
 
-```{r}
+```{r, eval=FALSE}
 # PC1 loadings
 pc1_loadings <- pca_pan$rotation[, 1]
 
