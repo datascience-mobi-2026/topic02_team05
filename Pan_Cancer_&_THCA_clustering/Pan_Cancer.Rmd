@@ -15,6 +15,8 @@ library(ggplot2)
 library(FNN)
 library(igraph)
 library(mclust)
+library(dplyr)
+library(stringr)
 ```
 
 ## Data Loading
@@ -275,44 +277,281 @@ abline(h = 11,
 ```
 The dendrogram was cut at a height of 11, where major branches still showed substantial separation. This resulted in six major clusters. One large cluster contained the majority of cancer types, including LGG and GBM. Interestingly, while LGG and GBM formed highly isolated regions in the UMAP embedding, hierarchical clustering suggests that their global pathway activity profiles still retain similarities to the broader group of cancer types. This highlights the different structural aspects captured by local UMAP neighborhoods and global hierarchical clustering. Furthermore, LAML, DLBC, LIHC, and UVM, as well as a smaller group of three cancer types, were separated by long branch lengths, indicating highly distinct global pathway activity patterns. This observation further supports the distinct clustering of LIHC and LAML observed in the UMAP embedding.
 
-```{r, fig.width=12,fig.height=25,out.width='100%'}
-setwd("~/Documents/topic02_team05")
+#### PCA-based interpretation of global pathway activity axes
+So far, we identified several distinct tumor types as potential candidates for further pathway activity analysis. In particular, LIHC and LAML showed consistent separation from other cancer types in both the UMAP embedding and hierarchical clustering. In addition, GBM, LGG, and UVM also appeared as potentially distinct groups that warranted further investigation. Therefore, we performed a principal component analysis (PCA) to investigate whether these cancer types exhibit distinct pathway activity patterns. Furthermore, PCA enabled the identification of specific pathways contributing to the separation of cancer types and potentially representing characteristic pathway hallmarks.
 
-# Annotation dataframe
-annotation_df <- data.frame(
-  Cancer_Type = tumor_types
-)
+```{r}
+#create pca object
+pca <- prcomp(pathway_scores)
+```
 
-rownames(annotation_df) <- rownames(pathway_scores)
+First, we investigated the distribution of explained variance across the calculated principal components (PCs).
 
-# Correlation distance between samples
-row_dist <- as.dist(
-  1 - cor(t(pathway_scores),
-          method = "pearson")
-)
+```{r}
+explained_var <- (pca$sdev^2) / sum(pca$sdev^2)
 
-# Correlation distance between pathways
-col_dist <- as.dist(
-  1 - cor(pathway_scores,
-          method = "pearson")
-)
+bp <- barplot(explained_var[1:10],
+              names.arg = paste0("PC", 1:10),
+              ylab = "Proportion of Variance Explained",
+              xlab = "Principal Components",
+              main = "Explained Variance of First 10 PCs",
+              ylim = c(0, max(explained_var[1:10]) * 1.2))
+text(x = bp,
+     y = explained_var[1:10],
+     labels = paste0(round(explained_var[1:10] * 100, 1), "%"),
+     pos = 3,
+     cex = 0.8)
 
-# Heatmap
-pheatmap(
-  pathway_scores,
-  scale = "none",
-  clustering_distance_rows = row_dist,
-  clustering_distance_cols = col_dist,
-  clustering_method = "average",
-  annotation_row = annotation_df,
-  show_rownames = FALSE,
-  show_colnames = FALSE,
-  main = "Samples clustered by pathway activity"
+```
+As expected, the first principal component accounted for the largest proportion of global variance, explaining more than 59% of the total variance in the pathway activity data. In contrast, all remaining PCs each explained less than 10% of the total variance.
+
+
+#### outlier analysis 
+This showed one outlier which was further analysed. there are to now because of plot cropping out two outliers
+
+```{r}
+which.max(pca_df$PC1)
+
+pca_df[which.max(pca_df$PC1), ]
+```
+```{r}
+summary(pca_df$PC1)
+
+boxplot(pca_df$PC1)
+```
+
+Since the outlier could be the only reason for the high explained variance of PC1, the variances with and without the outlier were compared. 
+
+```{r}
+# PCA without outlier
+pan_cancer_no_outlier <- pan_cancer[
+  rownames(pan_cancer) != "TCGA-25-1870-01",
+]
+
+pca_no_outlier <- prcomp(
+  pan_cancer_no_outlier,
+  center = TRUE,
+  scale. = TRUE
 )
 ```
 
+```{r}
+# With outlier
+variance_with <- pca_pan$sdev^2 / sum(pca_pan$sdev^2)
+
+# Without outlier
+variance_without <- pca_no_outlier$sdev^2 / sum(pca_no_outlier$sdev^2)
+
+variance_with[1:5]
+variance_without[1:5]
+```
+Repeating the PCA after removing this sample resulted in nearly identical variance explained by the first principal components, indicating that the overall PCA structure was robust and not driven by a single outlier.
+The analysis was continued by identifying the pathways which make up PC1. 
+#### PCA by tumor types
+
+
+
+
+#### Variance Decomposition
+
+Understanding the explained variance of the PCs is important for evaluating their relevance for pathway interpretation. However, it remained unclear which PCs were most informative for distinguishing between different cancer types. To identify the most relevant PCs, we performed a variance decomposition using linear regression models, testing how strongly each principal component was associated with cancer type.
+
+The regression model aims to quantify how much variance of each PC can be explained by differences between cancer type group means. To illustrate this principle, the following boxplot shows the distribution of PC values across all samples grouped by cancer type for PC5. PCs in which cancer type group means differ strongly from the global mean, while showing relatively low within-group variance, explain a larger proportion of variance by cancer type.
+
+```{r}
+boxplot(pca$x[,5] ~ tumor_types,
+        las = 2,
+        ylab = "PC5",
+        xlab = "Tumor type",
+        main = "PC5 by tumor type")
+```
+
+Interestingly, PC5 strongly separated LAML from the remaining cancer types, indicating a highly distinct pathway activity profile associated with this component.
+
+To identify which PCs most strongly separate individual cancer types, we further refined the regression model by performing a one-vs-rest variance decomposition. For each cancer type, samples were grouped into the selected cancer type versus all remaining tumor types. This approach enabled the identification of PCs that specifically distinguish individual cancer types from the broader pan-cancer background.
+
+```{r}
+# create function for variance decomposition by selected group vs other groups
+variance_decomp_by_group_vs_rest <- function(group_vector, selected_group) {
+
+  n_pcs <- ncol(pca$x)
+
+  group_vs_rest <- as.factor(
+    ifelse(group_vector == selected_group,
+           as.character(selected_group),
+           "Other")
+  )
+
+  results <- data.frame(
+    PC = paste0("PC", 1:n_pcs),
+    p_value = NA,
+    R2 = NA
+  )
+
+  for (i in 1:n_pcs) {
+    model <- lm(pca$x[, i] ~ group_vs_rest)
+    a <- anova(model)
+
+    ss_model <- a[1, "Sum Sq"]
+    ss_total <- sum(a[, "Sum Sq"])
+
+    results$p_value[i] <- a[1, "Pr(>F)"]
+    results$R2[i] <- ss_model / ss_total
+  }
+
+  results <- results[order(results$R2, decreasing = TRUE), ]
+
+  return(results)
+}
+```
+
+```{r}
+# create table for variance decomposition of all groups
+variance_decomp_table <- function(group_vector) {
+
+    output_table <- data.frame()
+
+  for (group in levels(group_vector)) {
+
+    res <- variance_decomp_by_group_vs_rest(
+      group_vector = group_vector,
+      selected_group = group
+    )
+
+    top_res <- res[1:3, ]
+
+    output_table <- rbind(
+      output_table,
+      data.frame(
+        Group = group,
+        PC_1 = top_res$PC[1],
+        R2_1 = round(top_res$R2[1], 3),
+        PC_2 = top_res$PC[2],
+        R2_2 = round(top_res$R2[2], 3),
+        PC_3 = top_res$PC[3],
+        R2_3 = round(top_res$R2[3], 3)
+      )
+    )
+  }
+
+  return(output_table)
+}
+```
+
+```{r}
+# function for variance decomposition execution for all groups vs others
+variance_decomp_top <- function(group_vector) {
+
+top_pc_summary <- data.frame()
+
+for (group in levels(group_vector)) {
+  
+  res <- variance_decomp_by_group_vs_rest(
+    group_vector = group_vector,
+    selected_group = group
+  )
+  
+  top_pc_summary <- rbind(
+    top_pc_summary,
+    data.frame(
+      Group = group,
+      Top_PC = res$PC[1],
+      R2 = res$R2[1]
+    )
+  )
+}
+
+# order by R²
+top_pc_summary <- top_pc_summary[
+  order(top_pc_summary$R2, decreasing = TRUE),
+]
+
+# more space at bottom
+par(mar = c(6, 5, 4, 2))
+
+# aligned labels
+labels <- sprintf("%-8s %s",
+                  top_pc_summary$Group,
+                  top_pc_summary$Top_PC)
+
+# barplot
+barplot(top_pc_summary$R2 * 100,
+        names.arg = labels,
+        las = 2,
+        cex.names = 0.8,
+        ylab = "Variance explained (%)",
+        main = "Best separating PC for each group")
+}
+```
+
+```{r}
+#execute variance decomposition for tumor types
+group_vector <- tumor_types
+variance_decomp_top(group_vector)
+```
+We identified several PCs which are clearly associated to specific cancer types. For example LAML (>45% of PC5s variance), LIHC (>35% of PC4s variance), LGG (>25% of PC3s variance) as well as OV (>20% of PC18s variance). Allthough the total explained variance by those PCs is a relativly small fraction of total variance in pathway activity space, a high relative proportion of variance expained by a PC by just one of about 30 cancer types can be considered as a good indicator.
+
+
+PC Plots of PC5 and PC4
+```{r}
+# PC plots
+par(mar = c(5, 5, 4, 10))
+
+plot(pca$x[,5],
+     pca$x[,4],
+     col = adjustcolor(as.numeric(group_vector), alpha.f = 1),
+     pch = 16,
+     cex = 1, #Punktgröße
+     xlab = "PC5",
+     ylab = "PC4",
+    # xlim = c(-10, 20), #Begrenzung der x-Achse
+     ylim = c(-15, 10),
+     main = "PCA: PC5 vs PC4")
+
+par(xpd = TRUE)
+
+legend("topright",
+       inset = c(-0.3, 0),
+       legend = levels(group_vector),
+       col = 1:length(levels(group_vector)),
+       pch = 16,
+       cex = 0.7,
+       ncol = 2)
+```
+Using PC5 and PC4 for separating LAML and LIHC demonstrated global distinct clusters of those two cancer types whereas other cancer types form a dense transitional unit cenctered by the axes of PC4 and PC5. This proves that LAML and LIHC can be specifically characterised by those PCs.
+
+PC Plots of PC3 and PC18
+```{r}
+# PC plots
+par(mar = c(5, 5, 4, 10))
+
+plot(pca$x[,3],
+     pca$x[,18],
+     col = adjustcolor(as.numeric(group_vector), alpha.f = 1),
+     pch = 16,
+     cex = 1, #Punktgröße
+     xlab = "PC3",
+     ylab = "PC18",
+     xlim = c(-13, 13), #Begrenzung der x-Achse
+     ylim = c(-3, 3),
+     main = "PCA: PC3 vs PC18")
+
+par(xpd = TRUE)
+
+legend("topright",
+       inset = c(-0.3, 0),
+       legend = levels(group_vector),
+       col = 1:length(levels(group_vector)),
+       pch = 16,
+       cex = 0.7,
+       ncol = 2)
+```
+The analysis of the third and fortht best PC cancer type pairs reveled still a distinct formation of cluster of LGG and OV, although they begann to overlap with samples of the big centered cluster of other tumor types. This indicated that the distinctiveness of one tumor type shrinks by a decreasing proportion of variance explained by cancer type within one PC.
+
+Interestingly, OV didn't show a distinct acticity pattern by hierarchical clustering, while LAML, LIHC and LGG showed a consistent beheaviour compared to preveously perfomed steps.
+
 #### Silhouette Scores & K-means
-To identify the most probable number of clusters a K-Means analysis was performed using Silhouette Scores.
+To identify the most probable number of clusters in the high dimensional space a K-Means analysis was performed using Silhouette Scores.
 
 ##### Silhouette Scores & Elbow Plot
 
@@ -578,11 +817,13 @@ saveRDS(kmeans_pan_k6_df, file = "Pan_Cancer_&_THCA_clustering/PanCancer_KMeans6
 ```
 
 
-##### Creating PCA for visualizing the clusters by PCA
-```{r}
-#create pca object
-pca <- prcomp(pathway_scores)
+##### Analysis of clusters for different k
+The clusters for k=2, k=3 and k=6 were analysed in two parts:
 
+###### Distribution of cancer types within the clusters in percent
+First we looked at the distribution of cancer types across all clusters. To see if tumor types can be assigned to specific k means clusters.
+
+```{r}
 # create function for plotting k means by PCA
 plot_kmeans <- function () {
 par(mar = c(5, 5, 4, 10))
@@ -620,12 +861,6 @@ legend("topright",
 
 
 ```
-
-##### Analysis of clusters for different k
-The clusters for k=2, k=3 and k=6 were analysed in two parts:
-
-###### Distribution of cancer types within the clusters in percent
-First we looked at the distribution of cancer types across all clusters. To see if tumor types can be assigned to specific k means clusters.
 
 ```{r, echo=FALSE}
 group_vector <- as.factor(kmeans_pan_2$cluster) # eg. object = kmeans$cluster 
@@ -695,6 +930,9 @@ Overall, the k = 3 solution captures additional structure within the data and ma
 ```{r, echo=FALSE}
 group_vector <- as.factor(kmeans_pan_6$cluster) # eg. object = kmeans$cluster 
 plot_kmeans()
+group_vector <- tumor_types
+plot_kmeans()
+
 ```
 
 ```{r}
@@ -723,10 +961,46 @@ Interestingly, clustering by k=6 showed separation on a second axis Principle Co
 
 Taken together, the k-means clustering analyses revealed both homogeneous and heterogeneous pathway activity patterns across cancer types. Several tumor entities, including LIHC, UVM, LAML, LGG, and ESCA, showed strong enrichment within specific clusters across different k values, indicating relatively distinct and homogeneous pathway activity programs. In contrast, tumor types such as THCA, BRCA, PRAD, and SKCM were consistently distributed across multiple clusters, suggesting substantial intra-tumor heterogeneity and the presence of biologically distinct subgroups.
 
-Increasing the number of clusters from k = 2 to k = 3 and k = 6 uncovered additional structure that was not visible in the simpler clustering solutions. While the k = 2 model mainly separated tumors along a dominant global pathway activity axis, higher k values revealed more refined pathway states and highlighted secondary sources of variation. In particular, the k = 6 solution identified clusters associated with separation along PC2, distinguishing tumor types such as LAML and CESC from LGG, KIRC, PAAD, and THCA. These observations suggest that pathway activity patterns are organized both along broad pan-cancer gradients and along more specific biological programs that become apparent at higher clustering resolutions.
+Increasing the number of clusters from k = 2 to k = 3 and k = 6 uncovered additional structure that was not visible in the simpler clustering solutions. While the k = 2 model mainly separated tumors along a dominant global pathway activity axis (PC1), higher k values revealed more refined pathway states and highlighted secondary sources of variation. In particular, the k = 6 solution identified clusters associated with separation along PC2, distinguishing tumor types such as LAML and CESC from LGG, KIRC, PAAD, and THCA.
 
-muss noch in die summary rein:
-The PCA indicates that the k = 3 solution subdivides the major variation captured by PC1 into three pathway activity states. Cluster 3 appears intermediate between the two extremes, suggesting the presence of transitional biological profiles.
+This indicates that those two pathway activity axes subdivide the major variation by PC1 and PC2 into transitional biological profiles with a higher specifity at higher clustering resolutions.
+
+###### große heatmap 
+```{r, fig.width=12,fig.height=25,out.width='100%'}
+setwd("~/Documents/topic02_team05")
+
+# Annotation dataframe
+annotation_df <- data.frame(
+  Cancer_Type = tumor_types
+)
+
+rownames(annotation_df) <- rownames(pathway_scores)
+
+# Correlation distance between samples
+row_dist <- as.dist(
+  1 - cor(t(pathway_scores),
+          method = "pearson")
+)
+
+# Correlation distance between pathways
+col_dist <- as.dist(
+  1 - cor(pathway_scores,
+          method = "pearson")
+)
+
+# Heatmap
+pheatmap(
+  pathway_scores,
+  scale = "none",
+  clustering_distance_rows = row_dist,
+  clustering_distance_cols = col_dist,
+  clustering_method = "average",
+  annotation_row = annotation_df,
+  show_rownames = FALSE,
+  show_colnames = FALSE,
+  main = "Samples clustered by pathway activity"
+)
+```
 
 ###### Diferences in pathway activity across clusters
 
@@ -995,10 +1269,6 @@ For an overview of the differential pathway analysis across all k = 6 clusters, 
 # Dot plot of differential pathways
 # k = 6 clusters
 
-library(ggplot2)
-library(dplyr)
-library(stringr)
-
 top_pathways <- diff_results_all %>%
   filter(adj_p_value < 0.05) %>%
   group_by(cluster) %>%
@@ -1056,8 +1326,6 @@ Cluster 6 displayed the strongest overall pathway differences compared to the re
 
 ```{r}
 # Volcano Plot k=6
-library(ggplot2)
-library(dplyr)
 
 # Select Cluster 6 results
 volcano_cluster6 <- diff_results_all %>%
@@ -1689,254 +1957,6 @@ Leiden clustering provided an even higher-resolution view of the dataset and ide
 Taken together, all clustering approaches consistently indicated that pathway activity profiles contain sufficient information to stratify samples into biologically meaningful groups. While K-means primarily captured the broader global structure of the data, higher-resolution clustering approaches such as k = 6 K-means and Leiden clustering revealed additional local substructure and pathway-specific activity states, highlighting multiple layers of pan-cancer heterogeneity.
 
 
-
-### Annotiation Factors
-```{r, eval=FALSE}
-# create factors for further PCA analysis
-kmeans_factor <- as.factor(kmeans_pan_2$cluster)
-leiden_factor <- as.factor()
-```
-
-### PCA-based interpretation of pathway activity axes
-So far, we identified several distinct tumor types as potential candidates for further pathway activity analysis. In particular, LIHC and LAML showed consistent separation from other cancer types in both the UMAP embedding and hierarchical clustering. In addition, GBM, LGG, and UVM also appeared as potentially distinct groups that warranted further investigation. Therefore, we performed a principal component analysis (PCA) to investigate whether these cancer types exhibit distinct pathway activity patterns. Furthermore, PCA enabled the identification of specific pathways contributing to the separation of cancer types and potentially representing characteristic pathway hallmarks.
-
-#### PCA variance decomp functions:
-```{r}
-# create function for variance decomposition by selected group vs other groups
-variance_decomp_by_group_vs_rest <- function(group_vector, selected_group) {
-
-  n_pcs <- ncol(pca$x)
-
-  group_vs_rest <- as.factor(
-    ifelse(group_vector == selected_group,
-           as.character(selected_group),
-           "Other")
-  )
-
-  results <- data.frame(
-    PC = paste0("PC", 1:n_pcs),
-    p_value = NA,
-    R2 = NA
-  )
-
-  for (i in 1:n_pcs) {
-    model <- lm(pca$x[, i] ~ group_vs_rest)
-    a <- anova(model)
-
-    ss_model <- a[1, "Sum Sq"]
-    ss_total <- sum(a[, "Sum Sq"])
-
-    results$p_value[i] <- a[1, "Pr(>F)"]
-    results$R2[i] <- ss_model / ss_total
-  }
-
-  results <- results[order(results$R2, decreasing = TRUE), ]
-
-  return(results)
-}
-```
-
-```{r}
-# create table for variance decomposition of all groups
-variance_decomp_table <- function(group_vector) {
-
-    output_table <- data.frame()
-
-  for (group in levels(group_vector)) {
-
-    res <- variance_decomp_by_group_vs_rest(
-      group_vector = group_vector,
-      selected_group = group
-    )
-
-    top_res <- res[1:3, ]
-
-    output_table <- rbind(
-      output_table,
-      data.frame(
-        Group = group,
-        PC_1 = top_res$PC[1],
-        R2_1 = round(top_res$R2[1], 3),
-        PC_2 = top_res$PC[2],
-        R2_2 = round(top_res$R2[2], 3),
-        PC_3 = top_res$PC[3],
-        R2_3 = round(top_res$R2[3], 3)
-      )
-    )
-  }
-
-  return(output_table)
-}
-```
-
-```{r}
-# function for variance decomposition execution for all groups vs others
-variance_decomp_top <- function(group_vector) {
-
-top_pc_summary <- data.frame()
-
-for (group in levels(group_vector)) {
-  
-  res <- variance_decomp_by_group_vs_rest(
-    group_vector = group_vector,
-    selected_group = group
-  )
-  
-  top_pc_summary <- rbind(
-    top_pc_summary,
-    data.frame(
-      Group = group,
-      Top_PC = res$PC[1],
-      R2 = res$R2[1]
-    )
-  )
-}
-
-# order by R²
-top_pc_summary <- top_pc_summary[
-  order(top_pc_summary$R2, decreasing = TRUE),
-]
-
-# more space at bottom
-par(mar = c(6, 5, 4, 2))
-
-# aligned labels
-labels <- sprintf("%-8s %s",
-                  top_pc_summary$Group,
-                  top_pc_summary$Top_PC)
-
-# barplot
-barplot(top_pc_summary$R2 * 100,
-        names.arg = labels,
-        las = 2,
-        cex.names = 0.8,
-        ylab = "Variance explained (%)",
-        main = "Best separating PC for each group")
-}
-```
-
-
-#### outlier analysis 
-This showed one outlier which was further analysed. there are to now because of plot cropping out two outliers
-
-```{r}
-which.max(pca_df$PC1)
-
-pca_df[which.max(pca_df$PC1), ]
-```
-```{r}
-summary(pca_df$PC1)
-
-boxplot(pca_df$PC1)
-```
-
-Since the outlier could be the only reason for the high explained variance of PC1, the variances with and without the outlier were compared. 
-
-```{r}
-# PCA without outlier
-pan_cancer_no_outlier <- pan_cancer[
-  rownames(pan_cancer) != "TCGA-25-1870-01",
-]
-
-pca_no_outlier <- prcomp(
-  pan_cancer_no_outlier,
-  center = TRUE,
-  scale. = TRUE
-)
-```
-
-```{r}
-# With outlier
-variance_with <- pca_pan$sdev^2 / sum(pca_pan$sdev^2)
-
-# Without outlier
-variance_without <- pca_no_outlier$sdev^2 / sum(pca_no_outlier$sdev^2)
-
-variance_with[1:5]
-variance_without[1:5]
-```
-Repeating the PCA after removing this sample resulted in nearly identical variance explained by the first principal components, indicating that the overall PCA structure was robust and not driven by a single outlier.
-The analysis was continued by identifying the pathways which make up PC1. 
-#### PCA by tumor types
-
-```{r}
-group_vector <- tumor_types
-```
-
-```{r, eval=FALSE}
-#create pca data
-pca <- prcomp(pathway_scores)
-```
-
-First, we investigated the distribution of explained variance across the calculated principal components (PCs).
-
-```{r}
-explained_var <- (pca$sdev^2) / sum(pca$sdev^2)
-
-bp <- barplot(explained_var[1:10],
-              names.arg = paste0("PC", 1:10),
-              ylab = "Proportion of Variance Explained",
-              xlab = "Principal Components",
-              main = "Explained Variance of First 10 PCs",
-              ylim = c(0, max(explained_var[1:10]) * 1.2))
-text(x = bp,
-     y = explained_var[1:10],
-     labels = paste0(round(explained_var[1:10] * 100, 1), "%"),
-     pos = 3,
-     cex = 0.8)
-
-```
-As expected, the first principal component accounted for the largest proportion of global variance, explaining more than 59% of the total variance in the pathway activity data. In contrast, all remaining PCs each explained less than 10% of the total variance.
-
-#### Variance Decomposition - tumor types
-
-Understanding the explained variance of the PCs is important for evaluating their relevance for pathway interpretation. However, it remained unclear which PCs were most informative for distinguishing between different cancer types. To identify the most relevant PCs, we performed a variance decomposition using linear regression models, testing how strongly each principal component was associated with cancer type.
-
-The regression model aims to quantify how much variance of each PC can be explained by differences between cancer type group means. To illustrate this principle, the following boxplot shows the distribution of PC values across all samples grouped by cancer type for PC5. PCs in which cancer type group means differ strongly from the global mean, while showing relatively low within-group variance, explain a larger proportion of variance by cancer type.
-
-```{r}
-boxplot(pca$x[,5] ~ tumor_types,
-        las = 2,
-        ylab = "PC5",
-        xlab = "Tumor type",
-        main = "PC5 by tumor type")
-```
-
-Interestingly, PC5 strongly separated LAML from the remaining cancer types, indicating a highly distinct pathway activity profile associated with this component.
-
-To identify which PCs most strongly separate individual cancer types, we further refined the regression model by performing a one-vs-rest variance decomposition. For each cancer type, samples were grouped into the selected cancer type versus all remaining tumor types. This approach enabled the identification of PCs that specifically distinguish individual cancer types from the broader pan-cancer background.
-
-```{r}
-#execute variance decomposition for tumor types
-variance_decomp_top(tumor_types)
-```
-
-PC Plots PC5 und PC4
-```{r}
-# PC plots
-par(mar = c(5, 5, 4, 10))
-
-plot(pca$x[,5],
-     pca$x[,4],
-     col = adjustcolor(as.numeric(group_vector), alpha.f = 1),
-     pch = 16,
-     cex = 1, #Punktgröße
-     xlab = "PC5",
-     ylab = "PC4",
-    # xlim = c(-10, 20), #Begrenzung der x-Achse
-     ylim = c(-15, 10),
-     main = "PCA: PC5 vs PC4")
-
-par(xpd = TRUE)
-
-legend("topright",
-       inset = c(-0.3, 0),
-       legend = levels(group_vector),
-       col = 1:length(levels(group_vector)),
-       pch = 16,
-       cex = 0.7,
-       ncol = 2)
-```
 
 
 #### PC Loading Analysis
