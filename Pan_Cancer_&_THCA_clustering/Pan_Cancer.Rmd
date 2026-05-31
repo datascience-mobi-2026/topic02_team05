@@ -277,8 +277,9 @@ abline(h = 11,
 ```
 The dendrogram was cut at a height of 11, where major branches still showed substantial separation. This resulted in six major clusters. One large cluster contained the majority of cancer types, including LGG and GBM. Interestingly, while LGG and GBM formed highly isolated regions in the UMAP embedding, hierarchical clustering suggests that their global pathway activity profiles still retain similarities to the broader group of cancer types. This highlights the different structural aspects captured by local UMAP neighborhoods and global hierarchical clustering. Furthermore, LAML, DLBC, LIHC, and UVM, as well as a smaller group of three cancer types, were separated by long branch lengths, indicating highly distinct global pathway activity patterns. This observation further supports the distinct clustering of LIHC and LAML observed in the UMAP embedding.
 
-#### PCA-based interpretation of global pathway activity axes
-So far, we identified several distinct tumor types as potential candidates for further pathway activity analysis. In particular, LIHC and LAML showed consistent separation from other cancer types in both the UMAP embedding and hierarchical clustering. In addition, GBM, LGG, and UVM also appeared as potentially distinct groups that warranted further investigation. Therefore, we performed a principal component analysis (PCA) to investigate whether these cancer types exhibit distinct pathway activity patterns. Furthermore, PCA enabled the identification of specific pathways contributing to the separation of cancer types and potentially representing characteristic pathway hallmarks.
+#### PCA-based dimension reduction
+To investigate the major sources of variation in pathway activity across samples, we performed a principal component analysis (PCA). PCA summarizes the high-dimensional pathway data into a small number of principal components that capture the dominant variation present in the dataset and provides a framework for relating sample clustering methods like k-means or Leiden clustering.
+
 
 ```{r}
 #create pca object
@@ -306,29 +307,43 @@ text(x = bp,
 As expected, the first principal component accounted for the largest proportion of global variance, explaining more than 59% of the total variance in the pathway activity data. In contrast, all remaining PCs each explained less than 10% of the total variance.
 
 
-#### outlier analysis 
-This showed one outlier which was further analysed. there are to now because of plot cropping out two outliers
+##### outlier analysis 
+To analyse whether PC1s high variance depends on a few samples with exprem values we investigated their impact on the PCs variance.
 
-```{r, eval=FALSE}
-which.max(pca_df$PC1)
+```{r}
+boxplot(
+  pca$x[,1],
+  main = "Distribution of PC1",
+  ylab = "PC1 score",
+  col = "lightblue"
+)
 
-pca_df[which.max(pca_df$PC1), ]
+pc1 <- pca$x[,1]
+
+Q3 <- quantile(pc1, 0.75)
+IQR_value <- IQR(pc1)
+
+upper_bound <- Q3 + 1.5 * IQR_value
+
+max_outlier <- max(pc1)
+max_outlier
+
+max_outlier / upper_bound
 ```
+The most extreme outlier has a value of 268 which is about 12 times the inter quantile range of PCs distribution. Since the outlier could be a reason for the high explained variance of PC1, the variances with and without the outlier were compared.
 
-```{r, eval=FALSE}
-summary(pca_df$PC1)
+```{r}
+pan_cancer <- pathway_scores
 
-boxplot(pca_df$PC1)
-```
+# Sample-ID of max PC1-value
+outlier_sample <- rownames(pca$x)[which.max(pca$x[,1])]
 
-Since the outlier could be the only reason for the high explained variance of PC1, the variances with and without the outlier were compared. 
-
-```{r, eval=FALSE}
-# PCA without outlier
+# data without outlier
 pan_cancer_no_outlier <- pan_cancer[
-  rownames(pan_cancer) != "TCGA-25-1870-01",
+  rownames(pan_cancer) != outlier_sample,
 ]
 
+# PCA calculation
 pca_no_outlier <- prcomp(
   pan_cancer_no_outlier,
   center = TRUE,
@@ -336,9 +351,9 @@ pca_no_outlier <- prcomp(
 )
 ```
 
-```{r eval=FALSE}
+```{r}
 # With outlier
-variance_with <- pca_pan$sdev^2 / sum(pca_pan$sdev^2)
+variance_with <- pca$sdev^2 / sum(pca$sdev^2)
 
 # Without outlier
 variance_without <- pca_no_outlier$sdev^2 / sum(pca_no_outlier$sdev^2)
@@ -347,13 +362,8 @@ variance_with[1:5]
 variance_without[1:5]
 ```
 Repeating the PCA after removing this sample resulted in nearly identical variance explained by the first principal components, indicating that the overall PCA structure was robust and not driven by a single outlier.
-The analysis was continued by identifying the pathways which make up PC1. 
-#### PCA by tumor types
 
-
-
-
-#### Variance Decomposition
+##### Variance Decomposition
 
 Understanding the explained variance of the PCs is important for evaluating their relevance for pathway interpretation. However, it remained unclear which PCs were most informative for distinguishing between different cancer types. To identify the most relevant PCs, we performed a variance decomposition using linear regression models, testing how strongly each principal component was associated with cancer type.
 
@@ -966,43 +976,6 @@ Increasing the number of clusters from k = 2 to k = 3 and k = 6 uncovered additi
 
 This indicates that those two pathway activity axes subdivide the major variation by PC1 and PC2 into transitional biological profiles with a higher specifity at higher clustering resolutions.
 
-###### große heatmap 
-```{r, fig.width=12,fig.height=25,out.width='100%'}
-setwd("~/Documents/topic02_team05")
-
-# Annotation dataframe
-annotation_df <- data.frame(
-  Cancer_Type = tumor_types
-)
-
-rownames(annotation_df) <- rownames(pathway_scores)
-
-# Correlation distance between samples
-row_dist <- as.dist(
-  1 - cor(t(pathway_scores),
-          method = "pearson")
-)
-
-# Correlation distance between pathways
-col_dist <- as.dist(
-  1 - cor(pathway_scores,
-          method = "pearson")
-)
-
-# Heatmap
-pheatmap(
-  pathway_scores,
-  scale = "none",
-  clustering_distance_rows = row_dist,
-  clustering_distance_cols = col_dist,
-  clustering_method = "average",
-  annotation_row = annotation_df,
-  show_rownames = FALSE,
-  show_colnames = FALSE,
-  main = "Samples clustered by pathway activity"
-)
-```
-
 ###### Diferences in pathway activity across clusters
 
 For k=2:
@@ -1506,6 +1479,7 @@ head(leiden_df)
 
 ```{r}
 pca_df <- as.data.frame(pca$x)
+pca_df$sample <- rownames(pca_df)
 ```
 
 ```{r}
@@ -1528,8 +1502,8 @@ ggplot(
   theme_minimal() +
   labs(
     title = "PCA coloured by Leiden clusters",
-    x = paste0("PC1 (", variance_percent[1], "%)"),
-    y = paste0("PC2 (", variance_percent[2], "%)")
+    x = paste0("PC1 (",round(100 * pca$sdev[1]^2 / sum(pca$sdev^2), 1),"%)"),
+    y = paste0("PC2 (",round(100 * pca$sdev[2]^2 / sum(pca$sdev^2), 1),"%)")
   )
 ```
 
@@ -1538,9 +1512,6 @@ ggplot(
 First, the Leiden clusters were compared to the previously identified k-means clusters using ARI.
 
 ```{r}
-# Load package
-library(mclust)
-
 # Adjusted Rand Index (ARI) between Leiden clustering and k-means (k = 3)
 ari_k3 <- adjustedRandIndex(
   leiden$membership,
@@ -1626,7 +1597,7 @@ pheatmap(
 )
 ```
 
-```{r}
+```{r, eval=FALSE, echo=FALSE}
 # Save plot as png 
 png(
   "Leiden_cluster_heatmap.png",
@@ -1708,7 +1679,7 @@ barplot(
 )
 ```
 
-```{r}
+```{r, eval=FALSE, echo=FALSE}
 # Save plot as png
 png(
   "Leiden_top_differentiating_pathways.png",
@@ -1837,9 +1808,6 @@ The heatmap of the top differentiating pathways revealed distinct pathway activi
 To further characterize the Leiden communities, a differential pathway analysis was performed by comparing each Leiden cluster against all remaining samples. This allows the identification of pathway signatures that are specifically enriched or reduced within individual Leiden communities.
 
 ```{r}
-library(dplyr)
-library(ggplot2)
-library(stringr)
 
 # Combine pathway scores with Leiden cluster assignment
 leiden_scores <- as.data.frame(pathway_scores)
@@ -1930,7 +1898,7 @@ ggplot(top_leiden_dotplot, aes(x = cluster, y = pathway_short)) +
   )
 ```
 
-```{r}
+```{r, eval=FALSE, echo=FALSE}
 ggsave(
   filename = "Leiden_differential_pathways_dotplot.png",
   width = 11,
@@ -1952,10 +1920,49 @@ Leiden clustering provided an even higher-resolution view of the dataset and ide
 
 Taken together, all clustering approaches consistently indicated that pathway activity profiles contain sufficient information to stratify samples into biologically meaningful groups. While K-means primarily captured the broader global structure of the data, higher-resolution clustering approaches such as k = 6 K-means and Leiden clustering revealed additional local substructure and pathway-specific activity states, highlighting multiple layers of pan-cancer heterogeneity.
 
+##### große heatmap 
+```{r, fig.width=12,fig.height=25,out.width='100%'}
+setwd("~/Documents/topic02_team05")
+
+# Annotation dataframe
+annotation_df <- data.frame(
+  Cancer_Type = tumor_types
+)
+
+rownames(annotation_df) <- rownames(pathway_scores)
+
+# Correlation distance between samples
+row_dist <- as.dist(
+  1 - cor(t(pathway_scores),
+          method = "pearson")
+)
+
+# Correlation distance between pathways
+col_dist <- as.dist(
+  1 - cor(pathway_scores,
+          method = "pearson")
+)
+
+# Heatmap
+pheatmap(
+  pathway_scores,
+  scale = "none",
+  clustering_distance_rows = row_dist,
+  clustering_distance_cols = col_dist,
+  clustering_method = "average",
+  annotation_row = annotation_df,
+  show_rownames = FALSE,
+  show_colnames = FALSE,
+  main = "Samples clustered by pathway activity"
+)
+```
 
 
 
-#### PC Loading Analysis
+
+#### Pathway Analysis
+
+So far, we identified several distinct tumor types as potential candidates for further pathway activity analysis. In particular, LIHC, UVM, LAML, LGG, ESCA and GBM showed separation from other cancer types or clusters in previous analysis. Therefore, we investigated whether specific pathways contributing to the separation of cancer types and potentially representing characteristic pathway hallmarks.
 
 Analyse von PC5 und PC4
 ```{r, eval=FALSE}
