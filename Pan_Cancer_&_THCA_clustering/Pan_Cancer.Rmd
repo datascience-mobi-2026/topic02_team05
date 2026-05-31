@@ -1960,11 +1960,357 @@ pheatmap(
 
 
 
-#### Pathway Analysis
 
-So far, we identified several distinct tumor types as potential candidates for further pathway activity analysis. In particular, LIHC, UVM, LAML, LGG, ESCA and GBM showed separation from other cancer types or clusters in previous analysis. Therefore, we investigated whether specific pathways contributing to the separation of cancer types and potentially representing characteristic pathway hallmarks.
+#### Pathway Analysis across cancer types
+So far, we identified several distinct tumor types as potential candidates for further pathway activity analysis. In particular, LIHC, UVM, LAML, LGG, ESCA, GBM and OV showed separation from other cancer types or clusters in previous analysis. Therefore, we investigated whether specific pathways contributing to the separation of cancer types and potentially representing characteristic pathway hallmarks.
 
-Analyse von PC5 und PC4
+To identify pathways that distinguish individual cancer types from the remaining pan-cancer cohort, we performed a tumor type–specific differential pathway activity analysis. For each selected cancer type, samples were divided into the cancer type of interest and all other samples. For every pathway, a linear model was fitted to test whether pathway activity differed between both groups. The effect size was calculated as the difference in mean pathway activity between the selected cancer type and the remaining samples, and the corresponding p-value was extracted from the ANOVA table.
+
+Candidate pathways were selected based on statistical significance and ranked by absolute effect size. To connect the differential pathway analysis with the PCA interpretation, pathways corresponding to the strongest positive and negative loadings of a selected PC were highlighted in the volcano plot. This allowed us to assess whether pathways driving the PCA-based separation of a cancer type also showed strong tumor type–specific pathway activity differences.
+
+```{r}
+get_PC_loadings <- function(PC) {
+
+  loadings <- data.frame(
+    Pathway = rownames(pca$rotation),
+    Loading = pca$rotation[, PC]
+  )
+
+  loadings <- loadings[
+    order(abs(loadings$Loading),
+          decreasing = TRUE),
+  ]
+
+  return(loadings)
+}
+```
+
+```{r}
+create_pathways_data <- function(cancer_type) {
+
+# calculate data for tumor type specific pathway analysis
+# define group
+  group <- factor(
+    ifelse(
+      tumor_types == cancer_type,
+      cancer_type,
+      "Other"
+    )
+  )
+
+# test every pathway
+results <- data.frame()
+
+for (pathway in colnames(pathway_scores)) {
+
+  model <- lm(pathway_scores[, pathway] ~ group)
+  a <- anova(model)
+
+  results <- rbind(
+    results,
+    data.frame(
+      Pathway = pathway,
+      logFC =
+        mean(pathway_scores[group == cancer_type, pathway]) -
+        mean(pathway_scores[group == "Other", pathway]),
+      p_value = a[1, "Pr(>F)"]
+    )
+  )
+}
+
+# order by p-value
+results <- results[order(results$p_value), ]
+return(results)
+}
+```
+
+```{r}
+get_pathways_data <- function() {
+# significant pathways with meaningful effect size
+candidate_pathways <- head(
+  results[
+    order(abs(results$logFC), decreasing = TRUE),
+    c("Pathway", "logFC", "p_value")
+  ][results$p_value[order(abs(results$logFC), decreasing = TRUE)] < 0.001, ],
+  50
+)
+
+# sort by effect size
+candidate_pathways <- candidate_pathways[
+  order(abs(candidate_pathways$logFC),
+        decreasing = TRUE),
+]
+
+return(candidate_pathways)
+}
+```
+
+```{r}
+get_vulcano_plot <- function(cancer_type, PC){
+
+# top 25 positive and negative loadings
+pc_loadings <- get_PC_loadings(PC)
+highlight_pathways <- c(
+  head(pc_loadings$Pathway[order(pc_loadings$Loading,
+                                 decreasing = TRUE)], 10),
+  head(pc_loadings$Pathway[order(pc_loadings$Loading)], 10)
+)
+
+# mark for plot
+results$Highlight <- results$Pathway %in% highlight_pathways
+  
+# vulcano plot
+plot <- ggplot(
+  results,
+  aes(
+    x = logFC,
+    y = -log10(p_value),
+    color = Highlight
+  )
+) +
+  geom_point(alpha = 0.6) +
+  scale_color_manual(
+  name = paste0("PC", PC, " loading"),
+  values = c(
+    "FALSE" = "grey70",
+    "TRUE" = "red"
+  ),
+  labels = c(
+    "Other pathways",
+    paste0("Top PC", PC, " loadings")
+  )
+)+
+  theme_minimal() +
+  labs(
+    x = "Effect size",
+    y = "-log10(p-value)",
+    title = paste(cancer_type, "vs Rest pathway analysis")
+  ) +
+  coord_cartesian(
+    xlim = c(-3, 3),
+    #ylim = c(0, 350)
+  ) +
+  geom_vline(
+    xintercept = c(-1, 1),
+    linetype = 2
+  ) +
+  geom_hline(
+    yintercept = -log10(0.001),
+    linetype = 2
+  )
+return(plot)
+}
+```
+
+```{r}
+candidate_pathways <- list()
+
+for (i in levels(tumor_types)) {
+  results <- create_pathways_data(i)
+  #plot <- get_vulcano_plot(i)
+  #print(plot)
+  candidate_pathways[[i]] <- get_pathways_data()
+}
+```
+
+```{r}
+get_top_pathway_table <- function(cancer_type) {
+  df <- candidate_pathways[[cancer_type]]
+  top_pathway_table <- data.frame(
+    Positive_Pathway =
+      df$Pathway[order(df$logFC, decreasing = TRUE)][1:10],
+
+    Positive_Effect_Size =
+      round(
+        df$logFC[order(df$logFC, decreasing = TRUE)][1:10],
+        3
+      ),
+
+    Positive_p_value =
+      signif(
+        df$p_value[order(df$logFC, decreasing = TRUE)][1:10],
+        3
+      ),
+
+    Negative_Pathway =
+      df$Pathway[order(df$logFC)][1:10],
+
+    Negative_Effect_Size =
+      round(
+        df$logFC[order(df$logFC)][1:10],
+        3
+      ),
+
+    Negative_p_value =
+      signif(
+        df$p_value[order(df$logFC)][1:10],
+        3
+      )
+  )
+
+  return(top_pathway_table)
+}
+```
+
+```{r}
+get_pathway_intersection <- function(cancer_type, PC) {
+
+  # Volcano pathways
+  volcano_all <- c(
+    head(
+      candidate_pathways[[cancer_type]]$Pathway[
+        order(
+          candidate_pathways[[cancer_type]]$logFC,
+          decreasing = TRUE
+        )
+      ],
+      25
+    ),
+    head(
+      candidate_pathways[[cancer_type]]$Pathway[
+        order(
+          candidate_pathways[[cancer_type]]$logFC
+        )
+      ],
+      25
+    )
+  )
+
+  # PC loading pathways
+  pc_loadings <- get_PC_loadings(PC)
+
+  pc_all <- c(
+    head(
+      pc_loadings$Pathway[
+        order(
+          pc_loadings$Loading,
+          decreasing = TRUE
+        )
+      ],
+      25
+    ),
+    head(
+      pc_loadings$Pathway[
+        order(
+          pc_loadings$Loading
+        )
+      ],
+      25
+    )
+  )
+
+  # Intersection
+  intersection <- intersect(
+    volcano_all,
+    pc_all
+  )
+
+  return(intersection)
+}
+```
+
+
+```{r}
+results <- create_pathways_data("LAML")
+get_vulcano_plot("LAML", 5)
+get_top_pathway_table("LAML")
+```
+Notably, many of these highlighted pathways are located among the most significant and strongest-effect pathways, suggesting that the pathways driving the separation of LAML along PC5 also contribute to the tumor type–specific pathway activity profile identified in the differential pathway analysis. This observation supports the interpretation that PC5 captures biologically meaningful variation characteristic of LAML.
+
+```{r}
+length(get_pathway_intersection("LAML", 5))
+```
+Of the 50 pathways with the strongest positive and negative PC5 loadings, 24 were also identified among the top 50 pathways in the LAML differential pathway analysis. This substantial overlap suggests that PC5 captures biologically relevant pathway variation associated with LAML.
+
+
+```{r}
+results <- create_pathways_data("LIHC")
+get_vulcano_plot("LIHC", 4)
+get_top_pathway_table("LIHC")
+length(get_pathway_intersection("LIHC", 4))
+
+```
+The overlap between the PC4 loading analysis and the differential pathway analysis was substantially smaller than observed for LAML. Only 10 pathways were shared between the top 50 pathways identified by the volcano analysis and the top positive and negative PC4 loadings. While several highlighted PC4 pathways also showed strong LIHC-specific pathway activity differences, the overall overlap suggests that PC4 captures only part of the biological variation distinguishing LIHC from the remaining cancer types. Additional PCs or pathway activity patterns may therefore contribute to the LIHC-specific molecular profile.
+
+```{r}
+results <- create_pathways_data("UVM")
+get_vulcano_plot("UVM", 12)
+get_top_pathway_table("UVM")
+length(get_pathway_intersection("UVM", 12))
+
+```
+For UVM, the overlap between the PC12 loading analysis and the differential pathway analysis was limited, with only 6 shared pathways among the top-ranked candidates. This suggests that PC12 captures only a small fraction of the pathway activity differences distinguishing UVM from the remaining cancer types, indicating that the UVM-specific pathway signature is likely distributed across multiple PCs.
+
+```{r}
+results <- create_pathways_data("LGG")
+get_vulcano_plot("LGG", 3)
+get_top_pathway_table("LGG")
+length(get_pathway_intersection("LGG", 3))
+
+```
+For LGG, the overlap between the PC3 loading analysis and the differential pathway analysis was moderate, with 17 shared pathways among the top-ranked candidates. Compared with LIHC and UVM, this larger overlap suggests that PC3 captures a substantial fraction of the pathway activity differences characterizing LGG, although additional variation is likely distributed across other principal components.
+
+
+```{r}
+results <- create_pathways_data("ESCA")
+get_vulcano_plot("ESCA", 7)
+get_top_pathway_table("ESCA")
+length(get_pathway_intersection("ESCA", 7))
+
+
+```
+For ESCA, the overlap between the PC7 loading analysis and the differential pathway analysis was modest, with 12 shared pathways among the top-ranked candidates. This indicates that PC7 captures part of the pathway activity differences associated with ESCA, although a considerable fraction of the ESCA-specific pathway signature appears to be represented by additional principal components.
+
+```{r}
+results <- create_pathways_data("GBM")
+get_vulcano_plot("GBM", 20)
+get_top_pathway_table("GBM")
+length(get_pathway_intersection("GBM", 20))
+
+
+```
+For GBM, the overlap between the PC20 loading analysis and the differential pathway analysis was relatively small, with only 8 shared pathways among the top-ranked candidates. This limited overlap suggests that the pathway activity differences distinguishing GBM from the remaining cancer types are not primarily captured by a single principal component, but are instead distributed across multiple dimensions of variation.
+
+```{r}
+results <- create_pathways_data("OV")
+get_vulcano_plot("OV", 18)
+get_top_pathway_table("OV")
+length(get_pathway_intersection("OV", 18))
+```
+For OV, the overlap between the PC18 loading analysis and the differential pathway analysis was modest, with 10 shared pathways among the top-ranked candidates. Similar to several other cancer types, this suggests that PC18 captures only part of the pathway activity differences associated with OV, while additional tumor-specific variation is likely distributed across multiple principal components.
+
+Taken together, the overlap between PCA loadings and differential pathway analysis varied substantially across cancer types. LAML showed the strongest agreement between both approaches, whereas LIHC, ESCA, OV, UVM, and GBM exhibited more modest overlaps. These results suggest that some cancer types are characterized by pathway activity differences captured predominantly by a single principal component, while for others the relevant biological variation is distributed across multiple dimensions of the pathway activity space.
+
+für logistic regression: correlation matrix zwischen ausgewählten pathways in candidates für jeden camcer type -> entfernen korrelierter pathways
+```{r}
+# pathway names of cancer type
+laml_pathways <- candidate_pathways$LAML$Pathway
+
+# pathway scores matrix
+laml_scores <- pathway_scores[, laml_pathways]
+
+# correlation matrix
+laml_cor <- cor(
+  laml_scores,
+  method = "pearson",
+  use = "pairwise.complete.obs"
+)
+
+# heatmap
+pheatmap(
+  laml_cor,
+  clustering_distance_rows = "euclidean",
+  clustering_distance_cols = "euclidean",
+  clustering_method = "average",
+  show_rownames = FALSE,
+  show_colnames = FALSE,
+  main = "Correlation of top 50 LAML pathways"
+)
+```
+
+
+##### Pathway Activity Analysis using PCA
+
 ```{r, eval=FALSE}
 get_PC_loadings <- function(PC){
 
