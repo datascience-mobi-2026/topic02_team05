@@ -1957,8 +1957,77 @@ pheatmap(
 )
 ```
 
+```{r}
+# Create annotation dataframe
 
+annotation_df <- data.frame(
+  Cancer_Type = tcga_annot$cancer_type_abbreviation[
+    match(rownames(pathway_scores), tcga_annot$sample)
+  ],
+  Kmeans_k3 = factor(kmeans_pan_3$cluster),
+  Kmeans_k6 = factor(kmeans_pan_6$cluster),
+  Leiden = factor(leiden$membership)
+)
 
+rownames(annotation_df) <- rownames(pathway_scores)
+
+# Sort samples by k = 3 cluster
+
+sample_order <- order(kmeans_pan_3$cluster)
+
+pathway_scores_sorted <- pathway_scores[sample_order, ]
+
+annotation_df_sorted <- annotation_df[sample_order, ]
+
+# Correlation distance between pathways
+
+col_dist <- as.dist(
+  1 - cor(
+    pathway_scores_sorted,
+    method = "pearson",
+    use = "pairwise.complete.obs"
+  )
+)
+
+# Heatmap
+
+pheatmap(
+  pathway_scores_sorted,
+  scale = "none",
+  cluster_rows = FALSE,
+  clustering_distance_cols = col_dist,
+  clustering_method = "average",
+  annotation_row = annotation_df_sorted,
+  show_rownames = FALSE,
+  show_colnames = FALSE,
+  main = "Samples ordered by k = 3 clustering"
+)
+```
+
+```{r, eval=FALSE}
+png(
+  "PanCancer_Pathway_Heatmap_k3_sorted.png",
+  width = 5000,
+  height = 3500,
+  res = 300
+)
+
+pheatmap(
+  pathway_scores_sorted,
+  scale = "none",
+  cluster_rows = FALSE,
+  clustering_distance_cols = col_dist,
+  clustering_method = "average",
+  annotation_row = annotation_df_sorted,
+  show_rownames = FALSE,
+  show_colnames = FALSE,
+  main = "Samples ordered by k = 3 clustering"
+)
+
+dev.off()
+```
+
+The sample-level heatmap revealed three broad blocks corresponding to the k = 3 clustering solution, supporting the interpretation that k = 3 captures the major global structure of the pathway activity landscape. Cancer types were distributed across all three groups, whereas both the k = 6 and Leiden cluster assignments showed finer subdivisions within these broader states. This suggests that higher-resolution clustering methods primarily identify local heterogeneity nested within larger pan-cancer pathway activity programs.
 
 
 #### Pathway Analysis across cancer types

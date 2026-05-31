@@ -148,7 +148,7 @@ The gradual transitions between regions of the heatmap suggest that the differen
 
 K-means clustering was used to partition THCA samples into distinct groups based on pathway activity profiles. The optimal number of clusters was determined using silhouette analysis, allowing the identification of biologically meaningful sample subgroups within the THCA cohort.
 
-##### Silhouette Score 
+##### Silhouette Score & Elbow Plot
 
 ```{r}
 # Prepare THCA data for K-Means
@@ -178,41 +178,101 @@ library(cluster)
 ```{r}
 # Calculate Silhouette score 
 set.seed(123)
-fviz_nbclust(
+
+sil_plot_thca <- fviz_nbclust(
   thca_kmeans_data,
   kmeans,
   method = "silhouette",
   k.max = 10
-) +
-labs(
-  title = "Optimal number of clusters for THCA",
-  x = "Number of clusters k",
-  y = "Average silhouette width"
 )
+
+# Plot annotations
+sil_plot_thca +
+  geom_text(
+    aes(label = round(y, 3)),
+    vjust = -0.7,
+    size = 4
+  ) +
+  labs(
+    title = "Silhouette scores for THCA k-means clustering",
+    x = "Number of clusters k",
+    y = "Average silhouette width"
+  )
 ```
 
 ```{r, eval=FALSE}
 # Save plot as png
-
 png(
   "THCA_silhouette_plot.png",
-  width = 3000,
-  height = 2000,
+  width = 2500,
+  height = 1800,
+  res = 300
+)
+
+sil_plot_thca +
+  geom_text(
+    aes(label = round(y, 3)),
+    vjust = -0.7,
+    size = 4
+  ) +
+  labs(
+    title = "Silhouette scores for THCA k-means clustering",
+    x = "Number of clusters k",
+    y = "Average silhouette width"
+  )
+
+dev.off()
+```
+
+```{r}
+# Elbow plot
+library(factoextra)
+
+set.seed(123)
+
+fviz_nbclust(
+  thca_kmeans_data,
+  kmeans,
+  method = "wss",
+  k.max = 10,
+  nstart = 50
+) +
+  labs(
+    title = "Elbow plot for THCA K-Means clustering",
+    x = "Number of clusters k",
+    y = "Total within-cluster sum of squares"
+  )
+```
+
+```{r, eval=FALSE}
+# Save plot as png
+png(
+  "THCA_kmeans_elbow_plot.png",
+  width = 2500,
+  height = 1800,
   res = 300
 )
 
 fviz_nbclust(
   thca_kmeans_data,
   kmeans,
-  method = "silhouette",
-  k.max = 10
-)
+  method = "wss",
+  k.max = 10,
+  nstart = 50
+) +
+  labs(
+    title = "Elbow plot for THCA K-Means clustering",
+    x = "Number of clusters k",
+    y = "Total within-cluster sum of squares"
+  )
 
 dev.off()
 ```
 
-##### K-means for different k
-The average silhouette score was highest for k=2 and k=3. As a result, k-means clustering was performed for these k values.
+The elbow plot showed a strong reduction in within-cluster variance from k = 1 to k = 3, indicating that the major pathway activity structure of the THCA dataset can be captured by a small number of clusters. Further decreases became progressively smaller at higher k values, with a visible flattening around k = 4–5, suggesting the presence of additional but weaker substructure within the THCA samples.
+
+##### K-means for different k & Adjusted Rand Index (ARI)
+The average silhouette score was highest for k = 2 and k = 3, indicating that these clustering solutions provided the most robust separation of samples. In addition, k = 4 was supported by both the elbow plot and the hierarchical clustering heatmap, which suggested the presence of further pathway activity substructure beyond the primary partitions. Therefore, k-means clustering was performed for k = 2, k = 3, k = 4 and k = 5 to investigate both the major and finer pathway activity states within the THCA cohort.
 
 ```{r}
 # k-means for k=2
@@ -241,11 +301,72 @@ table(kmeans_thca_3$cluster)
 ```
 
 ```{r}
-# Save clusters (which samples belong to which clusters) 
+# k-means for k=4
+set.seed(123)
+
+kmeans_thca_4 <- kmeans(
+  thca_kmeans_data,
+  centers = 4,
+  nstart = 25
+)
+
+table(kmeans_thca_4$cluster)
+```
+
+```{r}
+# k-means for k=5
+set.seed(123)
+
+kmeans_thca_5 <- kmeans(
+  thca_kmeans_data,
+  centers = 5,
+  nstart = 25
+)
+
+table(kmeans_thca_5$cluster)
+```
+
+Adjusted Rand Index (ARI) analysis was performed to quantify the similarity between the different k-means clustering solutions and to assess whether higher-resolution clusterings primarily represented refinements of broader pathway activity states or introduced substantially different sample partitions.
+
+```{r}
+# Adjusted Rand Index comparisons for THCA k-means solutions
+
+library(mclust)
+
+# Calculate ARI for selected THCA k-means comparisons
+ari_thca_results <- data.frame(
+  comparison = c(
+    "k=2 vs k=3",
+    "k=2 vs k=4",
+    "k=2 vs k=5",
+    "k=3 vs k=4",
+    "k=3 vs k=5",
+    "k=4 vs k=5"
+  ),
+  ARI = c(
+    adjustedRandIndex(kmeans_thca_2$cluster, kmeans_thca_3$cluster),
+    adjustedRandIndex(kmeans_thca_2$cluster, kmeans_thca_4$cluster),
+    adjustedRandIndex(kmeans_thca_2$cluster, kmeans_thca_5$cluster),
+    adjustedRandIndex(kmeans_thca_3$cluster, kmeans_thca_4$cluster),
+    adjustedRandIndex(kmeans_thca_3$cluster, kmeans_thca_5$cluster),
+    adjustedRandIndex(kmeans_thca_4$cluster, kmeans_thca_5$cluster)
+  )
+)
+
+# Show results
+ari_thca_results
+```
+
+ARI values were highest between k = 3 and k = 4 (0.63), suggesting that these solutions describe similar underlying pathway activity states. Lower agreement with k = 2 indicates that higher-resolution clusterings mainly represent subdivisions of a broader global structure rather than completely distinct sample groupings.
+k = 5 was not pursued further, as it showed weaker agreement with the k = 3 solution than k = 4 and appeared to introduce additional fragmentation rather than a clearly interpretable new pathway activity state.
+
+```{r}
+# Save clusters (which samples belong to which clusters)
 thca_clusters <- data.frame(
   sample = rownames(thca_kmeans_data),
   cluster_k2 = factor(kmeans_thca_2$cluster),
-  cluster_k3 = factor(kmeans_thca_3$cluster)
+  cluster_k3 = factor(kmeans_thca_3$cluster),
+  cluster_k4 = factor(kmeans_thca_4$cluster)
 )
 
 head(thca_clusters)
@@ -538,7 +659,231 @@ dev.off()
 
 The k = 3 heatmap shows a clear pathway activity gradient across the THCA clusters. Cluster 3 displays the highest relative pathway activity across most pathways, Cluster 2 shows the lowest activity, and Cluster 1 represents an intermediate state. This supports the PCA result, where the three clusters were arranged along a continuum rather than forming completely separate groups.
 
-Overall, K-means clustering revealed three THCA subgroups that differed primarily in their overall pathway activity levels. The consistent separation observed in both PCA and heatmap analyses suggests that pathway activity patterns capture meaningful biological heterogeneity within THCA.
+For k=4
+To characterize the biological differences between the THCA k = 4 clusters, a differential pathway analysis was performed. Pathway activity scores were combined with the corresponding k-means cluster assignments, and each cluster was compared against all remaining THCA samples. For each pathway, differences in activity were quantified as mean pathway activity differences, while statistical significance was assessed using the Wilcoxon rank-sum test and corrected for multiple testing using the Benjamini-Hochberg procedure.
+
+```{r}
+# Differential pathway analysis for THCA k = 4
+# Step 1: Combine pathway scores with k-means cluster assignment
+
+# Use THCA pathway score matrix
+cluster_scores_thca_k4 <- as.data.frame(thca_kmeans_data)
+
+# Add k = 4 cluster assignment
+cluster_scores_thca_k4$cluster <- factor(kmeans_thca_4$cluster)
+
+# Check result
+head(cluster_scores_thca_k4)
+
+# Check number of samples per cluster
+table(cluster_scores_thca_k4$cluster)
+```
+
+```{r}
+# Differential pathway analysis
+# All THCA k = 4 clusters vs. remaining samples
+
+# Get pathway names
+pathway_names_thca <- colnames(cluster_scores_thca_k4)[
+  colnames(cluster_scores_thca_k4) != "cluster"
+]
+
+# Get cluster labels
+clusters_thca <- levels(cluster_scores_thca_k4$cluster)
+
+# Create empty results dataframe
+diff_results_thca_k4 <- data.frame()
+
+# Loop over all clusters
+for(cl in clusters_thca){
+
+  # Create grouping variable
+  group <- ifelse(
+    cluster_scores_thca_k4$cluster == cl,
+    "Target",
+    "Other"
+  )
+
+  # Loop over all pathways
+  for(pathway in pathway_names_thca){
+
+    # Extract pathway values
+    values <- cluster_scores_thca_k4[[pathway]]
+
+    # Mean pathway activity
+    mean_target <- mean(values[group == "Target"], na.rm = TRUE)
+    mean_other <- mean(values[group == "Other"], na.rm = TRUE)
+
+    # Difference in pathway activity
+    logFC <- mean_target - mean_other
+
+    # Wilcoxon rank-sum test
+    p_val <- wilcox.test(
+      values[group == "Target"],
+      values[group == "Other"]
+    )$p.value
+
+    # Store results
+    diff_results_thca_k4 <- rbind(
+      diff_results_thca_k4,
+      data.frame(
+        cluster = cl,
+        pathway = pathway,
+        logFC = logFC,
+        p_value = p_val
+      )
+    )
+  }
+}
+
+# Adjust p-values for multiple testing
+diff_results_thca_k4$adj_p_value <- p.adjust(
+  diff_results_thca_k4$p_value,
+  method = "BH"
+)
+
+# View results
+head(diff_results_thca_k4)
+
+# Top significant pathways
+diff_results_thca_k4[
+  order(diff_results_thca_k4$adj_p_value),
+][1:20, ]
+```
+
+For an overview of the differential pathway analysis across all THCA k = 4 clusters, the most significant cluster-associated pathways were visualized in a dot plot. The color indicates the direction and magnitude of pathway activity differences, while the dot size reflects statistical significance after multiple testing correction.
+
+```{r}
+# Dot plot of differential pathways
+# THCA k = 4 clusters
+
+top_pathways_thca <- diff_results_thca_k4 %>%
+  filter(adj_p_value < 0.05) %>%
+  group_by(cluster) %>%
+  arrange(desc(abs(logFC))) %>%
+  slice_head(n = 5) %>%
+  ungroup() %>%
+  mutate(
+    neg_log10_adj_p = -log10(adj_p_value),
+    pathway_short = str_trunc(pathway, width = 45),
+    cluster = factor(cluster)
+  )
+
+ggplot(top_pathways_thca,
+       aes(x = cluster,
+           y = pathway_short)) +
+
+  geom_point(
+    aes(
+      size = neg_log10_adj_p,
+      color = logFC
+    )
+  ) +
+
+  theme_bw() +
+
+  labs(
+    title = "Top differential pathways across THCA k = 4 clusters",
+    x = "Cluster",
+    y = "Pathway",
+    size = "-log10 adjusted p-value",
+    color = "Mean activity difference"
+  ) +
+
+  theme(
+    axis.text.y = element_text(size = 7),
+    axis.text.x = element_text(size = 10),
+    plot.title = element_text(hjust = 0.5)
+  )
+```
+
+```{r, eval=FALSE}
+ggsave(
+  filename = "THCA_k4_differential_pathways_dotplot.png",
+  width = 10,
+  height = 8,
+  dpi = 300
+)
+```
+
+
+The dot plot shows that all THCA k = 4 clusters have significant pathway differences, but the strongest effects are not evenly distributed. Cluster 2 shows the largest mean activity differences, while clusters 1 and 3 show many strongly significant pathway signatures. Cluster 4 appears less distinct, with fewer significant pathways and much smaller effect sizes.
+
+```{r}
+# Test which cluster is most distinct
+diff_results_thca_k4 %>%
+  filter(adj_p_value < 0.05) %>%
+  group_by(cluster) %>%
+  summarise(
+    significant_pathways = n(),
+    mean_abs_logFC = mean(abs(logFC))
+  ) %>%
+  arrange(desc(significant_pathways))
+```
+
+Cluster 3 had the highest number of significant pathways, closely followed by clusters 1 and 2. However, Cluster 2 showed by far the highest average absolute log fold change, indicating the strongest overall pathway activity differences compared to the remaining samples. Therefore, Cluster 2 was selected for a more detailed volcano plot analysis.
+
+```{r}
+# Volcano Plot THCA k = 4
+
+# Select Cluster 2 results
+volcano_thca_cluster2 <- diff_results_thca_k4 %>%
+  filter(cluster == 2)
+
+# Add plotting variable
+volcano_thca_cluster2$neg_log10_p <- -log10(volcano_thca_cluster2$adj_p_value)
+
+# Volcano plot
+ggplot(volcano_thca_cluster2,
+       aes(x = logFC,
+           y = neg_log10_p)) +
+  
+  geom_point(
+    aes(color = adj_p_value < 0.05),
+    alpha = 0.7
+  ) +
+  
+  theme_bw() +
+  
+  labs(
+    title = "Volcano plot: THCA Cluster 2 vs remaining samples",
+    x = "Mean pathway activity difference (logFC)",
+    y = "-log10 adjusted p-value"
+  ) +
+  
+  theme(
+    plot.title = element_text(hjust = 0.5)
+  )
+
+ggsave(
+  filename = "THCA_volcano_plot_cluster2.png",
+  width = 8,
+  height = 6,
+  dpi = 300
+)
+```
+
+The volcano plot revealed widespread and highly significant pathway differences between Cluster 2 and the remaining THCA samples. Most significantly altered pathways showed negative log fold changes, indicating generally reduced pathway activity in Cluster 2 compared to the other tumor groups. This suggests that Cluster 2 represents a distinct biological state characterized by globally decreased activity across multiple pathways.
+
+```{r}
+# Top pathways lower in THCA Cluster 2
+head(
+  volcano_thca_cluster2 %>%
+    arrange(logFC),
+  10
+)
+
+# Top pathways higher in THCA Cluster 2
+head(
+  volcano_thca_cluster2 %>%
+    arrange(desc(logFC)),
+  10
+)
+```
+
+The most strongly altered pathways in Cluster 2 were predominantly associated with lipid metabolism, fatty acid transport and oxidation, oxidative phosphorylation, and amino acid metabolism. The reduced activity of these pathways suggests substantial metabolic differences between Cluster 2 and the remaining THCA samples, indicating the presence of a distinct metabolic tumor state.
+
+Overall, the k = 3 clustering solution appears to provide the best balance between cluster stability and biological interpretability. While k = 2 captures the dominant separation within the dataset, k = 3 reveals additional biologically meaningful heterogeneity. The k = 4 solution further subdivides these broader groups and identifies a distinct metabolically altered Cluster 2, suggesting the presence of finer pathway activity states within the THCA cohort.
 
 #### Leiden Clustering
 
@@ -729,13 +1074,44 @@ For biological interpretation, the mean pathway activity of each Leiden cluster 
 First, Leiden clustering was compared to k-means.
 
 ```{r}
-table(
+# Adjusted Rand Index (ARI) between THCA Leiden clustering and k-means
+
+library(mclust)
+
+# Leiden vs k = 2
+ari_thca_k2 <- adjustedRandIndex(
   thca_leiden$membership,
   kmeans_thca_2$cluster
 )
+
+# Leiden vs k = 3
+ari_thca_k3 <- adjustedRandIndex(
+  thca_leiden$membership,
+  kmeans_thca_3$cluster
+)
+
+# Leiden vs k = 4
+ari_thca_k4 <- adjustedRandIndex(
+  thca_leiden$membership,
+  kmeans_thca_4$cluster
+)
+
+# Summary table
+data.frame(
+  comparison = c(
+    "Leiden vs k=2",
+    "Leiden vs k=3",
+    "Leiden vs k=4"
+  ),
+  ARI = c(
+    ari_thca_k2,
+    ari_thca_k3,
+    ari_thca_k4
+  )
+)
 ```
 
-Comparison of Leiden and K-means clustering showed partial agreement. Leiden Cluster 1 corresponded entirely to one K-means cluster, whereas Leiden Cluster 2 contained samples from both K-means clusters. This suggests that one pathway activity state is highly stable across clustering methods, while the second represents a more continuous transition rather than a clearly separated group.
+The comparison between Leiden and k-means clustering revealed substantial agreement for the k = 3 and k = 4 solutions (ARI ≈ 0.63–0.65), whereas agreement with k = 2 was considerably lower (ARI = 0.21). This suggests that the Leiden algorithm captures a more refined community structure than the dominant binary separation identified by k-means at k = 2. The highest agreement was observed for k = 3, supporting the conclusion that the k = 3 solution provides a biologically meaningful representation of the major pathway activity states within the THCA cohort.
 
 Next, the mean pathway scores were calculated and plotted as a heatmap. 
 
@@ -872,15 +1248,244 @@ dev.off()
 Similar to the K-means analysis, only a small number of pathways showed substantial differences between the two Leiden clusters. The strongest differences were observed for pathways related to DNA damage response, cell cycle regulation, TGF-β signaling, MAPK signaling, and pyruvate metabolism. In contrast, most metabolic pathways showed only minor differences between clusters, indicating that the overall pathway activity profiles of THCA samples are relatively similar.
 The close agreement between Leiden and K-means clustering suggests that the identified pathway activity patterns are robust and not dependent on the clustering algorithm used.
 
+To further characterize the biological differences between the THCA Leiden communities, a differential pathway analysis was performed. Each Leiden cluster was compared against all remaining THCA samples using Wilcoxon rank-sum tests, and p-values were adjusted using the Benjamini-Hochberg method to control the false discovery rate.
+
+```{r}
+# Combine pathway scores with Leiden cluster assignment
+cluster_scores_thca_leiden <- as.data.frame(thca_kmeans_data)
+
+cluster_scores_thca_leiden$cluster <- factor(thca_leiden$membership)
+
+# Check result
+head(cluster_scores_thca_leiden)
+
+# Check number of samples per Leiden cluster
+table(cluster_scores_thca_leiden$cluster)
+```
+
+```{r}
+# Differential pathway analysis
+# THCA Leiden clusters vs. remaining samples
+
+# Get pathway names
+pathway_names_thca_leiden <- colnames(cluster_scores_thca_leiden)[
+  colnames(cluster_scores_thca_leiden) != "cluster"
+]
+
+# Get Leiden cluster labels
+clusters_thca_leiden <- levels(cluster_scores_thca_leiden$cluster)
+
+# Create empty results dataframe
+diff_results_thca_leiden <- data.frame()
+
+# Loop over all Leiden clusters
+for(cl in clusters_thca_leiden){
+  
+  group <- ifelse(
+    cluster_scores_thca_leiden$cluster == cl,
+    "Target",
+    "Other"
+  )
+  
+  for(pathway in pathway_names_thca_leiden){
+    
+    values <- cluster_scores_thca_leiden[[pathway]]
+    
+    mean_target <- mean(values[group == "Target"], na.rm = TRUE)
+    mean_other <- mean(values[group == "Other"], na.rm = TRUE)
+    
+    logFC <- mean_target - mean_other
+    
+    p_val <- wilcox.test(
+      values[group == "Target"],
+      values[group == "Other"]
+    )$p.value
+    
+    diff_results_thca_leiden <- rbind(
+      diff_results_thca_leiden,
+      data.frame(
+        cluster = cl,
+        pathway = pathway,
+        logFC = logFC,
+        p_value = p_val
+      )
+    )
+  }
+}
+
+# Adjust p-values for multiple testing
+diff_results_thca_leiden$adj_p_value <- p.adjust(
+  diff_results_thca_leiden$p_value,
+  method = "BH"
+)
+
+# View results
+head(diff_results_thca_leiden)
+
+# Top significant pathways
+diff_results_thca_leiden[
+  order(diff_results_thca_leiden$adj_p_value),
+][1:20, ]
+```
+
+```{r}
+# Dot plot of differential pathways
+# THCA Leiden clusters
+
+top_pathways_leiden <- diff_results_thca_leiden %>%
+  filter(adj_p_value < 0.05) %>%
+  group_by(cluster) %>%
+  arrange(desc(abs(logFC))) %>%
+  slice_head(n = 5) %>%
+  ungroup() %>%
+  mutate(
+    neg_log10_adj_p = -log10(adj_p_value),
+    pathway_short = str_trunc(pathway, width = 45),
+    cluster = factor(cluster)
+  )
+
+leiden_dotplot <- ggplot(
+  top_pathways_leiden,
+  aes(x = cluster, y = pathway_short)
+) +
+  geom_point(
+    aes(
+      size = neg_log10_adj_p,
+      color = logFC
+    )
+  ) +
+  theme_bw() +
+  labs(
+    title = "Top differential pathways across THCA Leiden clusters",
+    x = "Leiden cluster",
+    y = "Pathway",
+    size = "-log10 adjusted p-value",
+    color = "Mean activity difference"
+  ) +
+  theme(
+    axis.text.y = element_text(size = 7),
+    axis.text.x = element_text(size = 10),
+    plot.title = element_text(hjust = 0.5)
+  )
+
+leiden_dotplot
+```
+
+```{r}
+# Save plot as png
+ggsave(
+  filename = "THCA_Leiden_differential_pathways_dotplot.png",
+  plot = leiden_dotplot,
+  width = 10,
+  height = 8,
+  dpi = 300
+)
+```
+
+The dot plot highlighted several pathways related to DNA damage response, cell cycle regulation, mitotic progression, and TGF-β signaling as the main factors separating the two Leiden communities. The opposite directions of the pathway activity differences indicate that these pathways are consistently activated in one community and reduced in the other.
+
+```{r}
+# Test for most distinct cluster
+diff_results_thca_leiden %>%
+  filter(adj_p_value < 0.05) %>%
+  group_by(cluster) %>%
+  summarise(
+    significant_pathways = n(),
+    mean_abs_logFC = mean(abs(logFC))
+  ) %>%
+  arrange(desc(significant_pathways))
+```
+
+The differential pathway analysis revealed extensive pathway differences between the two Leiden communities. As expected for a binary clustering solution, both clusters showed the same number of significant pathways and identical average absolute log fold changes, reflecting the fact that each cluster is directly contrasted against the other. The identified pathways therefore represent the major biological processes distinguishing the two Leiden communities.
+Because the Leiden algorithm identified only two communities, the differential pathway analysis already fully captures the biological differences between the groups. Therefore, no additional cluster-specific volcano plot was generated.
+
+Leiden clustering identified two major communities that represent the dominant pathway activity structure within the THCA cohort. Comparison with k-means clustering showed that these communities correspond closely to the broader biological states captured by the k = 3 and k = 4 solutions.
+
 ##### Clustering Summary
 
-Hierarchical clustering, K-means clustering, and Leiden clustering were applied to THCA pathway activity scores to identify potential sample subgroups.
+Hierarchical clustering revealed clear structure within the THCA cohort, indicating that pathway activity profiles vary substantially across tumor samples. The heatmap showed several broad activity states characterized by coordinated differences across multiple pathways.
 
-Hierarchical clustering revealed structured variation across samples but no sharply separated clusters. K-means clustering identified two major clusters as the optimal solution, with a three-cluster solution representing a gradual subdivision of the same pathway activity gradient. In both cases, cluster separation occurred primarily along PC1.
+The elbow plot demonstrated a strong reduction in within-cluster variance from k = 1 to k = 2 and a continued improvement up to approximately k = 4–5, after which the decrease became more gradual. The silhouette analysis identified k = 2 and k = 3 as the most stable clustering solutions.
 
-Leiden clustering also identified two clusters and produced a PCA separation pattern similar to K-means, supporting the robustness of the observed structure. Comparison of cluster assignments showed substantial overlap between both methods.
+Consequently, k-means clustering was performed for k = 2, k = 3 and k = 4. While k = 2 captured the dominant separation of THCA samples, the k = 3 solution revealed additional biologically meaningful heterogeneity. The k = 4 solution provided a further subdivision of these groups and was included to investigate whether additional substructure could be identified.
 
-Overall, all clustering approaches indicated that THCA samples form a continuous spectrum of pathway activity states rather than clearly distinct biological subtypes. The pathways contributing most strongly to cluster separation were mainly related to DNA damage response, cell cycle regulation, TGF-β signaling, MAPK signaling, and pyruvate metabolism.
+Adjusted Rand Index analysis showed moderate agreement between k = 3 and k = 4 (ARI = 0.63), indicating that the additional cluster mainly represents a subdivision of an existing biological state rather than an entirely new structure. In contrast, the lower agreement between k = 2 and the higher-resolution solutions suggests that k = 2 captures only the broadest separation of the dataset.
+
+Overall, the heatmap and clustering analyses suggest that k = 3 provides the most biologically interpretable representation of the major pathway activity states in THCA, while k = 4 captures finer variation within these broader groups. All clustering approaches indicated that THCA samples form a continuous spectrum of pathway activity states rather than clearly distinct biological subtypes. The pathways contributing most strongly to cluster separation were mainly related to DNA damage response, cell cycle regulation, TGF-β signaling, MAPK signaling, and pyruvate metabolism.
+
+```{r}
+# THCA sample-level heatmap
+# Samples ordered by k = 3 clustering
+
+library(pheatmap)
+
+# Create annotation dataframe
+annotation_df_thca <- data.frame(
+  Kmeans_k2 = factor(kmeans_thca_2$cluster),
+  Kmeans_k3 = factor(kmeans_thca_3$cluster),
+  Kmeans_k4 = factor(kmeans_thca_4$cluster),
+  Leiden = factor(thca_leiden$membership)
+)
+
+rownames(annotation_df_thca) <- rownames(thca_kmeans_data)
+
+# Sort samples by k = 3 cluster
+sample_order_thca <- order(kmeans_thca_3$cluster)
+
+thca_scores_sorted <- thca_kmeans_data[sample_order_thca, ]
+
+annotation_df_thca_sorted <- annotation_df_thca[sample_order_thca, ]
+
+# Correlation distance between pathways
+col_dist_thca <- as.dist(
+  1 - cor(
+    thca_scores_sorted,
+    method = "pearson",
+    use = "pairwise.complete.obs"
+  )
+)
+
+# Heatmap
+pheatmap(
+  thca_scores_sorted,
+  scale = "none",
+  cluster_rows = FALSE,
+  clustering_distance_cols = col_dist_thca,
+  clustering_method = "average",
+  annotation_row = annotation_df_thca_sorted,
+  show_rownames = FALSE,
+  show_colnames = FALSE,
+  main = "THCA samples ordered by k = 3 clustering"
+)
+```
+
+```{r, eval=FALSE}
+# Save plot as png
+png(
+  "THCA_sample_heatmap_k3_sorted.png",
+  width = 5000,
+  height = 3500,
+  res = 300
+)
+
+pheatmap(
+  thca_scores_sorted,
+  scale = "none",
+  cluster_rows = FALSE,
+  clustering_distance_cols = col_dist_thca,
+  clustering_method = "average",
+  annotation_row = annotation_df_thca_sorted,
+  show_rownames = FALSE,
+  show_colnames = FALSE,
+  main = "THCA samples ordered by k = 3 clustering"
+)
+
+dev.off()
+```
+
+To visualize pathway activity patterns across individual THCA samples, a heatmap was generated using all pathway activity scores. Samples were ordered according to the k = 3 clustering solution and annotated with the corresponding k = 2, k = 3, k = 4 and Leiden cluster assignments.
+
+The heatmap revealed clear large-scale differences in pathway activity between the major k = 3 clusters. The higher-resolution k = 4 and Leiden clusters largely represented subdivisions of these broader activity states rather than completely independent sample groups. This observation is consistent with the ARI analysis and supports the interpretation that k = 3 captures the dominant biological structure of the THCA dataset.
 
 ### U-Map
 
