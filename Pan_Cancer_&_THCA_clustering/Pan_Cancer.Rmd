@@ -27,6 +27,23 @@ geneset_list <- readRDS("Genesets/genesets_final.rds")
 tcga_annot <- readRDS("Data Cleaning/tcga_annot_clean_final.rds")
 #pathway_scores <- readRDS("Pan_Cancer_&_THCA_clustering/tcga_exp_pathway_scores.rds") # Shortcut to load pathway scores directly
 ```
+```{r, eval=FALSE}
+# Load data Joy
+setwd("C:/Users/joych/OneDrive/文档/Cancer Hallmarks/topic02_team05")
+tcga_exp_pathways <- readRDS("Pan_Cancer_&_THCA_clustering/tcga_exp_clean_final.rds")
+
+geneset_list <- readRDS("Genesets/genesets_final.rds")
+
+tcga_annot <- readRDS("Data Cleaning/tcga_annot_clean_final.rds")
+
+# Load saved pathway scores
+pathway_scores <- readRDS("Pan_Cancer_&_THCA_clustering/tcga_exp_pathway_scores.rds")
+
+# Load saved k-means clusters
+kmeans_pan_2 <- readRDS("Pan_Cancer_&_THCA_clustering/PanCancer_KMeans2_Clusters_.rds")
+kmeans_pan_3 <- readRDS("Pan_Cancer_&_THCA_clustering/PanCancer_KMeans3_Clusters_.rds")
+```
+
 
 ## Annotation Factors
 ```{r}
@@ -564,7 +581,7 @@ Interestingly, OV didn't show a distinct acticity pattern by hierarchical cluste
 #### Silhouette Scores & K-means
 To identify the most probable number of clusters in the high dimensional space a K-Means analysis was performed using Silhouette Scores.
 
-##### Silhouette Scores & Elbow Plot
+##### Silhouette Scores
 
 ```{r}
 # Prepare data
@@ -604,30 +621,9 @@ sil_plot +
   )
 ```
 
-```{r}
-# Elbow plot 
-library(factoextra)
-
-set.seed(123)
-
-fviz_nbclust(
-  pan_cancer,
-  kmeans,
-  method = "wss",
-  k.max = 10,
-  nstart = 50
-) +
-  labs(
-    title = "Elbow plot for Pan-Cancer K-Means clustering",
-    x = "Number of clusters k",
-    y = "Total within-cluster sum of squares"
-  )
-```
-
-The elbow plot showed a strong reduction in within-cluster variance from k = 1 to k = 2, indicating a dominant global separation of samples. Further decreases became progressively smaller at higher k values, with a visible flattening around k = 5–6, suggesting additional but weaker substructure within the pan-cancer dataset.
 
 ##### K-means for different k & Adjusted Rand Index (ARI)
-The average silhouette score was highest for k=2 and k=3. Additionally, k=5, k=6 and k=7 showed the most promise for weaker substructures as depicted in the hierarchical clustering heatmap and the elbow plot. As a result, k-means clustering was performed for these k values.
+The average silhouette score was highest for k=2 and k=3. Additionally, k=5, k=6 and k=7 showed the most promise for weaker substructures as depicted in the hierarchical clustering heatmap. As a result, k-means clustering was performed for these k values.
 
 ```{r}
 # K-means with k = 3
@@ -832,7 +828,7 @@ saveRDS(kmeans_pan_k6_df, file = "Pan_Cancer_&_THCA_clustering/PanCancer_KMeans6
 The clusters for k=2, k=3 and k=6 were analysed in two parts:
 
 ###### Distribution of cancer types within the clusters in percent
-First we looked at the distribution of cancer types across all clusters. To see if tumor types can be assigned to specific k means clusters.
+First we looked at the distribution of cancer types across all clusters to see if tumor types can be assigned to specific k means clusters.
 
 ```{r}
 # create function for plotting k means by PCA
@@ -1062,7 +1058,102 @@ dev.off()
 ```
 
 
-Cluster 2 is characterized by increased proliferation, MAPK signalling, and cell-cycle-related pathways, whereas Cluster 1 shows higher activity of lipid and oxidative metabolic pathways. This suggests that the two clusters represent biologically distinct pathway activity states.
+Cluster 2 is characterized by increased proliferation, MAPK signalling, and cell-cycle-related pathways, whereas Cluster 1 shows higher activity of lipid and oxidative metabolic pathways. 
+
+The significance per pathway was analyzed using a volcano plot. 
+
+```{r}
+# Volcano plot for Pan-Cancer k = 2
+# Cluster 2 vs Cluster 1
+
+library(dplyr)
+library(ggplot2)
+library(ggrepel)
+
+# Prepare data
+cluster_scores_k2 <- as.data.frame(pan_cancer)
+cluster_scores_k2$cluster <- factor(kmeans_pan_2$cluster)
+
+# Pathway names
+pathway_names <- colnames(cluster_scores_k2)[
+  colnames(cluster_scores_k2) != "cluster"
+]
+
+# Empty results dataframe
+volcano_k2 <- data.frame()
+
+# Loop over pathways
+for(pathway in pathway_names){
+  
+  values <- cluster_scores_k2[[pathway]]
+  
+  values_cluster1 <- values[cluster_scores_k2$cluster == "1"]
+  values_cluster2 <- values[cluster_scores_k2$cluster == "2"]
+  
+  mean_cluster1 <- mean(values_cluster1, na.rm = TRUE)
+  mean_cluster2 <- mean(values_cluster2, na.rm = TRUE)
+  
+  logFC <- mean_cluster2 - mean_cluster1
+  
+  p_val <- wilcox.test(
+    values_cluster2,
+    values_cluster1
+  )$p.value
+  
+  volcano_k2 <- rbind(
+    volcano_k2,
+    data.frame(
+      pathway = pathway,
+      logFC = logFC,
+      p_value = p_val
+    )
+  )
+}
+
+# Adjust p-values for multiple testing
+volcano_k2$adj_p_value <- p.adjust(
+  volcano_k2$p_value,
+  method = "BH"
+)
+
+# Add plotting variables
+volcano_k2 <- volcano_k2 %>%
+  mutate(
+    neg_log10_adj_p = -log10(adj_p_value),
+    significant = adj_p_value < 0.05
+  )
+
+# Label pathways with strongest absolute logFC
+top_labels_k2 <- volcano_k2 %>%
+  arrange(desc(abs(logFC))) %>%
+  slice_head(n = 10)
+
+# Volcano plot
+volcano_plot_k2 <- ggplot(
+  volcano_k2,
+  aes(x = logFC, y = neg_log10_adj_p)
+) +
+  geom_point(aes(color = significant), alpha = 0.7) +
+  geom_text_repel(
+    data = top_labels_k2,
+    aes(label = pathway),
+    size = 3,
+    max.overlaps = 20
+  ) +
+  theme_bw() +
+  labs(
+    title = "Volcano plot: Pan-Cancer k = 2 clusters",
+    x = "Mean pathway activity difference (Cluster 2 - Cluster 1)",
+    y = "-log10 adjusted p-value",
+    color = "adj. p-value < 0.05"
+  ) +
+  theme(
+    plot.title = element_text(hjust = 0.5)
+  )
+
+volcano_plot_k2
+```
+
 
 For k=3: 
 For each K-means cluster, the mean pathway score was calculated across all samples assigned to that cluster. These cluster-level mean pathway activities were visualized in a heatmap after column-wise scaling, allowing comparison of the relative activity of each pathway across the three clusters.
