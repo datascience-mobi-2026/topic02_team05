@@ -1068,13 +1068,12 @@ The significance per pathway was analyzed using a volcano plot.
 
 library(dplyr)
 library(ggplot2)
-library(ggrepel)
 
 # Prepare data
 cluster_scores_k2 <- as.data.frame(pan_cancer)
 cluster_scores_k2$cluster <- factor(kmeans_pan_2$cluster)
 
-# Pathway names
+# Get pathway names
 pathway_names <- colnames(cluster_scores_k2)[
   colnames(cluster_scores_k2) != "cluster"
 ]
@@ -1093,8 +1092,10 @@ for(pathway in pathway_names){
   mean_cluster1 <- mean(values_cluster1, na.rm = TRUE)
   mean_cluster2 <- mean(values_cluster2, na.rm = TRUE)
   
+  # Mean pathway activity difference
   logFC <- mean_cluster2 - mean_cluster1
   
+  # Wilcoxon rank-sum test
   p_val <- wilcox.test(
     values_cluster2,
     values_cluster1
@@ -1119,41 +1120,101 @@ volcano_k2$adj_p_value <- p.adjust(
 # Add plotting variables
 volcano_k2 <- volcano_k2 %>%
   mutate(
-    neg_log10_adj_p = -log10(adj_p_value),
-    significant = adj_p_value < 0.05
-  )
 
-# Label pathways with strongest absolute logFC
-top_labels_k2 <- volcano_k2 %>%
-  arrange(desc(abs(logFC))) %>%
-  slice_head(n = 10)
+    neg_log10_adj_p =
+      -log10(adj_p_value),
+
+    neg_log10_adj_p_capped =
+      pmin(neg_log10_adj_p, 100),
+
+    pathway_direction =
+      case_when(
+        adj_p_value >= 0.05 ~ "Not significant",
+        logFC > 0 ~ "Higher in Cluster 2",
+        logFC < 0 ~ "Higher in Cluster 1"
+      )
+  )
 
 # Volcano plot
 volcano_plot_k2 <- ggplot(
   volcano_k2,
-  aes(x = logFC, y = neg_log10_adj_p)
+  aes(
+    x = logFC,
+    y = neg_log10_adj_p_capped,
+    color = pathway_direction
+  )
 ) +
-  geom_point(aes(color = significant), alpha = 0.7) +
-  geom_text_repel(
-    data = top_labels_k2,
-    aes(label = pathway),
-    size = 3,
-    max.overlaps = 20
+
+  geom_point(
+    alpha = 0.7,
+    size = 2
   ) +
+
+  scale_color_manual(
+    values = c(
+      "Higher in Cluster 1" = "blue",
+      "Higher in Cluster 2" = "red",
+      "Not significant" = "grey70"
+    )
+  ) +
+
+  geom_vline(
+    xintercept = 0,
+    linetype = "dashed"
+  ) +
+
   theme_bw() +
+
   labs(
     title = "Volcano plot: Pan-Cancer k = 2 clusters",
     x = "Mean pathway activity difference (Cluster 2 - Cluster 1)",
-    y = "-log10 adjusted p-value",
-    color = "adj. p-value < 0.05"
+    y = "-log10 adjusted p-value (capped at 100)",
+    color = "Pathway activity"
   ) +
+
   theme(
-    plot.title = element_text(hjust = 0.5)
+    plot.title = element_text(
+      hjust = 0.5
+    )
   )
 
 volcano_plot_k2
+
 ```
 
+```{r, eval=FALSE}
+# Save plot
+ggsave(
+  filename = "PanCancer_k2_volcano_plot.png",
+  plot = volcano_plot_k2,
+  width = 9,
+  height = 7,
+  dpi = 300
+)
+```
+
+```{r}
+# Top pathways higher in Cluster 2
+
+volcano_k2 %>%
+  arrange(desc(logFC)) %>%
+  select(
+    pathway,
+    logFC,
+    adj_p_value
+  ) %>%
+  head(10)
+```
+
+```{r}
+# Top pathways higher in Cluster 1
+
+volcano_k2 %>%
+  filter(logFC < 0) %>%
+  arrange(logFC)
+```
+
+The volcano plot indicates that the separation between the two clusters is driven predominantly by pathways that are strongly activated in Cluster 2. In contrast, only a small number of pathways show modest increases in Cluster 1. This suggests that Cluster 2 represents a distinct biological subtype, whereas Cluster 1 may largely reflect the remaining baseline variation across the pan-cancer samples.
 
 For k=3: 
 For each K-means cluster, the mean pathway score was calculated across all samples assigned to that cluster. These cluster-level mean pathway activities were visualized in a heatmap after column-wise scaling, allowing comparison of the relative activity of each pathway across the three clusters.
