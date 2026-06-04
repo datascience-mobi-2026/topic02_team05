@@ -27,6 +27,7 @@ geneset_list <- readRDS("Genesets/genesets_final.rds")
 tcga_annot <- readRDS("Data Cleaning/tcga_annot_clean_final.rds")
 #pathway_scores <- readRDS("Pan_Cancer_&_THCA_clustering/tcga_exp_pathway_scores.rds") # Shortcut to load pathway scores directly
 ```
+
 ```{r, eval=FALSE}
 # Load data Joy
 setwd("C:/Users/joych/OneDrive/文档/Cancer Hallmarks/topic02_team05")
@@ -323,63 +324,6 @@ text(x = bp,
 ```
 As expected, the first principal component accounted for the largest proportion of global variance, explaining more than 59% of the total variance in the pathway activity data. In contrast, all remaining PCs each explained less than 10% of the total variance.
 
-
-##### outlier analysis 
-To analyse whether PC1s high variance depends on a few samples with exprem values we investigated their impact on the PCs variance.
-
-```{r}
-boxplot(
-  pca$x[,1],
-  main = "Distribution of PC1",
-  ylab = "PC1 score",
-  col = "lightblue"
-)
-
-pc1 <- pca$x[,1]
-
-Q3 <- quantile(pc1, 0.75)
-IQR_value <- IQR(pc1)
-
-upper_bound <- Q3 + 1.5 * IQR_value
-
-max_outlier <- max(pc1)
-max_outlier
-
-max_outlier / upper_bound
-```
-The most extreme outlier has a value of 268 which is about 12 times the inter quantile range of PCs distribution. Since the outlier could be a reason for the high explained variance of PC1, the variances with and without the outlier were compared.
-
-```{r}
-pan_cancer <- pathway_scores
-
-# Sample-ID of max PC1-value
-outlier_sample <- rownames(pca$x)[which.max(pca$x[,1])]
-
-# data without outlier
-pan_cancer_no_outlier <- pan_cancer[
-  rownames(pan_cancer) != outlier_sample,
-]
-
-# PCA calculation
-pca_no_outlier <- prcomp(
-  pan_cancer_no_outlier,
-  center = TRUE,
-  scale. = TRUE
-)
-```
-
-```{r}
-# With outlier
-variance_with <- pca$sdev^2 / sum(pca$sdev^2)
-
-# Without outlier
-variance_without <- pca_no_outlier$sdev^2 / sum(pca_no_outlier$sdev^2)
-
-variance_with[1:5]
-variance_without[1:5]
-```
-Repeating the PCA after removing this sample resulted in nearly identical variance explained by the first principal components, indicating that the overall PCA structure was robust and not driven by a single outlier.
-
 ##### Variance Decomposition
 
 Understanding the explained variance of the PCs is important for evaluating their relevance for pathway interpretation. However, it remained unclear which PCs were most informative for distinguishing between different cancer types. To identify the most relevant PCs, we performed a variance decomposition using linear regression models, testing how strongly each principal component was associated with cancer type.
@@ -521,7 +465,7 @@ We identified several PCs which are clearly associated to specific cancer types.
 
 
 PC Plots of PC5 and PC4
-```{r}
+```{r, out.width='90%'}
 # PC plots
 par(mar = c(5, 5, 4, 10))
 
@@ -529,11 +473,11 @@ plot(pca$x[,5],
      pca$x[,4],
      col = adjustcolor(as.numeric(group_vector), alpha.f = 1),
      pch = 16,
-     cex = 1, #Punktgröße
+     cex = 0.7, #Punktgröße
      xlab = "PC5",
      ylab = "PC4",
     # xlim = c(-10, 20), #Begrenzung der x-Achse
-     ylim = c(-15, 10),
+    # ylim = c(-15, 10),
      main = "PCA: PC5 vs PC4")
 
 par(xpd = TRUE)
@@ -549,7 +493,7 @@ legend("topright",
 Using PC5 and PC4 for separating LAML and LIHC demonstrated global distinct clusters of those two cancer types whereas other cancer types form a dense transitional unit cenctered by the axes of PC4 and PC5. This proves that LAML and LIHC can be specifically characterised by those PCs.
 
 PC Plots of PC3 and PC18
-```{r}
+```{r, out.width='90%'}
 # PC plots
 par(mar = c(5, 5, 4, 10))
 
@@ -557,11 +501,11 @@ plot(pca$x[,3],
      pca$x[,18],
      col = adjustcolor(as.numeric(group_vector), alpha.f = 1),
      pch = 16,
-     cex = 1, #Punktgröße
+     cex = 0.7, #Punktgröße
      xlab = "PC3",
      ylab = "PC18",
-     xlim = c(-13, 13), #Begrenzung der x-Achse
-     ylim = c(-3, 3),
+     #xlim = c(-13, 13), #Begrenzung der x-Achse
+     #ylim = c(-3, 3),
      main = "PCA: PC3 vs PC18")
 
 par(xpd = TRUE)
@@ -839,10 +783,10 @@ plot(pca$x[,1],
      pca$x[,2],
      col = adjustcolor(as.numeric(group_vector), alpha.f = 1),
      pch = 16,
-     cex = 1, #Punktgröße
+     cex = 0.7, #Punktgröße
      xlab = "PC1",
      ylab = "PC2",
-     xlim = c(-20, 55), #Begrenzung der x-Achse
+    # xlim = c(-30, 70), #Begrenzung der x-Achse
     # ylim = c(-15, 10),
      main = "PCA: PC1 vs PC2")
 
@@ -869,7 +813,7 @@ legend("topright",
 
 ```
 
-```{r, echo=FALSE}
+```{r, echo=FALSE, out.width='90%'}
 group_vector <- as.factor(kmeans_pan_2$cluster) # eg. object = kmeans$cluster 
 plot_kmeans()
 ```
@@ -899,7 +843,7 @@ The two-cluster solution suggests that several cancer types are relatively homog
 
 However, some cancer types are distributed more evenly between the two clusters. For example, THCA consists of approximately 28.7% Cluster 1 and 71.3% Cluster 2 samples, indicating substantial intra-tumor heterogeneity. This suggests that THCA samples do not form a single homogeneous group but may contain biologically distinct subpopulations.
 
-```{r, echo=FALSE}
+```{r, echo=FALSE, out.width='90%'}
 group_vector <- as.factor(kmeans_pan_3$cluster) # eg. object = kmeans$cluster 
 plot_kmeans()
 ```
@@ -934,7 +878,7 @@ A similar distribution can be observed for BRCA, PRAD, SKCM, and several other t
 
 Overall, the k = 3 solution captures additional structure within the data and may better reflect biologically distinct pathway activity states than the simpler two-cluster model.
 
-```{r, echo=FALSE}
+```{r, echo=FALSE, out.width='90%'}
 group_vector <- as.factor(kmeans_pan_6$cluster) # eg. object = kmeans$cluster 
 plot_kmeans()
 group_vector <- tumor_types
@@ -2078,7 +2022,9 @@ setwd("~/Documents/topic02_team05")
 
 # Annotation dataframe
 annotation_df <- data.frame(
-  Cancer_Type = tumor_types
+  Cancer_Type = tumor_types,
+  Leiden_Cluster = factor(leiden$membership),
+  Kmeans_k6 = factor(kmeans_pan_6$cluster)
 )
 
 rownames(annotation_df) <- rownames(pathway_scores)
@@ -2095,10 +2041,17 @@ col_dist <- as.dist(
           method = "pearson")
 )
 
+lims <- quantile(
+  unlist(pathway_scores),
+  probs = c(0.001, 0.999)
+)
+
 # Heatmap
 pheatmap(
   pathway_scores,
   scale = "none",
+  #color = colorRampPalette(c("blue", "white", "red"))(100),
+  breaks = seq(lims[1],lims[2],length.out = 101),
   clustering_distance_rows = row_dist,
   clustering_distance_cols = col_dist,
   clustering_method = "average",
@@ -2209,8 +2162,7 @@ get_PC_loadings <- function(PC) {
 ```{r}
 create_pathways_data <- function(cancer_type) {
 
-# calculate data for tumor type specific pathway analysis
-# define group
+  # define group
   group <- factor(
     ifelse(
       tumor_types == cancer_type,
@@ -2219,29 +2171,36 @@ create_pathways_data <- function(cancer_type) {
     )
   )
 
-# test every pathway
-results <- data.frame()
+  # test every pathway
+  results <- data.frame()
 
-for (pathway in colnames(pathway_scores)) {
+  for (pathway in colnames(pathway_scores)) {
 
-  model <- lm(pathway_scores[, pathway] ~ group)
-  a <- anova(model)
+    model <- lm(pathway_scores[, pathway] ~ group)
+    a <- anova(model)
 
-  results <- rbind(
-    results,
-    data.frame(
-      Pathway = pathway,
-      logFC =
-        mean(pathway_scores[group == cancer_type, pathway]) -
-        mean(pathway_scores[group == "Other", pathway]),
-      p_value = a[1, "Pr(>F)"]
+    results <- rbind(
+      results,
+      data.frame(
+        Pathway = pathway,
+        logFC =
+          mean(pathway_scores[group == cancer_type, pathway]) -
+          mean(pathway_scores[group == "Other", pathway]),
+        p_value = a[1, "Pr(>F)"]
+      )
     )
-  )
-}
+  }
 
-# order by p-value
-results <- results[order(results$p_value), ]
-return(results)
+  # FDR correction
+  results$FDR <- p.adjust(
+    results$p_value,
+    method = "BH"
+  )
+
+  # order by FDR
+  results <- results[order(results$FDR), ]
+
+  return(results)
 }
 ```
 
