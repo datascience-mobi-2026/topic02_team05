@@ -2142,3 +2142,373 @@ plot(um_thca$layout,
 ```
 
 
+
+
+### Model classifing THCA histological subtypes
+
+#### Model for classical vs other subtypes using PC2 and PC9
+Model creation.
+```{r}
+# binary response
+is_classical <- factor(
+  histological_types == "Thyroid Papillary Carcinoma - Classical/usual"
+)
+
+# logistic regression
+model <- glm(
+  is_classical ~ thca_pca$x[,2] + thca_pca$x[,9],
+  family = binomial
+)
+
+summary(model)
+```
+
+Perform Model prediction.
+```{r}
+pred_prob <- predict(
+  model,
+  type = "response"
+)
+
+pred_class <- pred_prob > 0.5
+
+head(pred_prob)
+```
+
+Table of predicted vs actuall classes.
+```{r}
+table(
+  Predicted = pred_class,
+  Actual = is_classical
+)
+```
+
+AUC
+```{r}
+library(pROC)
+
+roc_obj <- roc(
+  is_classical,
+  pred_prob
+)
+
+auc(roc_obj)
+
+plot(roc_obj)
+```
+
+
+
+Wald test (like the t test for coeffizients for linear regression models).
+```{r}
+z_obs <- -1.583
+
+x <- seq(-4, 4, length.out = 1000)
+
+plot(
+  x,
+  dnorm(x),
+  type = "l",
+  lwd = 2,
+  xlab = "z statistic",
+  ylab = "Density",
+  main = "Wald test under H0"
+)
+
+abline(v = z_obs, col = "red", lwd = 2)
+abline(v = -z_obs, col = "red", lwd = 2)
+
+legend(
+  "topright",
+  legend = paste("Observed z =", round(z_obs, 2)),
+  col = "red",
+  lwd = 2
+)
+```
+
+#### Model for classical vs other subtypes using most differentiating pathways by effect size
+
+extract top pathways for thca histological subtypes
+```{r}
+classical_df <- candidate_pathways[["Thyroid Papillary Carcinoma - Classical/usual"]]
+follicular_df <- candidate_pathways[["Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)"]]
+tall_cell_df <- candidate_pathways[["Thyroid Papillary Carcinoma - Tall Cell (>= 50% tall cell features)"]]
+
+
+classical_paths <- classical_df$Pathway
+X_classical <- pathway_scores_thca[,classical_paths]
+
+follicular_paths <- follicular_df$Pathway
+X_follicular <- pathway_scores_thca[,follicular_paths]
+
+tall_cell_paths <- tall_cell_df$Pathway
+X_tall_cell <- pathway_scores_thca[,tall_cell_paths]
+```
+
+To get othogonal coefficients for the logistic regression model, we peformed PCA on the top 50 pathways differentating classical vs others.
+```{r}
+pca_model_classical <- prcomp(
+  X_classical,
+  scale. = TRUE
+)
+
+pca_model_follicular <- prcomp(
+  X_follicular,
+  scale. = TRUE
+)
+
+pca_model_tall_cell <- prcomp(
+  X_tall_cell,
+  scale. = TRUE
+)
+```
+
+Explained variance of the 10 most variance explaining principle components 
+```{r}
+get_exp_var <- function(pca_object) {
+
+explained_var_model <- (pca_object$sdev^2) / sum(pca_object$sdev^2)
+
+bp <- barplot(explained_var_model[1:10],
+              names.arg = paste0("PC", 1:10),
+              ylab = "Proportion of Variance Explained",
+              xlab = "Principal Components",
+              main = "Explained Variance of First 10 PCs",
+              ylim = c(0, max(explained_var_model[1:10]) * 1.2))
+text(x = bp,
+     y = explained_var_model[1:10],
+     labels = paste0(round(explained_var_model[1:10] * 100, 1), "%"),
+     pos = 3,
+     cex = 0.8)
+}
+```
+
+```{r}
+get_exp_var(pca_model_classical)
+get_exp_var(pca_model_follicular)
+get_exp_var(pca_model_tall_cell)
+```
+
+```{r}
+get_cum_var_exp <- function(pca_object) {
+  
+  explained_var_model <- (pca_object$sdev^2) / sum(pca_object$sdev^2)
+  cum_var <- cumsum(explained_var_model)
+
+plot(
+  cum_var[1:20],
+  type = "b",
+  pch = 19,
+  xlab = "Number of PCs",
+  ylab = "Cumulative variance explained",
+  main = "Cumulative explained variance"
+)
+
+abline(h = 0.8, lty = 2)
+abline(h = 0.9, lty = 2)
+}
+```
+
+```{r}
+get_cum_var_exp(pca_model_classical)
+get_cum_var_exp(pca_model_follicular)
+get_cum_var_exp(pca_model_tall_cell)
+```
+
+Regarding the comulative explained variance we did chose for the 3 top PCs making up to ~ 90% of total variance for classical thca subtype. Top 5 for follicular and top 6 for tall cell.
+
+Model creation for classical
+```{r}
+# binary response
+is_classical <- factor(
+  histological_types == "Thyroid Papillary Carcinoma - Classical/usual"
+)
+
+# logistic regression
+model_classical <- glm(
+  is_classical ~
+    pca_model_classical$x[,1] +
+    pca_model_classical$x[,3],
+  family = binomial
+)
+
+summary(model_classical)
+```
+
+Model creation for follicular
+```{r}
+# binary response
+is_follicular <- factor(
+  histological_types == "Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)"
+)
+
+# logistic regression
+model_follicular <- glm(
+  is_follicular ~
+    pca_model_follicular$x[,1] +
+    pca_model_follicular$x[,2] +
+    pca_model_follicular$x[,3] +
+    pca_model_follicular$x[,4] +
+    pca_model_follicular$x[,5],
+  family = binomial
+)
+
+summary(model_follicular)
+```
+
+Model creation for tall cell
+```{r}
+# binary response
+is_tall_cell <- factor(
+  histological_types == "Thyroid Papillary Carcinoma - Tall Cell (>= 50% tall cell features)"
+)
+
+# logistic regression
+model_tall_cell <- glm(
+  is_tall_cell ~
+    pca_model_tall_cell$x[,1] +
+    pca_model_tall_cell$x[,2] +
+    pca_model_tall_cell$x[,3] +
+    pca_model_tall_cell$x[,4] +
+    pca_model_tall_cell$x[,5] +
+    pca_model_tall_cell$x[,6],
+  family = binomial
+)
+
+summary(model_tall_cell)
+```
+
+
+
+AUC
+```{r}
+auc(roc(
+  is_classical,
+  predict(model_classical, type = "response")
+))
+
+auc(roc(
+  is_follicular,
+  predict(model_follicular, type = "response")
+))
+
+auc(roc(
+  is_tall_cell,
+  predict(model_tall_cell, type = "response")
+))
+```
+
+```{r}
+roc_classical <- roc(
+  is_classical,
+  predict(model_classical, type = "response")
+)
+
+roc_follicular <- roc(
+  is_follicular,
+  predict(model_follicular, type = "response")
+)
+
+roc_tall <- roc(
+  is_tall_cell,
+  predict(model_tall_cell, type = "response")
+)
+```
+
+```{r}
+plot(roc_classical, col = "red")
+plot(roc_follicular, col = "blue", add = TRUE)
+plot(roc_tall, col = "darkgreen", add = TRUE)
+
+legend(
+  "bottomright",
+  legend = c(
+    paste("Classical", round(auc(roc_classical),3)),
+    paste("Follicular", round(auc(roc_follicular),3)),
+    paste("Tall Cell", round(auc(roc_tall),3))
+  ),
+  col = c("red","blue","darkgreen"),
+  lwd = 2
+)
+```
+
+Perform prediction for classical, follicular and tall cell subtype
+
+```{r}
+# raw probabilities
+p_classical <- predict(model_classical, type = "response")
+p_follicular <- predict(model_follicular, type = "response")
+p_tall <- predict(model_tall_cell, type = "response")
+
+# avoid Inf values
+eps <- 1e-6
+logit <- function(p) log(pmax(pmin(p, 1 - eps), eps) /
+                         (1 - pmax(pmin(p, 1 - eps), eps)))
+
+# class prevalences
+prev_classical <- mean(is_classical == TRUE)
+prev_follicular <- mean(is_follicular == TRUE)
+prev_tall <- mean(is_tall_cell == TRUE)
+
+# baseline-corrected scores
+score_matrix <- cbind(
+  "Thyroid Papillary Carcinoma - Classical/usual" =
+    logit(p_classical) - logit(prev_classical),
+  "Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)" =
+    logit(p_follicular) - logit(prev_follicular),
+  "Thyroid Papillary Carcinoma - Tall Cell (>= 50% tall cell features)" =
+    logit(p_tall) - logit(prev_tall)
+)
+
+# final prediction
+pred_class <- colnames(score_matrix)[
+  max.col(score_matrix, ties.method = "first")
+]
+
+table(
+  Predicted = pred_class,
+  Actual = histological_types
+)
+
+mean(pred_class == histological_types)
+```
+
+```{r}
+# Function to calculate Sensitivity and Specificity
+get_metrics <- function(model, truth) {
+  
+  truth <- as.logical(truth)
+  prob <- predict(model, type = "response")
+  
+  roc_obj <- roc(truth, prob)
+  
+  cutoff <- coords(
+    roc_obj,
+    "best",
+    ret = "threshold",
+    best.method = "youden"
+  )
+  
+  pred <- prob > as.numeric(cutoff)
+  
+  TP <- sum(pred & truth)
+  TN <- sum(!pred & !truth)
+  FP <- sum(pred & !truth)
+  FN <- sum(!pred & truth)
+  
+  data.frame(
+    AUC = round(as.numeric(auc(roc_obj)), 3),
+    Cutoff = round(as.numeric(cutoff), 3),
+    Sensitivity = round(TP / (TP + FN), 3),
+    Specificity = round(TN / (TN + FP), 3)
+  )
+}
+
+metrics_table <- rbind(
+  Classical = get_metrics(model_classical, is_classical),
+  Follicular = get_metrics(model_follicular, is_follicular),
+  Tall_Cell = get_metrics(model_tall_cell, is_tall_cell)
+)
+
+metrics_table
+```
