@@ -773,3 +773,297 @@ grid.draw(venn.diagram(
 
 The Venn diagram shows that the pathway score analysis detected many more significant pathways than GSEA, whereas GSEA identified only a small subset of strongly enriched pathways. The overlap of three pathways indicates robust findings supported by both independent methods.
 
+```{r}
+#Überlappung prüfen 
+selected_pathways <- c(
+  "WP_FATTY_ACID_OMEGAOXIDATION",
+  "REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES",
+  "HALLMARK_KRAS_SIGNALING_DN",
+  "HALLMARK_P53_PATHWAY"
+)
+
+selected_gene_sets <- pathway_list[selected_pathways]
+
+# Kontrolle: wurden alle gefunden?
+names(selected_gene_sets)
+lengths(selected_gene_sets)
+
+overlap_matrix <- outer(
+  names(selected_gene_sets),
+  names(selected_gene_sets),
+  Vectorize(function(x, y) {
+    length(intersect(selected_gene_sets[[x]], selected_gene_sets[[y]]))
+  })
+)
+
+rownames(overlap_matrix) <- names(selected_gene_sets)
+colnames(overlap_matrix) <- names(selected_gene_sets)
+
+overlap_matrix
+as.data.frame(overlap_matrix)
+```
+Logistische Regression
+```{r}
+#Prüfen wie die Matrix aussieht
+# Wie ist THCA_pathway_scores aufgebaut?
+dim(THCA_pathway_scores)
+THCA_pathway_scores[1:5, 1:5]
+
+# Zeilen = Pathways, Spalten = Samples? Dann:
+# rownames = Pathways → wir brauchen Samples als Zeilen!
+```
+```{r}
+#Tumor und Normal trennen & zusammenführen
+# Transpose: Samples als Zeilen, Pathways als Spalten
+scores_df <- as.data.frame(t(THCA_pathway_scores))
+
+# Nur die 4 Pathways behalten
+selected_pathways <- c(
+  "WP_FATTY_ACID_OMEGAOXIDATION",
+  "REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES",
+  "HALLMARK_KRAS_SIGNALING_DN",
+  "HALLMARK_P53_PATHWAY"
+)
+
+model_data <- scores_df[, selected_pathways]
+
+# Group und Tumor_Status hinzufügen
+# 'group' ist dein bereits existierender Vektor!
+model_data$Group        <- group
+model_data$Tumor_Status <- ifelse(group == "Tumor", 1, 0)
+
+# Kontrolle
+dim(model_data)
+table(model_data$Group)
+head(model_data)
+
+```
+```{r}
+# Erst anschauen wie die Namen aussehen
+head(rownames(model_data), 10)
+
+# Schauen wie viele Zeichen die Namen haben
+nchar(rownames(model_data)[1])
+
+# Und die ersten paar Namen direkt anzeigen
+rownames(model_data)[1:10]
+
+# Welche Sample-Typen gibt es?
+unique(substr(rownames(model_data), 14, 15))
+
+# Tumor vs Normal nach Sample-Typ
+table(substr(rownames(model_data), 14, 15))
+
+# Patient-ID korrigieren (nur erste 12 Zeichen)
+model_data$Patient_ID <- substr(rownames(model_data), 1, 12)
+
+# Nochmal prüfen - jetzt sollte jeder Patient 2x vorkommen
+check <- table(model_data$Patient_ID)
+summary(check)
+# Min. sollte 2 sein!
+```
+
+```{r}
+tumor_ids  <- substr(rownames(model_data)[model_data$Group == "Tumor"],  1, 12)
+normal_ids <- substr(rownames(model_data)[model_data$Group == "Normal"], 1, 12)
+
+# Wie viele Tumor-Patienten haben ein Normal-Match?
+sum(tumor_ids %in% normal_ids)
+
+# Welche matchen?
+intersect(tumor_ids, normal_ids)
+```
+
+```{r}
+# Patient-ID korrekt setzen
+model_data$Patient_ID <- substr(rownames(model_data), 1, 12)
+
+# Split nach Patient (70% Training, 30% Test)-QUELLE SUCHEN
+set.seed(123)
+patients <- unique(model_data$Patient_ID)  # 59 Patienten
+
+train_patients <- sample(patients, size = round(0.7 * length(patients)))
+
+train_data <- model_data[model_data$Patient_ID %in% train_patients, ]
+test_data  <- model_data[!model_data$Patient_ID %in% train_patients, ]
+
+# Kontrolle: beide Sets haben Tumor + Normal?
+table(train_data$Group)
+table(test_data$Group)
+dim(train_data)
+dim(test_data)
+```
+
+```{r}
+#Modell fitten!
+#glm() macht intern ein Z-score--->Ergebnis ist IMMER zwischen 0 und 1
+model <- glm(
+  Tumor_Status ~ WP_FATTY_ACID_OMEGAOXIDATION +
+                 REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES +
+                 HALLMARK_KRAS_SIGNALING_DN +
+                 HALLMARK_P53_PATHWAY,
+  data   = train_data,
+  family = binomial
+)
+
+summary(model)
+```
+```{r}
+#Auf Testdaten evaluieren
+# Vorhersage auf Testdaten
+test_data$predicted_prob <- predict(
+  model,
+  newdata = test_data,
+  type = "response"
+)
+
+test_data$predicted_class <- ifelse(
+  test_data$predicted_prob > 0.5, 1, 0
+)
+
+# Confusion Matrix
+table(Predicted = test_data$predicted_class,
+      True      = test_data$Tumor_Status)
+
+# Accuracy
+mean(test_data$predicted_class == test_data$Tumor_Status)
+```
+```{r}
+#ROC/AUC
+install.packages("pROC")
+library(pROC)
+roc_obj <- roc(test_data$Tumor_Status, 
+               test_data$predicted_prob)
+auc(roc_obj)
+
+plot(roc_obj,
+     main = "ROC Curve",
+     col  = "steelblue",
+     lwd  = 2,
+     legacy.axes = TRUE,
+     xlab = "1 - Specificity",
+     ylab = "Sensitivity")
+```
+```{r}
+# Welche Samples wurden falsch klassifiziert?
+falsch <- test_data[test_data$predicted_class != test_data$Tumor_Status, ]
+
+# Anzeigen
+falsch[, c("Group", "Tumor_Status", "predicted_prob", "predicted_class",
+           "WP_FATTY_ACID_OMEGAOXIDATION",
+           "REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES",
+           "HALLMARK_KRAS_SIGNALING_DN",
+           "HALLMARK_P53_PATHWAY")]
+```
+Fall 1: TCGA-EL-A3TA-01 (Tumor → als Normal erkannt) FALSE NEGATIV
+Echter Status:     Tumor (1)
+Vorhergesagt:      Normal (0)
+Wahrscheinlichkeit: 49.7%  ← knapp unter 0.5!
+Warum falsch? Das Modell war fast unentschieden – 49.7% vs 50% Grenze. Dieser Tumor-Patient hatte also untypische Pathway-Aktivitäten die eher wie Normal aussahen.
+
+Fall 2: TCGA-EL-A3ZG-11 (Normal → als Tumor erkannt) FALSE POSITIV
+Echter Status:     Normal (0)
+Vorhergesagt:      Tumor (1)
+Wahrscheinlichkeit: 70.5%  ← relativ sicher falsch!
+Warum falsch? Das Modell war hier relativ sicher (70.5%) aber trotzdem falsch. Dieser Normal-Patient hatte Pathway-Muster die stark nach Tumor aussahen.
+
+#Log regression-Methode 2
+```{r}
+install.packages("caret")
+library(caret)
+
+model_data$outcome <- factor(
+  ifelse(model_data$Tumor_Status == 1, "Tumor", "Normal"),
+  levels = c("Normal", "Tumor")
+)
+
+set.seed(123)
+patients <- unique(model_data$Patient_ID)
+train_patients <- sample(patients, size = round(0.7 * length(patients)))
+
+train_data_cv <- model_data[model_data$Patient_ID %in% train_patients, ]
+test_data_cv  <- model_data[!model_data$Patient_ID %in% train_patients, ]
+
+ctrl <- trainControl(
+  method          = "cv",
+  number          = 5,
+  classProbs      = TRUE,
+  summaryFunction = twoClassSummary,
+  savePredictions = TRUE
+)
+
+set.seed(123)
+cv_model <- train(
+  outcome ~ WP_FATTY_ACID_OMEGAOXIDATION +
+            REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES +
+            HALLMARK_KRAS_SIGNALING_DN +
+            HALLMARK_P53_PATHWAY,
+  data      = train_data_cv,
+  method    = "glm",
+  family    = "binomial",
+  trControl = ctrl,
+  metric    = "ROC"
+)
+
+cv_model
+cv_model$results
+
+pred_prob_cv <- predict(cv_model, newdata = test_data_cv, type = "prob")[, "Tumor"]
+pred_class_cv <- predict(cv_model, newdata = test_data_cv)
+
+table(Predicted = pred_class_cv, True = test_data_cv$outcome)
+mean(pred_class_cv == test_data_cv$outcome)
+
+library(pROC)
+roc_obj_cv <- roc(test_data_cv$outcome, pred_prob_cv)
+auc(roc_obj_cv)
+
+# legacy.axes=TRUE dreht die X-Achse um → geht von 0 nach 1 (links nach rechts)
+plot(roc_obj_cv, 
+     main = "ROC Curve (Cross-Validation)", 
+     col  = "steelblue", 
+     lwd  = 2,
+     legacy.axes = TRUE,
+     xlab = "1 - Specificity",
+     ylab = "Sensitivity")
+
+# Cross-Validation speichert alle Vorhersagen pro Runde
+# savePredictions=TRUE haben wir schon gesetzt!
+
+cv_predictions <- cv_model$pred
+
+# Falsch klassifizierte Samples anzeigen
+falsch_cv <- cv_predictions[cv_predictions$pred != cv_predictions$obs, ]
+
+# Wie oft wurde jedes Sample falsch klassifiziert?
+table(falsch_cv$rowIndex)
+
+# Welche Samples sind das?
+falsche_indizes <- as.numeric(names(table(falsch_cv$rowIndex)))
+
+# Sample-Namen anzeigen
+rownames(train_data_cv)[falsche_indizes]
+
+# Wie oft falsch in den 5 Runden?
+sort(table(falsch_cv$rowIndex), decreasing = TRUE)
+```
+Tumor-Samples (enden auf -01):
+TCGA-BJ-A2N8-01  → 1x falsch
+TCGA-KS-A41L-01  → 1x falsch
+TCGA-BJ-A28W-01  → 1x falsch
+TCGA-BJ-A2N7-01  → 1x falsch
+TCGA-EL-A3MX-01  → 1x falsch
+
+Normal-Samples (enden auf -11):
+TCGA-EL-A3ZK-11  → 1x falsch
+TCGA-EL-A3ZS-11  → 1x falsch
+TCGA-BJ-A28W-11  → 1x falsch
+TCGA-ET-A3DP-11  → 1x falsch
+Wichtige Beobachtung:
+5 Tumor-Samples falsch → als Normal erkannt
+4 Normal-Samples falsch → als Tumor erkannt
+
+Aber jedes nur in 1 von 5 Runden!
+→ In den anderen 4 Runden wurden sie RICHTIG erkannt
+Was das bedeutet:
+Diese Samples liegen an der Grenze zwischen Tumor und Normal – je nachdem welche anderen Samples im Training waren, werden sie mal richtig mal falsch klassifiziert. Das ist völlig normal und zeigt dass das Modell nicht overfit ist!
