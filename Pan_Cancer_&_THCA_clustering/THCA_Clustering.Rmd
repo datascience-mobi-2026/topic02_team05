@@ -20,7 +20,7 @@ library(cluster)
 library(mclust)
 library(dplyr)
 library(stringr)
-
+library(pROC)
 ```
 
 ## Data Loading
@@ -2267,19 +2267,26 @@ Explained variance of the 10 most variance explaining principle components
 ```{r}
 get_exp_var <- function(pca_object) {
 
-explained_var_model <- (pca_object$sdev^2) / sum(pca_object$sdev^2)
+  pca_name <- deparse(substitute(pca_object))
 
-bp <- barplot(explained_var_model[1:10],
-              names.arg = paste0("PC", 1:10),
-              ylab = "Proportion of Variance Explained",
-              xlab = "Principal Components",
-              main = "Explained Variance of First 10 PCs",
-              ylim = c(0, max(explained_var_model[1:10]) * 1.2))
-text(x = bp,
-     y = explained_var_model[1:10],
-     labels = paste0(round(explained_var_model[1:10] * 100, 1), "%"),
-     pos = 3,
-     cex = 0.8)
+  explained_var_model <- (pca_object$sdev^2) / sum(pca_object$sdev^2)
+
+  bp <- barplot(
+    explained_var_model[1:10],
+    names.arg = paste0("PC", 1:10),
+    ylab = "Proportion of Variance Explained",
+    xlab = "Principal Components",
+    main = paste("Explained Variance of First 10 PCs\n", pca_name),
+    ylim = c(0, max(explained_var_model[1:10]) * 1.2)
+  )
+
+  text(
+    x = bp,
+    y = explained_var_model[1:10],
+    labels = paste0(round(explained_var_model[1:10] * 100, 1), "%"),
+    pos = 3,
+    cex = 0.8
+  )
 }
 ```
 
@@ -2291,21 +2298,23 @@ get_exp_var(pca_model_tall_cell)
 
 ```{r}
 get_cum_var_exp <- function(pca_object) {
-  
+
+  pca_name <- deparse(substitute(pca_object))
+
   explained_var_model <- (pca_object$sdev^2) / sum(pca_object$sdev^2)
   cum_var <- cumsum(explained_var_model)
 
-plot(
-  cum_var[1:20],
-  type = "b",
-  pch = 19,
-  xlab = "Number of PCs",
-  ylab = "Cumulative variance explained",
-  main = "Cumulative explained variance"
-)
+  plot(
+    cum_var[1:20],
+    type = "b",
+    pch = 19,
+    xlab = "Number of PCs",
+    ylab = "Cumulative variance explained",
+    main = paste("Cumulative explained variance\n", pca_name)
+  )
 
-abline(h = 0.8, lty = 2)
-abline(h = 0.9, lty = 2)
+  abline(h = 0.8, lty = 2)
+  abline(h = 0.9, lty = 2)
 }
 ```
 
@@ -2511,4 +2520,24 @@ metrics_table <- rbind(
 )
 
 metrics_table
+```
+
+```{r}
+table(
+  Predicted = predict(model_classical, type = "response") > 0.663,
+  Actual = is_classical
+)
+```
+```{r}
+table(
+  Predicted = predict(model_follicular, type = "response") > 0.194,
+  Actual = is_follicular
+)
+```
+
+```{r}
+table(
+  Predicted = predict(model_tall_cell, type = "response") > 0.066,
+  Actual = is_tall_cell
+)
 ```

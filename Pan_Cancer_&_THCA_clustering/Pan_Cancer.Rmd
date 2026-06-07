@@ -17,6 +17,7 @@ library(igraph)
 library(mclust)
 library(dplyr)
 library(stringr)
+library(pROC)
 ```
 
 ## Data Loading
@@ -2489,114 +2490,628 @@ pheatmap(
 ```
 
 
-##### Pathway Activity Analysis using PCA
+### Logistic Regression Model predicting Cancer Type
 
-```{r, eval=FALSE}
-get_PC_loadings <- function(PC){
+#### exploring explaining variables eg. for LGG
 
-pc_loadings <- pca$rotation[,PC]
+```{r}
+plot_pathway_violin <- function(
+  pathway,
+  cancer_type) {
 
-top_pos <- sort(pc_loadings, decreasing = TRUE)[1:10]
-top_neg <- sort(pc_loadings)[1:10]
+  plot_df <- data.frame(
+    Group = ifelse(tumor_types == cancer_type,
+                   cancer_type,
+                   "Other"),
+    Pathway = pathway_scores[, pathway]
+  )
 
-top_loadings <- c(top_neg, top_pos)
-
-# Farben
-cols <- ifelse(top_loadings > 0,
-
-               "firebrick",
-
-               "steelblue")
-
-# Plot
-barplot(top_loadings,
-        horiz = FALSE,
-        las = 1,
-        col = cols,
-        main = paste0("Top Loadings of PC:", PC),
-        xlab = "Loading",
-        cex.names = 0.8)
-
-# Tabelle
-top_loadings_table <- data.frame(
-  Pathway = names(top_loadings),
-  Loading = as.numeric(top_loadings),
-  row.names = NULL
-)
-top_loadings_table
+  ggplot(plot_df,
+         aes(x = Group,
+             y = Pathway,
+             fill = Group)) +
+    geom_violin(trim = FALSE) +
+    geom_boxplot(width = 0.1) +
+    theme_bw() +
+    theme(legend.position = "none") +
+    labs(
+      title = paste(cancer_type, "vs Other"),
+      subtitle = pathway,
+      y = "Pathway score"
+    )
 }
-
-get_PC_loadings(4)
-get_PC_loadings(5)
-
-```
-Result:
-a) LIHC wird durch die negativen Beiträge von PC4 abgetrennt -> negative Loadings von PC4 erkären LIHC Gruppierung (Cholesterol Synthese, Beta oxidation...)
-b) LAML wird durch die positiven Beiträge von PC5 abgetrennt -> positive Loadings von PC5 erklären LAML Gruppuierung (PI3K...)
-
-
-```{r, eval=FALSE}
-# PC1 loadings
-pc1_loadings <- pca_pan$rotation[, 1]
-
-# Most positive pathways
-head(
-  sort(pc1_loadings, decreasing = TRUE),
-  20
-)
-
-# Most negative pathways
-head(
-  sort(pc1_loadings, decreasing = FALSE),
-  20
-)
 ```
 
-```{r, eval=FALSE}
-# Barplot for top positive and negative loadings
-par(mar = c(5, 25, 4, 2))
-
-barplot(
-  pc1_top,
-  horiz = TRUE,
-  las = 1,
-  cex.names = 0.5,
-  main = "Pathways contributing to PC1",
-  xlab = "PC1 loading"
-)
-
-abline(v = 0)
+Top differential pathway for LGG vs other Cancer types.
+```{r}
+plot_pathway_violin(candidate_pathways$LGG$Pathway[1], "LGG")
 ```
 
-```{r, eval=FALSE}
-# Save plot as png
-png(
-  "PC1_Pathway_Loadings_k2.png",
-  width = 3500,
-  height = 2500,
-  res = 300
+Top PC (3) for LGG by variance decomp by cancer types
+```{r}
+plot_df <- data.frame(
+  Group = ifelse(tumor_types == "LGG", "LGG", "Other"),
+  PC3 = pca$x[, 3]
 )
 
-par(mar = c(5, 25, 4, 2))
+ggplot(
+  plot_df,
+  aes(x = Group,
+      y = PC3,
+      fill = Group)
+) +
+  geom_violin(trim = FALSE) +
+  geom_boxplot(width = 0.1) +
+  theme_bw() +
+  theme(legend.position = "none") +
+  labs(
+    title = "general PC3 distribution",
+    subtitle = "LGG vs Other",
+    y = "PC3 score"
+  )
+```
 
-barplot(
-  pc1_top,
-  horiz = TRUE,
-  las = 1,
-  cex.names = 0.5,
-  main = "Pathways contributing to PC1",
-  xlab = "PC1 loading"
+Top PC after orthogonalization of top 50 pathways
+```{r}
+plot_df <- data.frame(
+  Group = ifelse(tumor_types == "LGG", "LGG", "Other"),
+  PC = pca_model_LGG$x[, 2]
 )
 
-abline(v = 0)
+ggplot(
+  plot_df,
+  aes(x = Group,
+      y = PC,
+      fill = Group)
+) +
+  geom_violin(trim = FALSE) +
+  geom_boxplot(width = 0.1) +
+  theme_bw() +
+  theme(legend.position = "none") +
+  labs(
+    title = "model PC2 distribution",
+    subtitle = "LGG vs Other",
+    y = "model PC2 score"
+  )
+```
+comparison via ROC plot
+```{r}
+roc_pathway <- roc(
+  is_LGG,
+  pathway_scores[, candidate_pathways$LGG$Pathway[1]]
+)
 
-dev.off()
+roc_pc3 <- roc(
+  is_LGG,
+  pca$x[,3]
+)
+
+roc_model_pc2 <- roc(
+  is_LGG,
+  pca_model_LGG$x[,2]
+)
+
+plot(
+  roc_pathway,
+  col = "red",
+  lwd = 2,
+  main = "LGG prediction"
+)
+
+plot(
+  roc_pc3,
+  col = "blue",
+  lwd = 2,
+  add = TRUE
+)
+
+plot(
+  roc_model_pc2,
+  col = "darkgreen",
+  lwd = 2,
+  add = TRUE
+)
+
+legend(
+  "bottomright",
+  legend = c(
+    paste("Pathway", round(auc(roc_pathway), 3)),
+    paste("General PC3", round(auc(roc_pc3), 3)),
+    paste("Model PC2", round(auc(roc_model_pc2), 3))
+  ),
+  col = c("red", "blue", "darkgreen"),
+  lwd = 2
+)
+```
+testing model for LGG 
+1. single pathway as predictor
+```{r}
+# binary response
+is_LGG <- factor(
+  tumor_types == "LGG"
+)
+
+# logistic regression
+model_LGG <- glm(
+  is_LGG ~
+  pathway_scores[, "REACTOME_RAS_ACTIVATION_UPON_CA2_INFLUX_THROUGH_NMDA_RECEPTOR"],
+  family = binomial
+)
+
+summary(model_LGG)
+```
+```{r}
+evaluate_model(model_LGG, is_LGG)
+```
+2. single optimized PC (PC2) as predictor
+```{r}
+# binary response
+is_LGG <- factor(
+  tumor_types == "LGG"
+)
+
+# logistic regression
+model_LGG <- glm(
+  is_LGG ~
+    #pca_model_LGG$x[,1] +
+    pca_model_LGG$x[,2],
+    #pca_model_LGG$x[,3] +
+    #pca_model_LGG$x[,4] +
+    #pca_model_LGG$x[,5],
+  family = binomial
+)
+
+summary(model_LGG)
+```
+```{r}
+evaluate_model(model_LGG, is_LGG)
 ```
 
-```{r, echo=FALSE, out.width='90%'}
-# Load the barplot
-setwd("~/Documents/topic02_team05")
-knitr::include_graphics("Pan_Cancer_&_THCA_clustering/Graphs Clustering/Pan Cancer Analysis/PC1_Pathway_Loadings_k2.png")
+3. optimized PCs (which make up to 85% of variance of model pca) as predictor
+```{r}
+# binary response
+is_LGG <- factor(
+  tumor_types == "LGG"
+)
+
+# logistic regression
+model_LGG <- glm(
+  is_LGG ~
+    pca_model_LGG$x[,1] +
+    pca_model_LGG$x[,2] +
+    pca_model_LGG$x[,3] +
+    pca_model_LGG$x[,4] +
+    pca_model_LGG$x[,5],
+  family = binomial
+)
+
+summary(model_LGG)
+```
+```{r}
+evaluate_model(model_LGG, is_LGG)
 ```
 
-The strongest contributors to PC1 are pathways involved in proliferation, angiogenesis, apoptosis, and MAPK/EGFR signalling. These pathways account for much of the variation separating the samples in the PCA.
+4. "LGG" PC3 from general PCA as predictor 
+```{r}
+# binary response
+is_LGG <- factor(
+  tumor_types == "LGG"
+)
+
+# logistic regression
+model_LGG <- glm(
+  is_LGG ~
+    pca$x[,3],
+  family = binomial
+)
+
+summary(model_LGG)
+```
+```{r}
+evaluate_model(model_LGG, is_LGG)
+```
+
+#### model
+extract top pathways for thca histological subtypes
+```{r}
+X_cancer_type <- function(cancer_type) {
+  df <- candidate_pathways[[cancer_type]]
+  paths <- df$Pathway
+  return(pathway_scores[,paths])
+}
+```
+
+To get othogonal coefficients for the logistic regression model, we peformed PCA on the top 50 pathways differentating classical vs others.
+```{r}
+pca_model_LAML <- prcomp(X_cancer_type("LAML"), scale. = TRUE)
+pca_model_LIHC <- prcomp(X_cancer_type("LIHC"), scale. = TRUE)
+pca_model_UVM <- prcomp(X_cancer_type("UVM"), scale. = TRUE)
+pca_model_LGG <- prcomp(X_cancer_type("LGG"), scale. = TRUE)
+pca_model_ESCA <- prcomp(X_cancer_type("ESCA"), scale. = TRUE)
+pca_model_GBM <- prcomp(X_cancer_type("GBM"), scale. = TRUE)
+pca_model_OV <- prcomp(X_cancer_type("OV"), scale. = TRUE)
+pca_model_THCA <- prcomp(X_cancer_type("THCA"), scale. = TRUE)
+
+```
+
+Example: PC plot of LAML model PCA:
+```{r, out.width='90%'}
+# PC plots
+par(mar = c(5, 5, 4, 10))
+
+plot(pca_model_LAML$x[,2],
+     pca_model_LAML$x[,4],
+     col = adjustcolor(as.numeric(tumor_types), alpha.f = 1),
+     pch = 16,
+     cex = 0.7, #Punktgröße
+     xlab = "PC2",
+     ylab = "PC4",
+    # xlim = c(-10, 20), #Begrenzung der x-Achse
+    # ylim = c(-15, 10),
+     main = "PCA LAML model: PC2 vs PC4")
+
+par(xpd = TRUE)
+
+legend("topright",
+       inset = c(-0.3, 0),
+       legend = levels(tumor_types),
+       col = 1:length(levels(tumor_types)),
+       pch = 16,
+       cex = 0.7,
+       ncol = 2)
+```
+
+
+Explained variance of the 10 most variance explaining principle components 
+```{r}
+get_exp_var <- function(pca_object) {
+
+  pca_name <- deparse(substitute(pca_object))
+
+  explained_var_model <- (pca_object$sdev^2) / sum(pca_object$sdev^2)
+
+  bp <- barplot(
+    explained_var_model[1:10],
+    names.arg = paste0("PC", 1:10),
+    ylab = "Proportion of Variance Explained",
+    xlab = "Principal Components",
+    main = paste("Explained Variance of First 10 PCs\n", pca_name),
+    ylim = c(0, max(explained_var_model[1:10]) * 1.2)
+  )
+
+  text(
+    x = bp,
+    y = explained_var_model[1:10],
+    labels = paste0(round(explained_var_model[1:10] * 100, 1), "%"),
+    pos = 3,
+    cex = 0.8
+  )
+}
+```
+
+```{r}
+get_exp_var(pca_model_LAML)
+get_exp_var(pca_model_LIHC)
+get_exp_var(pca_model_UVM)
+get_exp_var(pca_model_LGG)
+get_exp_var(pca_model_ESCA)
+get_exp_var(pca_model_GBM)
+get_exp_var(pca_model_OV)
+get_exp_var(pca_model_THCA)
+```
+
+```{r}
+get_cum_var_exp <- function(pca_object) {
+
+  pca_name <- deparse(substitute(pca_object))
+
+  explained_var_model <- (pca_object$sdev^2) / sum(pca_object$sdev^2)
+  cum_var <- cumsum(explained_var_model)
+
+  plot(
+    cum_var[1:20],
+    type = "b",
+    pch = 19,
+    xlab = "Number of PCs",
+    ylab = "Cumulative variance explained",
+    main = paste("Cumulative explained variance\n", pca_name)
+  )
+
+  abline(h = 0.8, lty = 2)
+  abline(h = 0.9, lty = 2)
+}
+```
+
+```{r}
+get_cum_var_exp(pca_model_LAML)
+get_cum_var_exp(pca_model_LIHC)
+get_cum_var_exp(pca_model_UVM)
+get_cum_var_exp(pca_model_LGG)
+get_cum_var_exp(pca_model_ESCA)
+get_cum_var_exp(pca_model_GBM)
+get_cum_var_exp(pca_model_OV)
+get_cum_var_exp(pca_model_THCA)
+```
+LAML top 5
+LIHC top 5
+UVM top 6
+LGG top 5
+ESCA top 5
+GMB top 6
+OV top 8
+THCA top 5
+
+```{r}
+evaluate_model <- function(model, truth, cutoff = 0.5) {
+  
+  pred <- predict(model, type = "response")
+  
+  table(
+    Predicted = pred > cutoff,
+    Actual = truth
+  )
+}
+```
+
+LAML Model
+```{r}
+# binary response
+is_LAML <- factor(
+  tumor_types == "LAML"
+)
+
+# logistic regression
+model_LAML <- glm(
+  is_LAML ~
+    pca_model_LAML$x[,1] +
+    pca_model_LAML$x[,2] +
+    pca_model_LAML$x[,3] +
+    pca_model_LAML$x[,4] +
+    pca_model_LAML$x[,5],
+  family = binomial
+)
+
+summary(model_LAML)
+```
+
+```{r}
+evaluate_model(model_LAML, is_LAML)
+```
+
+LIHC Model
+```{r}
+# binary response
+is_LIHC <- factor(
+  tumor_types == "LIHC"
+)
+
+# logistic regression
+model_LIHC <- glm(
+  is_LIHC ~
+    pca_model_LIHC$x[,1] +
+    pca_model_LIHC$x[,2] +
+    pca_model_LIHC$x[,3] +
+    pca_model_LIHC$x[,4] +
+    pca_model_LIHC$x[,5],
+  family = binomial
+)
+
+summary(model_LIHC)
+```
+
+```{r}
+evaluate_model(model_LIHC, is_LIHC)
+```
+
+UVM Model
+```{r}
+# binary response
+is_UVM <- factor(
+  tumor_types == "UVM"
+)
+
+# logistic regression
+model_UVM <- glm(
+  is_UVM ~
+    pca_model_UVM$x[,1] +
+    pca_model_UVM$x[,2] +
+    pca_model_UVM$x[,3] +
+    pca_model_UVM$x[,4] +
+    pca_model_UVM$x[,5] +
+    pca_model_UVM$x[,6],
+  family = binomial
+)
+
+summary(model_UVM)
+```
+
+```{r}
+evaluate_model(model_UVM, is_UVM)
+```
+
+LGG Model
+```{r}
+# binary response
+is_LGG <- factor(
+  tumor_types == "LGG"
+)
+
+# logistic regression
+model_LGG <- glm(
+  is_LGG ~
+    pca_model_LGG$x[,1] +
+    pca_model_LGG$x[,2] +
+    pca_model_LGG$x[,3] +
+    pca_model_LGG$x[,4] +
+    pca_model_LGG$x[,5],
+  family = binomial
+)
+
+summary(model_LGG)
+```
+```{r}
+evaluate_model(model_LGG, is_LGG)
+```
+
+ESCA Model
+```{r}
+# binary response
+is_ESCA <- factor(
+  tumor_types == "ESCA"
+)
+
+# logistic regression
+model_ESCA <- glm(
+  is_ESCA ~
+    pca_model_ESCA$x[,1] +
+    pca_model_ESCA$x[,2] +
+    pca_model_ESCA$x[,3] +
+    pca_model_ESCA$x[,4] +
+    pca_model_ESCA$x[,5],
+  family = binomial
+)
+
+summary(model_ESCA)
+```
+```{r}
+evaluate_model(model_ESCA, is_ESCA)
+```
+
+GBM Model
+```{r}
+# binary response
+is_GBM <- factor(
+  tumor_types == "GBM"
+)
+
+# logistic regression
+model_GBM <- glm(
+  is_GBM ~
+    pca_model_GBM$x[,1] +
+    pca_model_GBM$x[,2] +
+    pca_model_GBM$x[,3] +
+    pca_model_GBM$x[,4] +
+    pca_model_GBM$x[,5] +
+    pca_model_GBM$x[,6],
+  family = binomial
+)
+
+summary(model_GBM)
+```
+
+```{r}
+evaluate_model(model_GBM, is_GBM)
+```
+
+OV Model
+```{r}
+# binary response
+is_OV <- factor(
+  tumor_types == "OV"
+)
+
+# logistic regression
+model_OV <- glm(
+  is_OV ~
+    pca_model_OV$x[,1] +
+    pca_model_OV$x[,2] +
+    pca_model_OV$x[,3] +
+    pca_model_OV$x[,4] +
+    pca_model_OV$x[,5] +
+    pca_model_OV$x[,6] +
+    pca_model_OV$x[,7] +
+    pca_model_OV$x[,8],
+  family = binomial
+)
+
+summary(model_OV)
+```
+```{r}
+evaluate_model(model_OV, is_OV)
+```
+
+THCA Model
+```{r}
+# binary response
+is_THCA <- factor(
+  tumor_types == "THCA"
+)
+
+# logistic regression
+model_THCA <- glm(
+  is_THCA ~
+    pca_model_THCA$x[,1] +
+    pca_model_THCA$x[,2] +
+    pca_model_THCA$x[,3] +
+    pca_model_THCA$x[,4] +
+    pca_model_THCA$x[,5],
+  family = binomial
+)
+
+summary(model_THCA)
+```
+
+```{r}
+evaluate_model(model_THCA, is_THCA)
+```
+
+plot
+
+```{r}
+plot_rocs <- function(tumor_types_vec) {
+  
+  roc_list <- list()
+  
+  for (tumor in tumor_types_vec) {
+    
+    model_name <- paste0("model_", tumor)
+    truth_name <- paste0("is_", tumor)
+    
+    model <- get(model_name)
+    truth <- get(truth_name)
+    
+    roc_list[[tumor]] <- roc(
+      truth,
+      predict(model, type = "response")
+    )
+  }
+  
+  cols <- seq_along(roc_list)
+  
+  first <- TRUE
+  
+  for (i in seq_along(roc_list)) {
+    
+    if (first) {
+      plot(
+        roc_list[[i]],
+        col = cols[i],
+        lwd = 2,
+        main = "ROC curves"
+      )
+      first <- FALSE
+    } else {
+      plot(
+        roc_list[[i]],
+        col = cols[i],
+        lwd = 2,
+        add = TRUE
+      )
+    }
+  }
+  
+  legend(
+    "bottomright",
+    legend = paste(
+      names(roc_list),
+      round(sapply(roc_list, auc), 3)
+    ),
+    col = cols,
+    lwd = 2
+  )
+}
+```
+
+```{r}
+plot_rocs(c("LAML", "LIHC", "UVM", "LGG", "ESCA", "GBM", "OV", "THCA"))
+```
