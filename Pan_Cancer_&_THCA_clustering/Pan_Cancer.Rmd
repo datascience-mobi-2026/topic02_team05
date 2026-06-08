@@ -7,7 +7,7 @@ output:
 ---
 
 ## Package Loading
-```{r}
+```{r, include=FALSE}
 library(umap)
 library(pheatmap)
 library(factoextra)
@@ -21,7 +21,7 @@ library(pROC)
 ```
 
 ## Data Loading
-```{r}
+```{r, include=FALSE}
 setwd("~/Documents/topic02_team05")
 tcga_exp_pathways <- readRDS("~/Documents/Bioinfo_local_data/tcga_exp_clean_final.rds")
 geneset_list <- readRDS("Genesets/genesets_final.rds")
@@ -207,7 +207,7 @@ The UMAP reveals several distinct cancer type clusters together with larger over
 #### Hierarchical Clustering
 Further we performed hierarchical clustering for each cancer type and pathway. The average pathway score was calculated across all samples of each cancer type.
 
-```{r}
+```{r, include=FALSE}
 # Mean pathway scores per cancer type
 
 pathway_scores_with_type <- pathway_scores
@@ -283,11 +283,11 @@ hc_mean <- hclust(
   method = "average"
 )
 
-plot(as.dendrogram(hc_mean),
-     leaflab = "perpendicular",
-     hang = -1,
-     main = "Dendrogram of cancer types",
-     ylab = "Height")
+plot(
+  hc_mean,
+  hang = -1,
+  main = "Dendrogram of cancer types"
+)
 
 abline(h = 11,
        col = "red",
@@ -331,7 +331,7 @@ Understanding the explained variance of the PCs is important for evaluating thei
 
 The regression model aims to quantify how much variance of each PC can be explained by differences between cancer type group means. To illustrate this principle, the following boxplot shows the distribution of PC values across all samples grouped by cancer type for PC5. PCs in which cancer type group means differ strongly from the global mean, while showing relatively low within-group variance, explain a larger proportion of variance by cancer type.
 
-```{r}
+```{r, out.width='90%'}
 boxplot(pca$x[,5] ~ tumor_types,
         las = 2,
         ylab = "PC5",
@@ -457,7 +457,7 @@ barplot(top_pc_summary$R2 * 100,
 }
 ```
 
-```{r}
+```{r, out.width='90%'}
 #execute variance decomposition for tumor types
 group_vector <- tumor_types
 variance_decomp_top(group_vector)
@@ -528,7 +528,7 @@ To identify the most probable number of clusters in the high dimensional space a
 
 ##### Silhouette Scores
 
-```{r}
+```{r, include=FALSE}
 # Prepare data
 pan_cancer <- pathway_scores
 
@@ -546,7 +546,7 @@ dim(pan_cancer)
 any(is.na(pan_cancer))
 ```
 
-```{r}
+```{r, warning=FALSE}
 # Silhouette Scores 
 set.seed(123)
 
@@ -612,7 +612,7 @@ kmeans_pan_5 <- kmeans(
 table(kmeans_pan_5$cluster)
 ```
 
-```{r}
+```{r, warning=FALSE}
 # K-means with k = 6
 set.seed(123)
 
@@ -626,7 +626,7 @@ kmeans_pan_6 <- kmeans(
 table(kmeans_pan_6$cluster)
 ```
 
-```{r}
+```{r, warning=FALSE}
 # K-means with k = 7
 set.seed(123)
 
@@ -701,7 +701,7 @@ kmeans_pan_k2_df <- merge(
   by = "sample"
 )
 
-head(kmeans_pan_k2_df)
+#head(kmeans_pan_k2_df)
 
 # Overview: which cancer types are assigned to which clusters?
 table(
@@ -723,7 +723,7 @@ kmeans_pan_k3_df <- merge(
   by = "sample"
 )
 
-head(kmeans_pan_k3_df)
+#head(kmeans_pan_k3_df)
 
 # Overview: which cancer types are assigned to which clusters?
 table(
@@ -745,7 +745,7 @@ kmeans_pan_k6_df <- merge(
   by = "sample"
 )
 
-head(kmeans_pan_k6_df)
+#head(kmeans_pan_k6_df)
 
 ```
 
@@ -775,7 +775,7 @@ The clusters for k=2, k=3 and k=6 were analysed in two parts:
 ###### Distribution of cancer types within the clusters in percent
 First we looked at the distribution of cancer types across all clusters to see if tumor types can be assigned to specific k means clusters.
 
-```{r}
+```{r, out.width='90%'}
 # create function for plotting k means by PCA
 plot_kmeans <- function () {
 par(mar = c(5, 5, 4, 10))
@@ -939,10 +939,10 @@ cluster_diff_k2 <- as.numeric(cluster_diff_k2)
 names(cluster_diff_k2) <- colnames(cluster_means_k2)[-1]
 
 # Pathways higher in Cluster 2
-head(sort(cluster_diff_k2, decreasing = TRUE), 20)
+head(sort(cluster_diff_k2, decreasing = TRUE), 10)
 
 # Pathways higher in Cluster 1
-head(sort(cluster_diff_k2, decreasing = FALSE), 20)
+head(sort(cluster_diff_k2, decreasing = FALSE), 10)
 ```
 ```{r}
 # Save results
@@ -972,7 +972,7 @@ barplot(
 abline(v = 0)
 ```
 
-```{r}
+```{r, eval=FALSE}
 # Save plot as png
 top_pos <- sort(cluster_diff_k2, decreasing = TRUE)[1:10]
 top_neg <- sort(cluster_diff_k2, decreasing = FALSE)[1:10]
@@ -1182,7 +1182,7 @@ cluster_means_k3 <- aggregate(
 cluster_means_k3[, 1:6]
 ```
 
-```{r}
+```{r, include=FALSE}
 # Prepare heatmap input
 # Remove cluster column
 cluster_heatmap_k3 <- cluster_means_k3[, -1]
@@ -1217,7 +1217,7 @@ pheatmap(
 )
 ```
 
-```{r}
+```{r, eval=FALSE}
 # Save plot as png
 png(
   "KMeans_k3_cluster_mean_pathway_heatmap.png",
@@ -1256,7 +1256,7 @@ cluster_scores_k6 <- as.data.frame(pan_cancer)
 cluster_scores_k6$cluster <- factor(kmeans_pan_6$cluster)
 
 # Check result
-head(cluster_scores_k6)
+#head(cluster_scores_k6)
 
 # Check number of samples per cluster
 table(cluster_scores_k6$cluster)
@@ -1368,6 +1368,9 @@ ggplot(top_pathways, aes(x = cluster, y = pathway_short)) +
     plot.title = element_text(hjust = 0.5)
   )
 
+```
+
+```{r, eval=FALSE}
 # Save dot plot
 ggsave(
   filename = "k6_differential_pathways_dotplot.png",
