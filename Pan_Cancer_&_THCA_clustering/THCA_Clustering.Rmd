@@ -9,7 +9,7 @@ output:
 ---
 
 ## Package Loading
-```{r}
+```{r, include=FALSE}
 library(umap)
 library(pheatmap)
 library(factoextra)
@@ -70,7 +70,7 @@ saveRDS(pathway_scores_thca, file = "thca_pathway_scores.rds")
 Clustering analyses were performed on the THCA pathway activity matrix to identify groups of samples with similar biological profiles.
 
 #### Annotation Factors
-```{r}
+```{r, include=FALSE}
 # prove if order of samples are similiar
 all(rownames(pathway_scores) == tcga_annot$sample)
 
@@ -94,7 +94,7 @@ pathologic_tumor_stages <- as.factor(
 
 Hierarchical clustering was applied to the THCA pathway activity scores using Euclidean distance and average linkage. This approach groups samples based on their similarity and provides a hierarchical representation of sample relationships through a dendrogram.
 
-```{r}
+```{r, include=FALSE}
 # Prepare THCA Pathway Scores
 thca_heatmap <- pathway_scores_thca
 
@@ -139,7 +139,7 @@ pheatmap(
 
 ```
 
-```{r}
+```{r, eval=FALSE}
 # Save image
 png(
   "THCA_Heatmap_HierarchicalC.png",
@@ -169,7 +169,7 @@ The gradual transitions between regions of the heatmap suggest that the differen
 ```{r}
 # Perform PCA
 thca_pca <- prcomp(
-  thca_kmeans_data,
+  pathway_scores_thca,
   center = TRUE,
   scale. = TRUE
 )
@@ -446,7 +446,7 @@ K-means clustering was used to partition THCA samples into distinct groups based
 
 ##### Silhouette Score & Elbow Plot
 
-```{r}
+```{r, include=FALSE}
 # Prepare THCA data for K-Means
 
 thca_kmeans_data <- pathway_scores_thca
@@ -784,7 +784,7 @@ ggplot(
 For k=2:
 As in the pan-cancer analysis, pathways differentiating the K-means clusters were identified by comparing the mean pathway activity between clusters. For the k = 2 solution, the difference in mean pathway score between Cluster 1 and Cluster 2 was calculated for each pathway. Pathways showing the largest positive or negative differences were considered the main contributors to cluster separation and were visualized using a bar plot.
 
-```{r}
+```{r, include=FALSE}
 # Add cluster assignment
 thca_cluster_scores_k2 <- as.data.frame(thca_kmeans_data)
 
@@ -970,7 +970,7 @@ cluster_scores_thca_k4 <- as.data.frame(thca_kmeans_data)
 cluster_scores_thca_k4$cluster <- factor(kmeans_thca_4$cluster)
 
 # Check result
-head(cluster_scores_thca_k4)
+#head(cluster_scores_thca_k4)
 
 # Check number of samples per cluster
 table(cluster_scores_thca_k4$cluster)
@@ -1595,7 +1595,7 @@ cluster_scores_thca_leiden <- as.data.frame(thca_kmeans_data)
 cluster_scores_thca_leiden$cluster <- factor(thca_leiden$membership)
 
 # Check result
-head(cluster_scores_thca_leiden)
+#head(cluster_scores_thca_leiden)
 
 # Check number of samples per Leiden cluster
 table(cluster_scores_thca_leiden$cluster)
