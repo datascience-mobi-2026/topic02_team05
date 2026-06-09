@@ -915,7 +915,7 @@ Taken together, the k-means clustering analyses revealed both homogeneous and he
 
 Increasing the number of clusters from k = 2 to k = 3 and k = 6 uncovered additional structure that was not visible in the simpler clustering solutions. While the k = 2 model mainly separated tumors along a dominant global pathway activity axis (PC1), higher k values revealed more refined pathway states and highlighted secondary sources of variation. In particular, the k = 6 solution identified clusters associated with separation along PC2, distinguishing tumor types such as LAML and CESC from LGG, KIRC, PAAD, and THCA.
 
-This indicates that those two pathway activity axes subdivide the major variation by PC1 and PC2 into transitional biological profiles with a higher specifity at higher clustering resolutions.
+This indicates that those two pathway activity axes subdivide the major variation by PC1 and PC2 into transitional biological profiles with a higher specificity at higher clustering resolutions.
 
 ###### Diferences in pathway activity across clusters
 
@@ -1370,6 +1370,71 @@ ggplot(top_pathways, aes(x = cluster, y = pathway_short)) +
 
 ```
 
+```{r}
+# Dot plot of differential pathways
+# k = 6 clusters: focus on clusters with strongest signatures
+
+library(dplyr)
+library(ggplot2)
+library(stringr)
+
+top_pathways <- diff_results_all %>%
+  filter(
+    adj_p_value < 0.05,
+    cluster %in% c("2", "5", "6")
+  ) %>%
+  group_by(cluster) %>%
+  slice_max(
+    order_by = abs(logFC),
+    n = 5,
+    with_ties = FALSE
+  ) %>%
+  ungroup() %>%
+  mutate(
+    neg_log10_adj_p = -log10(adj_p_value),
+    cluster = factor(cluster, levels = c("2", "5", "6")),
+    pathway_label = str_trunc(pathway, width = 55)
+  )
+
+top_pathways$pathway_label <- factor(
+  top_pathways$pathway_label,
+  levels = rev(unique(top_pathways$pathway_label))
+)
+
+k6_dotplot <- ggplot(
+  top_pathways,
+  aes(x = cluster, y = pathway_label)
+) +
+  geom_point(
+    aes(size = neg_log10_adj_p, color = logFC),
+    alpha = 0.9
+  ) +
+  scale_size_continuous(range = c(3, 10)) +
+  scale_color_gradient2(
+    low = "#4575B4",
+    mid = "#FFFFBF",
+    high = "#D73027",
+    midpoint = 0
+  ) +
+  theme_bw() +
+  labs(
+    title = "Top differential pathways across selected k = 6 clusters",
+    x = "Cluster",
+    y = "Pathway",
+    size = "-log10 adjusted p-value",
+    color = "Mean activity difference"
+  ) +
+  theme(
+    axis.text.y = element_text(size = 7),
+    axis.text.x = element_text(size = 10),
+    plot.title = element_text(hjust = 0.5)
+  )
+
+k6_dotplot
+```
+
+
+
 ```{r, eval=FALSE}
 # Save dot plot
 ggsave(
@@ -1399,44 +1464,81 @@ diff_results_all %>%
 Cluster 6 displayed the strongest overall pathway differences compared to the remaining samples, showing the highest average absolute log fold change despite a similar number of significant pathways compared to the other clusters. This suggests that Cluster 6 represents the most transcriptionally distinct biological state within the k = 6 clustering solution.
 
 ```{r}
-# Volcano Plot k=6
+# Volcano Plot Cluster 6
+
+library(dplyr)
+library(ggplot2)
 
 # Select Cluster 6 results
 volcano_cluster6 <- diff_results_all %>%
   filter(cluster == 6)
 
-# Add plotting variable
-volcano_cluster6$neg_log10_p <- -log10(volcano_cluster6$adj_p_value)
+# Add plotting variables
+volcano_cluster6 <- volcano_cluster6 %>%
+  mutate(
+    neg_log10_p = -log10(adj_p_value),
+    
+    direction = case_when(
+      adj_p_value >= 0.05 ~ "Not significant",
+      logFC > 0 ~ "Higher in Cluster 6",
+      logFC < 0 ~ "Higher in other clusters"
+    )
+  )
 
 # Volcano plot
-ggplot(volcano_cluster6,
-       aes(x = logFC,
-           y = neg_log10_p)) +
-
+volcano_plot_k6 <- ggplot(
+  volcano_cluster6,
+  aes(
+    x = logFC,
+    y = neg_log10_p
+  )
+) +
+  
   geom_point(
-    aes(color = adj_p_value < 0.05),
-    alpha = 0.7
+    aes(color = direction),
+    alpha = 0.7,
+    size = 2
   ) +
-
+  
+  geom_vline(
+    xintercept = 0,
+    linetype = "dashed"
+  ) +
+  
+  scale_color_manual(
+    values = c(
+      "Higher in Cluster 6" = "red",
+      "Higher in other clusters" = "blue",
+      "Not significant" = "grey70"
+    )
+  ) +
+  
   theme_bw() +
-
+  
   labs(
     title = "Volcano plot: Cluster 6 vs remaining samples",
-    x = "Mean pathway activity difference (logFC)",
-    y = "-log10 adjusted p-value"
+    x = "Mean pathway activity difference (Cluster 6 - Other clusters)",
+    y = "-log10 adjusted p-value",
+    color = "Pathway activity"
   ) +
-
+  
   theme(
     plot.title = element_text(hjust = 0.5)
   )
 
+volcano_plot_k6
+```
+```{r, eval=FALSE}
+# Save figure
 ggsave(
-  filename = "volcano_plot_clusterk6.png",
+  filename = "volcano_plot_cluster6.png",
+  plot = volcano_plot_k6,
   width = 8,
   height = 6,
   dpi = 300
 )
 ```
+
 
 The volcano plot revealed that Cluster 6 is characterized by widespread and highly significant differences in pathway activity compared to the remaining samples. Most significantly altered pathways showed negative log fold changes, indicating generally reduced pathway activity in Cluster 6 relative to the other tumor groups.
 
