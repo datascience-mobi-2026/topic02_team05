@@ -35,6 +35,8 @@ library(fgsea)
 library(VennDiagram)
 library(pheatmap)
 library(grid)
+library(pROC)
+library(caret)
 ```
 
 
@@ -802,7 +804,11 @@ colnames(overlap_matrix) <- names(selected_gene_sets)
 overlap_matrix
 as.data.frame(overlap_matrix)
 ```
-Logistische Regression
+# Logistic regression
+
+To test whether selected pathway activities can distinguish tumor from normal samples, a logistic regression model was prepared. For this analysis, pathway scores were used as predictor variables, and the tumor/normal status was used as binary response variable.
+
+## Preparation of the model data
 ```{r}
 #Prüfen wie die Matrix aussieht
 # Wie ist THCA_pathway_scores aufgebaut?
@@ -812,24 +818,26 @@ THCA_pathway_scores[1:5, 1:5]
 # Zeilen = Pathways, Spalten = Samples? Dann:
 # rownames = Pathways → wir brauchen Samples als Zeilen!
 ```
+
 ```{r}
-#Tumor und Normal trennen & zusammenführen
-# Transpose: Samples als Zeilen, Pathways als Spalten
+# Matrix transponieren: Samples werden zu Zeilen, Pathways werden zu Spalten
 scores_df <- as.data.frame(t(THCA_pathway_scores))
 
-# Nur die 4 Pathways behalten
+# Pathways auswählen, die im Modell verwendet werden sollen
 selected_pathways <- c(
   "WP_FATTY_ACID_OMEGAOXIDATION",
   "REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES",
   "HALLMARK_KRAS_SIGNALING_DN",
   "HALLMARK_P53_PATHWAY"
 )
-
+# Nur die ausgewählten Pathways behalten
 model_data <- scores_df[, selected_pathways]
 
-# Group und Tumor_Status hinzufügen
-# 'group' ist dein bereits existierender Vektor!
+# Gruppenzugehörigkeit hinzufügen
+# group enthält bereits die Information Tumor oder Normal
 model_data$Group        <- group
+
+# Binäre Zielvariable erstellen: Tumor = 1, Normal = 0
 model_data$Tumor_Status <- ifelse(group == "Tumor", 1, 0)
 
 # Kontrolle
@@ -838,42 +846,21 @@ table(model_data$Group)
 head(model_data)
 
 ```
-```{r}
-# Erst anschauen wie die Namen aussehen
-head(rownames(model_data), 10)
-
-# Schauen wie viele Zeichen die Namen haben
-nchar(rownames(model_data)[1])
-
-# Und die ersten paar Namen direkt anzeigen
-rownames(model_data)[1:10]
-
-# Welche Sample-Typen gibt es?
-unique(substr(rownames(model_data), 14, 15))
-
-# Tumor vs Normal nach Sample-Typ
-table(substr(rownames(model_data), 14, 15))
-
-# Patient-ID korrigieren (nur erste 12 Zeichen)
-model_data$Patient_ID <- substr(rownames(model_data), 1, 12)
-
-# Nochmal prüfen - jetzt sollte jeder Patient 2x vorkommen
-check <- table(model_data$Patient_ID)
-summary(check)
-# Min. sollte 2 sein!
-```
 
 ```{r}
+# Patient-IDs getrennt für Tumor und Normal extrahieren
 tumor_ids  <- substr(rownames(model_data)[model_data$Group == "Tumor"],  1, 12)
 normal_ids <- substr(rownames(model_data)[model_data$Group == "Normal"], 1, 12)
 
-# Wie viele Tumor-Patienten haben ein Normal-Match?
+# Anzahl Tumor-Patienten mit passendem Normal-Sample
 sum(tumor_ids %in% normal_ids)
 
-# Welche matchen?
+# Gemeinsame Patient-IDs anzeigen
 intersect(tumor_ids, normal_ids)
 ```
+Patient IDs were extracted from the TCGA sample identifiers to determine whether tumor samples had corresponding normal samples from the same patient. A total of 59 tumor samples had a matching normal sample from the same patient. These matched tumor-normal pairs provide a valuable resource for comparative analyses, as inter-individual variability is reduced when samples originate from the same patient.
 
+## Train-test split
 ```{r}
 # Patient-ID korrekt setzen
 model_data$Patient_ID <- substr(rownames(model_data), 1, 12)
@@ -893,9 +880,14 @@ table(test_data$Group)
 dim(train_data)
 dim(test_data)
 ```
+The patient-level train-test split resulted in a balanced training set with 41 normal and 41 tumor samples. The independent test set also remained balanced, containing 18 normal and 18 tumor samples. Therefore, both datasets contained equal numbers of tumor and normal samples, which is important for fair model training and evaluation.
 
+## Model fitting
 ```{r}
-#Modell fitten!
+# Logistische Regression fitten
+# Zielvariable: Tumor_Status
+# Prädiktoren: ausgewählte Pathway-Scores
+
 #glm() macht intern ein Z-score--->Ergebnis ist IMMER zwischen 0 und 1
 model <- glm(
   Tumor_Status ~ WP_FATTY_ACID_OMEGAOXIDATION +
@@ -908,15 +900,21 @@ model <- glm(
 
 summary(model)
 ```
+The logistic regression model showed that three of the four pathway predictors were statistically significant. WP_FATTY_ACID_OMEGAOXIDATION and HALLMARK_KRAS_SIGNALING_DN had negative coefficients, indicating that higher scores in these pathways were associated with a lower probability of being classified as tumor. In contrast, HALLMARK_P53_PATHWAY had a strong positive coefficient, meaning that higher p53 pathway activity was associated with a higher tumor probability.
+
+REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES was not statistically significant in this model. The residual deviance was clearly lower than the null deviance, suggesting that the selected pathway scores improved the prediction of tumor status compared to a model without predictors.
+
+## Model evaluation on test data
 ```{r}
-#Auf Testdaten evaluieren
 # Vorhersage auf Testdaten
+# type = "response" gibt Wahrscheinlichkeiten zwischen 0 und 1 zurück
 test_data$predicted_prob <- predict(
   model,
   newdata = test_data,
   type = "response"
 )
 
+# Klassifikation mit Schwellenwert 0.5:   > 0.5 = Tumor;  <= 0.5 = Normal
 test_data$predicted_class <- ifelse(
   test_data$predicted_prob > 0.5, 1, 0
 )
@@ -928,14 +926,19 @@ table(Predicted = test_data$predicted_class,
 # Accuracy
 mean(test_data$predicted_class == test_data$Tumor_Status)
 ```
+The logistic regression model achieved a classification accuracy of 94.4% on the independent test dataset. Out of 36 samples, only two were misclassified: one tumor sample was predicted as normal and one normal sample was predicted as tumor.
+The confusion matrix showed 17 correctly classified tumor samples and 17 correctly classified normal samples. These results indicate that the selected pathway scores provide strong discriminatory power for distinguishing tumor and normal THCA samples.
+
+## ROC curve and AUC
 ```{r}
-#ROC/AUC
-install.packages("pROC")
 library(pROC)
+# ROC-Objekt erstellen
 roc_obj <- roc(test_data$Tumor_Status, 
                test_data$predicted_prob)
+# AUC anzeigen
 auc(roc_obj)
 
+# ROC-Kurve plotten
 plot(roc_obj,
      main = "ROC Curve",
      col  = "steelblue",
@@ -944,38 +947,44 @@ plot(roc_obj,
      xlab = "1 - Specificity",
      ylab = "Sensitivity")
 ```
+The ROC curve demonstrated excellent discrimination between tumor and normal samples. The curve was located close to the upper-left corner of the plot, indicating both high sensitivity and high specificity across a range of classification thresholds.
+
+The strong ROC performance is consistent with the high classification accuracy observed in the independent test dataset. Together, these results suggest that the selected pathway scores contain substantial information for distinguishing tumor and normal THCA samples.
+
+## Misclassified samples
 ```{r}
-# Welche Samples wurden falsch klassifiziert?
+# Falsch klassifizierte Samples auswählen
 falsch <- test_data[test_data$predicted_class != test_data$Tumor_Status, ]
 
-# Anzeigen
+# Relevante Informationen anzeigen
 falsch[, c("Group", "Tumor_Status", "predicted_prob", "predicted_class",
            "WP_FATTY_ACID_OMEGAOXIDATION",
            "REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES",
            "HALLMARK_KRAS_SIGNALING_DN",
            "HALLMARK_P53_PATHWAY")]
 ```
-Fall 1: TCGA-EL-A3TA-01 (Tumor → als Normal erkannt) FALSE NEGATIV
-Echter Status:     Tumor (1)
-Vorhergesagt:      Normal (0)
-Wahrscheinlichkeit: 49.7%  ← knapp unter 0.5!
-Warum falsch? Das Modell war fast unentschieden – 49.7% vs 50% Grenze. Dieser Tumor-Patient hatte also untypische Pathway-Aktivitäten die eher wie Normal aussahen.
+Two samples were misclassified by the model.
 
-Fall 2: TCGA-EL-A3ZG-11 (Normal → als Tumor erkannt) FALSE POSITIV
-Echter Status:     Normal (0)
-Vorhergesagt:      Tumor (1)
-Wahrscheinlichkeit: 70.5%  ← relativ sicher falsch!
-Warum falsch? Das Modell war hier relativ sicher (70.5%) aber trotzdem falsch. Dieser Normal-Patient hatte Pathway-Muster die stark nach Tumor aussahen.
+The first sample was a tumor sample that was classified as normal. Its predicted tumor probability was close to the 0.5 threshold, meaning that the model was nearly undecided for this sample.
 
-#Log regression-Methode 2
+The second sample was a normal sample that was classified as tumor. In this case, the predicted tumor probability was clearly above 0.5, suggesting that this normal sample had pathway activity patterns that resembled tumor samples.
+
+## Logistic regression with cross-validation
 ```{r}
-install.packages("caret")
 library(caret)
 
+# Outcome als Faktor erstellen
+# caret braucht für Klassifikation Faktor-Labels
 model_data$outcome <- factor(
   ifelse(model_data$Tumor_Status == 1, "Tumor", "Normal"),
   levels = c("Normal", "Tumor")
 )
+```
+
+## Patient-level train-test split for cross-validation
+```{r}
+# Patient-level Split:
+# gleiche Patienten sollen nicht gleichzeitig in Training und Test vorkommen
 
 set.seed(123)
 patients <- unique(model_data$Patient_ID)
@@ -984,6 +993,19 @@ train_patients <- sample(patients, size = round(0.7 * length(patients)))
 train_data_cv <- model_data[model_data$Patient_ID %in% train_patients, ]
 test_data_cv  <- model_data[!model_data$Patient_ID %in% train_patients, ]
 
+# Kontrolle
+table(train_data_cv$outcome)
+table(test_data_cv$outcome)
+dim(train_data_cv)
+dim(test_data_cv)
+```
+
+## Cross-validation setup
+```{r}
+# 5-fold cross-validation definieren
+# classProbs = TRUE erlaubt Wahrscheinlichkeitsvorhersagen
+# twoClassSummary berechnet ROC/AUC während Cross-Validation
+
 ctrl <- trainControl(
   method          = "cv",
   number          = 5,
@@ -991,7 +1013,10 @@ ctrl <- trainControl(
   summaryFunction = twoClassSummary,
   savePredictions = TRUE
 )
+```
 
+## Model training with caret
+```{r}
 set.seed(123)
 cv_model <- train(
   outcome ~ WP_FATTY_ACID_OMEGAOXIDATION +
@@ -1005,19 +1030,41 @@ cv_model <- train(
   metric    = "ROC"
 )
 
+# Modell-Ergebnisse anzeigen
 cv_model
 cv_model$results
+```
+The 5-fold cross-validation approach confirmed the robustness of the logistic regression model. The mean cross-validated AUC was 0.957, indicating excellent discrimination between tumor and normal samples.
 
+The average sensitivity was 0.906, meaning that approximately 90.6% of tumor samples were correctly identified. The average specificity was 0.881, indicating that approximately 88.1% of normal samples were correctly classified.
+
+Compared with the independent test-set evaluation (AUC = 0.994), the cross-validation results were slightly lower but remained consistently high. This suggests that the selected pathway scores provide stable predictive information and that the model generalizes well to unseen samples.
+
+## Evaluation on independent test data
+```{r}
+# Wahrscheinlichkeiten für Tumor vorhersagen
 pred_prob_cv <- predict(cv_model, newdata = test_data_cv, type = "prob")[, "Tumor"]
+
+# Klassen vorhersagen
 pred_class_cv <- predict(cv_model, newdata = test_data_cv)
 
+# Confusion Matrix
 table(Predicted = pred_class_cv, True = test_data_cv$outcome)
+# Accuracy
 mean(pred_class_cv == test_data_cv$outcome)
+```
 
+
+
+## ROC curve and AUC for cross-validated model
+```{r}
 library(pROC)
+
+# ROC und AUC berechnen
 roc_obj_cv <- roc(test_data_cv$outcome, pred_prob_cv)
 auc(roc_obj_cv)
 
+# ROC-Kurve plotten
 # legacy.axes=TRUE dreht die X-Achse um → geht von 0 nach 1 (links nach rechts)
 plot(roc_obj_cv, 
      main = "ROC Curve (Cross-Validation)", 
@@ -1026,27 +1073,38 @@ plot(roc_obj_cv,
      legacy.axes = TRUE,
      xlab = "1 - Specificity",
      ylab = "Sensitivity")
+```
+The ROC curve of the cross-validated logistic regression model demonstrated excellent discrimination between tumor and normal samples. The curve remained well above the diagonal reference line, indicating a classification performance substantially better than random guessing.
 
-# Cross-Validation speichert alle Vorhersagen pro Runde
+The cross-validated model achieved a mean AUC of 0.957, confirming that the selected pathway scores provide strong predictive information for distinguishing THCA tumor and normal samples. The corresponding sensitivity and specificity values were 0.906 and 0.881, respectively, indicating good performance for both tumor detection and normal sample classification.
+
+Compared with the independent test-set evaluation (AUC = 0.994), the cross-validation performance was slightly lower but remained consistently high, suggesting that the model generalizes well and is not solely driven by a favorable train-test split.
+
+
+
+## Misclassified samples during cross-validation
+```{r}
+# Cross-Validation speichert alle Vorhersagen pro Fold
 # savePredictions=TRUE haben wir schon gesetzt!
-
 cv_predictions <- cv_model$pred
 
-# Falsch klassifizierte Samples anzeigen
+# Falsch klassifizierte Samples auswählen
 falsch_cv <- cv_predictions[cv_predictions$pred != cv_predictions$obs, ]
 
 # Wie oft wurde jedes Sample falsch klassifiziert?
 table(falsch_cv$rowIndex)
 
-# Welche Samples sind das?
+# Indizes der falsch klassifizierten Samples
 falsche_indizes <- as.numeric(names(table(falsch_cv$rowIndex)))
 
 # Sample-Namen anzeigen
 rownames(train_data_cv)[falsche_indizes]
 
-# Wie oft falsch in den 5 Runden?
+# Anzahl Fehlklassifikationen pro Sample sortieren
 sort(table(falsch_cv$rowIndex), decreasing = TRUE)
 ```
+During cross-validation, nine samples were misclassified once. No sample was repeatedly misclassified across multiple folds, suggesting that the errors were not concentrated in a small group of systematically problematic samples. Instead, these samples may represent borderline cases with pathway activity patterns that were less typical for their true class.
+
 Tumor-Samples (enden auf -01):
 TCGA-BJ-A2N8-01  → 1x falsch
 TCGA-KS-A41L-01  → 1x falsch
