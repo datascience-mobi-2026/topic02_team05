@@ -1645,11 +1645,11 @@ The resolution 0.002 is used for further analysis.
 
 ```{r}
 # Perform Leiden Clustering
+set.seed(123)
 leiden <- cluster_leiden(
   g,
   resolution = 0.002
 )
-
 table(leiden$membership)
 ```
 
@@ -1922,7 +1922,7 @@ dev.off()
 ```
 
 
-The heatmap shows that Leiden clusters have distinct pathway activity profiles, validating them as biologically meaningful. Three major cluster groups emerge from the dendrogram, with clusters 11 (THCA) and 13 (LGG) showing the most distinct signatures — consistent with their high tumor-type purity observed in the stacked bar plots. The two major pathway blocks suggest antagonistic biological programs active across different cluster groups.
+The heatmap reveals distinct pathway activity profiles across the 12 Leiden clusters. Clusters 2, 4, and 5, which are largely composed of mixed solid tumors including BRCA, LUAD, and KIRC, show moderate heterogeneous activity. Cluster 1, dominated by LGG (~75%), displays strong downregulation across most pathways, consistent with the distinct transcriptional program of lower-grade gliomas. In contrast, Cluster 11, enriched for LAML (~95%), shows the most pronounced upregulation, reflecting the highly aberrant pathway activity characteristic of acute myeloid leukemia.
 
 Lastly, to identify the biological processes driving community formation, the range of mean pathway activity across Leiden clusters was calculated for each pathway. Pathways with the largest ranges were considered the strongest contributors to cluster differentiation.
 
@@ -2011,6 +2011,8 @@ The most discriminative pathways were enriched for chromatin remodeling and hist
 
 For each of the top 20 differentiating pathways, the clusters showing the strongest up- and downregulation were linked to their dominant tumor types to assess the biological basis of the observed variation.
 
+(kann weg)
+
 ```{r}
 # For each top pathway: identify which Leiden cluster has highest/lowest activity
 top_pathway_names <- top_leiden_df$pathway
@@ -2056,7 +2058,7 @@ pathway_cluster_summary <- lapply(top_pathway_names, function(pw) {
 }) %>%
   bind_rows()
 
-pathway_cluster_summary
+#pathway_cluster_summary
 ```
 
 ```{r}
@@ -2070,6 +2072,8 @@ write.csv(
 ```
 
 The pathway-tumor type linkage table confirms that the observed pathway differences are biologically driven. Cluster 4, dominated by LAML, shows the highest activity for the majority of top pathways including proliferation, DNA damage response, and epigenetic regulation pathways. In contrast, Cluster 13, dominated by UVM, SKCM, and PCPG, consistently shows the lowest activity across these same pathways. Notably, VEGF ligand-receptor interactions are most active in Cluster 11 (THCA, THYM, LUAD), suggesting angiogenic signaling as a distinguishing feature of thyroid and lung cancers in this dataset.
+
+(das wieder drin bitte) 
 
 To determine which Leiden clusters showed particularly high or low activity for the most differentiating pathways, the mean pathway scores of the top variable pathways were extracted and compared across clusters.
 
@@ -2171,34 +2175,59 @@ leiden_diff_results$adj_p_value <- p.adjust(
 head(leiden_diff_results)
 ```
 
-```{r}
+```{r, fig.width=10, fig.height=7}
 # Dot plot
 top_leiden_dotplot <- leiden_diff_results %>%
   filter(adj_p_value < 0.05) %>%
+  mutate(pathway_short = str_trunc(pathway, width = 100)) %>%
   group_by(cluster) %>%
-  arrange(desc(abs(logFC))) %>%
-  slice_head(n = 3) %>%
+  slice_max(order_by = abs(logFC), n = 3, with_ties = FALSE) %>%
   ungroup() %>%
   mutate(
-    neg_log10_adj_p = -log10(adj_p_value),
-    pathway_short = str_trunc(pathway, width = 45),
-    cluster = factor(cluster)
+    # Replace p = 0 with small epsilon to avoid -log10(0) = Inf
+    # which prevents dots from rendering in ggplot2
+    adj_p_value_safe = ifelse(adj_p_value == 0, 1e-300, adj_p_value),
+    neg_log10_adj_p  = -log10(adj_p_value_safe),
+    cluster = factor(cluster, levels = as.character(1:12))
   )
 
-ggplot(top_leiden_dotplot, aes(x = cluster, y = pathway_short)) +
+# Build y-axis order directly from data to prevent empty rows
+pathway_order <- top_leiden_dotplot %>%
+  arrange(cluster, desc(logFC)) %>%
+  pull(pathway_short) %>%
+  unique() %>%
+  rev()
+
+top_leiden_dotplot <- top_leiden_dotplot %>%
+  mutate(pathway_short = factor(pathway_short, levels = pathway_order))
+
+ggplot(
+  top_leiden_dotplot,
+  aes(x = cluster, y = pathway_short)
+) +
   geom_point(aes(size = neg_log10_adj_p, color = logFC)) +
+  scale_size_continuous(range = c(2, 6)) +
+  scale_color_gradient2(
+    low      = col_dark_teal,
+    mid      = "white",
+    high     = col_dark_red,
+    midpoint = 0
+  ) +
+  scale_y_discrete(drop = TRUE) +
+  scale_x_discrete(drop = FALSE) +
   theme_bw() +
   labs(
     title = "Top differential pathways across Leiden clusters",
-    x = "Leiden cluster",
-    y = "Pathway",
-    size = "-log10 adjusted p-value",
+    x     = "Leiden cluster",
+    y     = "Pathway",
+    size  = "-log10 adjusted p-value",
     color = "Mean activity difference"
   ) +
   theme(
-    axis.text.y = element_text(size = 7),
-    axis.text.x = element_text(size = 9),
-    plot.title = element_text(hjust = 0.5)
+    axis.text.y  = element_text(size = 3),
+    axis.text.x  = element_text(size = 7),
+    axis.title   = element_text(size = 11),
+    plot.title   = element_text(hjust = 0.5, size = 13)
   )
 ```
 
@@ -2212,7 +2241,7 @@ ggsave(
 ```
 
 
-The differential pathway analysis of the Leiden communities revealed distinct cluster-specific pathway signatures involving DNA damage response, metabolic regulation, angiogenesis, autophagy, epithelial–mesenchymal transition and chromatin-associated processes. These findings suggest that Leiden clustering captures biologically meaningful local pathway activity communities that extend beyond broad cancer type classification. Compared to k-means clustering, Leiden appears to identify finer subdivisions within broader global pathway activity states, highlighting additional layers of pan-cancer heterogeneity.
+Cluster 1, enriched for LGG, shows strong upregulation of neuronal signaling pathways including RAS activation via NMDA receptor and FGFR1 signaling, reflecting the neuroectodermal origin of gliomas. Clusters 2 and 3, composed of mixed solid tumors, are characterized by immune sumoylation and apoptotic signaling. Cluster 5, dominated by BRCA, shows upregulation of ECM and membrane receptor pathways consistent with breast cancer stromal interactions. Clusters 8 and 9 display strong upregulation of metabolic pathways including branched-chain amino acid catabolism and MAPK signaling. Cluster 11, almost exclusively LAML, shows the strongest upregulation of fatty acid oxidation and lipid metabolism, consistent with the known metabolic dependencies of acute myeloid leukemia.
 
 #### Clustering Summary 
 
