@@ -269,7 +269,6 @@ head(mean_scores[, 1:5])
 
 ```{r, eval=FALSE}
 setwd("~/Documents/topic02_team05")
-
 # Save image
 
 png(
@@ -281,16 +280,17 @@ png(
 
 pheatmap(
   mean_scores,
-  scale = "none",
+  scale                    = "none",
+  color                    = colorRampPalette(c(col_dark_teal, "white", col_salmon))(100),
   clustering_distance_rows = "euclidean",
   clustering_distance_cols = "euclidean",
-  clustering_method = "average",
-  show_rownames = TRUE,
-  show_colnames = FALSE,
-  fontsize_row = 8,
-  fontsize_col = 4,
-  cellheight = 12,
-  main = "Cancer types (rows) clustered by mean pathway activity of pathways (columns)"
+  clustering_method        = "average",
+  show_rownames            = TRUE,
+  show_colnames            = FALSE,
+  fontsize_row             = 8,
+  fontsize_col             = 4,
+  cellheight               = 12,
+  main                     = "Cancer types (rows) clustered by mean pathway activity of pathways (columns)"
 )
 
 dev.off()
