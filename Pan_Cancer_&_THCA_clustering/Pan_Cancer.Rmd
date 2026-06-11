@@ -2342,6 +2342,7 @@ dev.off()
 The sample-level heatmap revealed three broad blocks corresponding to the k = 3 clustering solution, supporting the interpretation that k = 3 captures the major global structure of the pathway activity landscape. Cancer types were distributed across all three groups, whereas both the k = 6 and Leiden cluster assignments showed finer subdivisions within these broader states. This suggests that higher-resolution clustering methods primarily identify local heterogeneity nested within larger pan-cancer pathway activity programs.
 
 
+
 #### Pathway Analysis across cancer types
 So far, we identified several distinct tumor types as potential candidates for further pathway activity analysis. In particular, LIHC, UVM, LAML, LGG, ESCA, GBM and OV showed separation from other cancer types or clusters in previous analysis. Therefore, we investigated whether specific pathways contributing to the separation of cancer types and potentially representing characteristic pathway hallmarks.
 
