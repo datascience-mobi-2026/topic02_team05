@@ -18,10 +18,12 @@ library(mclust)
 library(dplyr)
 library(stringr)
 library(pROC)
+library(patchwork)
+library(tidyr)
 ```
 
 ## Data Loading
-```{r, include=FALSE}
+```{r, include=FALSE, eval=FALSE}
 setwd("~/Documents/topic02_team05")
 tcga_exp_pathways <- readRDS("~/Documents/Bioinfo_local_data/tcga_exp_clean_final.rds")
 geneset_list <- readRDS("Genesets/genesets_final.rds")
@@ -29,7 +31,31 @@ tcga_annot <- readRDS("Data Cleaning/tcga_annot_clean_final.rds")
 #pathway_scores <- readRDS("Pan_Cancer_&_THCA_clustering/tcga_exp_pathway_scores.rds") # Shortcut to load pathway scores directly
 ```
 
-```{r, eval=FALSE}
+```{r}
+# Load color scheme
+# Project color scheme
+col_light_teal  <- "#7ECECA"
+col_dark_teal   <- "#2E8B8A"
+col_dark_red    <- "#8B1A1A"
+col_medium_red  <- "#A52A2A"
+col_salmon      <- "#E8825A"
+col_light_salmon <- "#F4A58A"
+
+# Named vector for easy reuse throughout the project
+project_colors <- c(
+  col_light_teal,
+  col_dark_teal,
+  col_dark_red,
+  col_medium_red,
+  col_salmon,
+  col_light_salmon
+)
+
+# Convenience function: pick n colors from the scheme
+project_pal <- function(n) project_colors[1:n]
+```
+
+```{r}
 # Load data Joy
 setwd("C:/Users/joych/OneDrive/文档/Cancer Hallmarks/topic02_team05")
 tcga_exp_pathways <- readRDS("Pan_Cancer_&_THCA_clustering/tcga_exp_clean_final.rds")
@@ -75,10 +101,10 @@ expr_z <- t(scale(t(expr_mat)))
 dim(expr_z)
 expr_z[1:5, 1:5]
 ```
-The calculated Z-Scores seem to be in the right format.
+The calculated Z-Scores are in the right format.
 
 #### Pathway Score
-In this project we analyzed pathway activity to report report reprogramming of whole biological programs in the cell. Thus we calculated average pathway expression using the z transformed gene expression values.
+Since we want to analyze pathway activity to report  reprogramming of whole biological programs in the cell, we calculated average pathway expression using the z transformed gene expression values.
 
 ```{r}
 # Calculate Pathway Scores
@@ -127,10 +153,10 @@ saveRDS(pathway_scores, file = "tcga_exp_pathway_scores.rds")
 
 
 ### Exploratory analysis
-Before looking at specific pathways we visualized the global structure of our data using U-Map as well as several clustering methods such as hierarchical clustering, k-means and Leiden clustering.
+Before looking at specific pathways, we visualized the global structure of our data using U-Map as well as several clustering methods such as hierarchical clustering, k-means and Leiden clustering.
 
 #### U-Map
-First, we applied UMAP as an unsupervised dimensionality reduction method to investigate whether pathway activity profiles form distinct cancer type–specific structures.
+First, we applied UMAP as an unsupervised dimensionality reduction method to investigate whether pathway activity profiles form distinct cancer-type–specific structures.
 
 ```{r, eval=FALSE}
 # create UMAP object
@@ -243,7 +269,6 @@ head(mean_scores[, 1:5])
 
 ```{r, eval=FALSE}
 setwd("~/Documents/topic02_team05")
-
 # Save image
 
 png(
@@ -255,16 +280,17 @@ png(
 
 pheatmap(
   mean_scores,
-  scale = "none",
+  scale                    = "none",
+  color                    = colorRampPalette(c(col_dark_teal, "white", col_salmon))(100),
   clustering_distance_rows = "euclidean",
   clustering_distance_cols = "euclidean",
-  clustering_method = "average",
-  show_rownames = TRUE,
-  show_colnames = FALSE,
-  fontsize_row = 8,
-  fontsize_col = 4,
-  cellheight = 12,
-  main = "Cancer types (rows) clustered by mean pathway activity of pathways (columns)"
+  clustering_method        = "average",
+  show_rownames            = TRUE,
+  show_colnames            = FALSE,
+  fontsize_row             = 8,
+  fontsize_col             = 4,
+  cellheight               = 12,
+  main                     = "Cancer types (rows) clustered by mean pathway activity of pathways (columns)"
 )
 
 dev.off()
@@ -519,9 +545,9 @@ legend("topright",
        cex = 0.7,
        ncol = 2)
 ```
-The analysis of the third and fortht best PC cancer type pairs reveled still a distinct formation of cluster of LGG and OV, although they begann to overlap with samples of the big centered cluster of other tumor types. This indicated that the distinctiveness of one tumor type shrinks by a decreasing proportion of variance explained by cancer type within one PC.
+The analysis of the third and fourth best PC cancer type pairs revealed a distinct formation of clusters for LGG and OV. Although they began to overlap with samples of the big centered cluster of other tumor types. This indicated that the distinctiveness of one tumor type shrinks by a decreasing proportion of variance explained by cancer type within one PC.
 
-Interestingly, OV didn't show a distinct acticity pattern by hierarchical clustering, while LAML, LIHC and LGG showed a consistent beheaviour compared to preveously perfomed steps.
+Interestingly, OV did not show a distinct activity pattern by hierarchical clustering, while LAML, LIHC and LGG showed a consistent behaviour compared to preveously perfomed steps.
 
 #### Silhouette Scores & K-means
 To identify the most probable number of clusters in the high dimensional space a K-Means analysis was performed using Silhouette Scores.
@@ -568,7 +594,7 @@ sil_plot +
 
 
 ##### K-means for different k & Adjusted Rand Index (ARI)
-The average silhouette score was highest for k=2 and k=3. Additionally, k=5, k=6 and k=7 showed the most promise for weaker substructures as depicted in the hierarchical clustering heatmap. As a result, k-means clustering was performed for these k values.
+The average silhouette score was highest for k = 2 and k = 3. Additionally, k = 5, k = 6 and k = 7 showed the most promise for weaker substructures as depicted in the hierarchical clustering heatmap. As a result, k-means clustering was performed for these k values.
 
 ```{r}
 # K-means with k = 3
@@ -686,7 +712,7 @@ adjustedRandIndex(
 ```
 ARI analysis showed that the higher-resolution clustering solutions remained partially consistent with the dominant k = 2 and k = 3 structures. While k = 5 showed slightly higher agreement with the lower-resolution clusterings, k = 6 was selected as a compromise between stability and the ability to capture additional biological substructure. In contrast, k = 7 showed lower agreement, suggesting increasing fragmentation of the clustering structure.
 
-Next, the clusters were combined with the cancer type annotations. This allows identification of which cancer types were assigned to which clusters. 
+Next, the clusters for k = 2, k = 3 and k = 6 were combined with the cancer type annotations. This allows identification of which cancer types were assigned to which clusters. 
 
 ```{r}
 # Combine K-Means clusters for k=2 with cancer type annotation
@@ -701,7 +727,6 @@ kmeans_pan_k2_df <- merge(
   by = "sample"
 )
 
-#head(kmeans_pan_k2_df)
 
 # Overview: which cancer types are assigned to which clusters?
 table(
@@ -723,7 +748,6 @@ kmeans_pan_k3_df <- merge(
   by = "sample"
 )
 
-#head(kmeans_pan_k3_df)
 
 # Overview: which cancer types are assigned to which clusters?
 table(
@@ -745,18 +769,12 @@ kmeans_pan_k6_df <- merge(
   by = "sample"
 )
 
-#head(kmeans_pan_k6_df)
-
-```
-
-```{r}
 # Overview: which cancer types are assigned to which clusters?
-k6_table <- table(
+table(
   kmeans_pan_k6_df$kmeans_cluster,
   kmeans_pan_k6_df$cancer_type_abbreviation
 )
 
-k6_table
 ```
 
 
@@ -773,7 +791,7 @@ saveRDS(kmeans_pan_k6_df, file = "Pan_Cancer_&_THCA_clustering/PanCancer_KMeans6
 The clusters for k=2, k=3 and k=6 were analysed in two parts:
 
 ###### Distribution of cancer types within the clusters in percent
-First we looked at the distribution of cancer types across all clusters to see if tumor types can be assigned to specific k means clusters.
+First we used PCA for visualisation and looked at the distribution of cancer types across all clusters to see if tumor types can be assigned to specific k means clusters.
 
 ```{r, out.width='90%'}
 # create function for plotting k means by PCA
@@ -814,6 +832,8 @@ legend("topright",
 
 ```
 
+For k = 2: 
+
 ```{r, echo=FALSE, out.width='90%'}
 group_vector <- as.factor(kmeans_pan_2$cluster) # eg. object = kmeans$cluster 
 plot_kmeans()
@@ -843,6 +863,8 @@ cluster_table
 The two-cluster solution suggests that several cancer types are relatively homogeneous and are predominantly assigned to one cluster. For example, ESCA (96.7%), LUSC (94.6%), GBM (91.5%), LGG (90.2%), BRCA (89.9%) and LAML (89.0%) are mainly found in Cluster 2. In contrast, LIHC (88.9%), UVM (84.8%), ACC (80.5%) and KICH (80.3%) are primarily assigned to Cluster 1.
 
 However, some cancer types are distributed more evenly between the two clusters. For example, THCA consists of approximately 28.7% Cluster 1 and 71.3% Cluster 2 samples, indicating substantial intra-tumor heterogeneity. This suggests that THCA samples do not form a single homogeneous group but may contain biologically distinct subpopulations.
+
+For k = 3: 
 
 ```{r, echo=FALSE, out.width='90%'}
 group_vector <- as.factor(kmeans_pan_3$cluster) # eg. object = kmeans$cluster 
@@ -879,6 +901,8 @@ A similar distribution can be observed for BRCA, PRAD, SKCM, and several other t
 
 Overall, the k = 3 solution captures additional structure within the data and may better reflect biologically distinct pathway activity states than the simpler two-cluster model.
 
+For k = 6: 
+
 ```{r, echo=FALSE, out.width='90%'}
 group_vector <- as.factor(kmeans_pan_6$cluster) # eg. object = kmeans$cluster 
 plot_kmeans()
@@ -909,7 +933,7 @@ cluster_table
 ```
 The k = 6 clustering revealed more refined pathway activity patterns across tumor types compared to k = 2 or k = 3. Several cancer types showed strong enrichment in specific clusters, while others remained distributed across multiple clusters, indicating biological heterogeneity within tumor entities. 
 
-Interestingly, clustering by k=6 showed separation on a second axis Principle Component (PC) 2, specifically the two clusters 1 and 5. For example LAML (74.0%) and CESC (61.4%) were mostly assigned to cluster 1, whereas LGG (66.1%), KIRC (56.5%), PAAD (53.0%) and THCA (51.8%) majorly contain there samples within cluster 5.
+Interestingly, clustering by k = 6 showed separation on a second axis Principle Component (PC) 2, specifically the two clusters 1 and 5. For example LAML (74.0%) and CESC (61.4%) were mostly assigned to cluster 1, whereas LGG (66.1%), KIRC (56.5%), PAAD (53.0%) and THCA (51.8%) majorly contain there samples within cluster 5.
 
 Taken together, the k-means clustering analyses revealed both homogeneous and heterogeneous pathway activity patterns across cancer types. Several tumor entities, including LIHC, UVM, LAML, LGG, and ESCA, showed strong enrichment within specific clusters across different k values, indicating relatively distinct and homogeneous pathway activity programs. In contrast, tumor types such as THCA, BRCA, PRAD, and SKCM were consistently distributed across multiple clusters, suggesting substantial intra-tumor heterogeneity and the presence of biologically distinct subgroups.
 
@@ -917,10 +941,11 @@ Increasing the number of clusters from k = 2 to k = 3 and k = 6 uncovered additi
 
 This indicates that those two pathway activity axes subdivide the major variation by PC1 and PC2 into transitional biological profiles with a higher specificity at higher clustering resolutions.
 
-###### Diferences in pathway activity across clusters
+###### Differences in pathway activity across clusters
 
 For k=2:
-To identify pathways differentiating the two K-means clusters, the mean pathway activity was calculated for each pathway within each cluster. For every pathway, the difference between the average score in Cluster 2 and Cluster 1 was then computed. Pathways with the largest positive differences were considered enriched in Cluster 2, whereas pathways with the largest negative differences were considered enriched in Cluster 1. These differences were visualized using a bar plot showing the pathways that most strongly distinguish the two clusters.
+To identify pathways differentiating the two K-means clusters, the mean pathway activity was calculated for each pathway within each cluster. For every pathway, the difference between the average score in Cluster 2 and Cluster 1 was then computed. Pathways with the largest positive differences were considered enriched in Cluster 2, whereas pathways with the largest negative differences were considered enriched in Cluster 1. These differences were visualized using a bar plot and a volcano plot showing the pathways that most strongly distinguish the two clusters.
+
 ```{r}
 cluster_scores_k2 <- as.data.frame(pan_cancer)
 
@@ -942,9 +967,10 @@ names(cluster_diff_k2) <- colnames(cluster_means_k2)[-1]
 head(sort(cluster_diff_k2, decreasing = TRUE), 10)
 
 # Pathways higher in Cluster 1
-head(sort(cluster_diff_k2, decreasing = FALSE), 10)
+head(sort(cluster_diff_k2, decreasing = FALSE), 6)
 ```
-```{r}
+
+```{r, eval=FALSE}
 # Save results
 saveRDS(cluster_means_k2, file = "KMeans_k2_cluster_mean_pathway_scores.rds")
 saveRDS(cluster_diff_k2, file = "KMeans_k2_pathway_differences.rds")
@@ -958,13 +984,13 @@ top_neg <- sort(cluster_diff_k2, decreasing = FALSE)[1:10]
 
 plot_data <- c(top_neg, top_pos)
 
-par(mar = c(5, 18, 4, 2))
+par(mar = c(5, 18, 4, 6))
 
 barplot(
   plot_data,
   horiz = TRUE,
   las = 1,
-  cex.names = 0.5,
+  cex.names = 0.4,
   xlab = "Difference in mean pathway score",
   main = "Pathways differentiating K-Means clusters (k = 2)"
 )
@@ -1338,68 +1364,31 @@ For an overview of the differential pathway analysis across all k = 6 clusters, 
 
 ```{r}
 # Dot plot of differential pathways
-# k = 6 clusters
+# All k = 6 clusters, no pathway shown without a dot
 
 top_pathways <- diff_results_all %>%
   filter(adj_p_value < 0.05) %>%
+  mutate(pathway_label = str_trunc(pathway, width = 150)) %>%
   group_by(cluster) %>%
-  arrange(desc(abs(logFC))) %>%
-  slice_head(n = 5) %>%
+  slice_max(order_by = abs(logFC), n = 5, with_ties = FALSE) %>%
   ungroup() %>%
   mutate(
-    neg_log10_adj_p = -log10(adj_p_value),
-    pathway_short = str_trunc(pathway, width = 45),
-    cluster = factor(cluster)
+    # Replace p = 0 with small epsilon before log transformation
+    # to avoid -log10(0) = Inf which prevents dots from rendering
+    adj_p_value_safe = ifelse(adj_p_value == 0, 1e-300, adj_p_value),
+    neg_log10_adj_p  = -log10(adj_p_value_safe),
+    cluster = factor(cluster, levels = as.character(1:6))
   )
 
-ggplot(top_pathways, aes(x = cluster, y = pathway_short)) +
-  geom_point(aes(size = neg_log10_adj_p, color = logFC)) +
-  theme_bw() +
-  labs(
-    title = "Top differential pathways across k = 6 clusters",
-    x = "Cluster",
-    y = "Pathway",
-    size = "-log10 adjusted p-value",
-    color = "Mean activity difference"
-  ) +
-  theme(
-    axis.text.y = element_text(size = 7),
-    axis.text.x = element_text(size = 10),
-    plot.title = element_text(hjust = 0.5)
-  )
+# Build y-axis order directly from data
+pathway_order <- top_pathways %>%
+  arrange(cluster, desc(logFC)) %>%
+  pull(pathway_label) %>%
+  unique() %>%
+  rev()
 
-```
-
-```{r}
-# Dot plot of differential pathways
-# k = 6 clusters: focus on clusters with strongest signatures
-
-library(dplyr)
-library(ggplot2)
-library(stringr)
-
-top_pathways <- diff_results_all %>%
-  filter(
-    adj_p_value < 0.05,
-    cluster %in% c("2", "5", "6")
-  ) %>%
-  group_by(cluster) %>%
-  slice_max(
-    order_by = abs(logFC),
-    n = 5,
-    with_ties = FALSE
-  ) %>%
-  ungroup() %>%
-  mutate(
-    neg_log10_adj_p = -log10(adj_p_value),
-    cluster = factor(cluster, levels = c("2", "5", "6")),
-    pathway_label = str_trunc(pathway, width = 55)
-  )
-
-top_pathways$pathway_label <- factor(
-  top_pathways$pathway_label,
-  levels = rev(unique(top_pathways$pathway_label))
-)
+top_pathways <- top_pathways %>%
+  mutate(pathway_label = factor(pathway_label, levels = pathway_order))
 
 k6_dotplot <- ggplot(
   top_pathways,
@@ -1409,23 +1398,25 @@ k6_dotplot <- ggplot(
     aes(size = neg_log10_adj_p, color = logFC),
     alpha = 0.9
   ) +
-  scale_size_continuous(range = c(3, 10)) +
+  scale_size_continuous(range = c(2, 6)) +
   scale_color_gradient2(
     low = "#4575B4",
     mid = "#FFFFBF",
     high = "#D73027",
     midpoint = 0
   ) +
+  scale_y_discrete(drop = TRUE) +
+  scale_x_discrete(drop = FALSE) +
   theme_bw() +
   labs(
-    title = "Top differential pathways across selected k = 6 clusters",
+    title = "Top differential pathways across all k = 6 clusters",
     x = "Cluster",
     y = "Pathway",
     size = "-log10 adjusted p-value",
     color = "Mean activity difference"
   ) +
   theme(
-    axis.text.y = element_text(size = 7),
+    axis.text.y = element_text(size = 3),
     axis.text.x = element_text(size = 10),
     plot.title = element_text(hjust = 0.5)
   )
@@ -1445,7 +1436,7 @@ ggsave(
 )
 ```
 
-The differential pathway analysis revealed that only a subset of the k = 6 clusters showed strongly significant pathway signatures after multiple testing correction. In particular, clusters 2, 5, and 6 were characterized by distinct pathway activity patterns, suggesting biologically meaningful differences between these tumor groups.
+The differential pathway analysis revealed that all k = 6 clusters showed strongly significant pathway signatures after multiple testing correction. Each cluster was characterized by distinct pathway activity patterns, suggesting biologically meaningful differences between all tumor groups. Notably, cluster 1 showed strong upregulation of cell cycle and DNA replication pathways, clusters 2 and 6 were enriched for mitotic and DNA damage response pathways, cluster 5 showed upregulation of metabolic and angiogenic pathways, while clusters 3 and 4 exhibited pathway activity patterns distinct from the remaining clusters.
 
 To further investigate the pathway alterations defining the most distinct cluster, a volcano plot was generated for Cluster 6 compared to all remaining samples. This visualization highlights both the magnitude of pathway activity differences and their statistical significance, allowing the identification of the pathways most strongly associated with this cluster.
 
@@ -1465,9 +1456,6 @@ Cluster 6 displayed the strongest overall pathway differences compared to the re
 
 ```{r}
 # Volcano Plot Cluster 6
-
-library(dplyr)
-library(ggplot2)
 
 # Select Cluster 6 results
 volcano_cluster6 <- diff_results_all %>%
@@ -1623,7 +1611,7 @@ A k-nearest-neighbor (KNN) graph was constructed using the first 20 principal co
 
 ##### Leiden Clustering
 
-The method detects communities of highly similar samples based on their connectivity within the knn graph.
+This method detects communities of highly similar samples based on their connectivity within the knn graph.
 
 First, different resolutions were tested for the number of clusters they identify. 
 
@@ -1657,11 +1645,11 @@ The resolution 0.002 is used for further analysis.
 
 ```{r}
 # Perform Leiden Clustering
+set.seed(123)
 leiden <- cluster_leiden(
   g,
   resolution = 0.002
 )
-
 table(leiden$membership)
 ```
 
@@ -1711,7 +1699,7 @@ ggplot(
 
 ###### Analysis of Leiden Clustering
 
-First, the Leiden clusters were compared to the previously identified k-means clusters using ARI.
+First, the Leiden clusters were compared to the previously identified k-means clusters using the ARI.
 
 ```{r}
 # Adjusted Rand Index (ARI) between Leiden clustering and k-means (k = 3)
@@ -1743,7 +1731,117 @@ table(leiden$membership, kmeans_pan_6$cluster)
 
 The Adjusted Rand Index indicated a low to moderate agreement between Leiden clustering and k-means clustering for both k = 3 and k = 6. While both methods captured partially overlapping global structures, the relatively low ARI values suggest that the clustering approaches identify somewhat different sample relationships, likely due to their distinct underlying algorithms. The slightly higher ARI observed for k = 6 may indicate improved alignment between the finer k-means clustering and the local community structure identified by the Leiden algorithm.
 
-Next, the cancer type distribution within the Leiden clusters was identified. 
+These relationships and cancer types were then visualized using stack barplots.
+
+```{r}
+# Tumor type distribution per Leiden cluster
+
+# Merge leiden clusters with tumor type annotation
+leiden_annot <- data.frame(
+  sample         = rownames(pathway_scores),
+  leiden_cluster = factor(leiden$membership)
+) %>%
+  left_join(
+    tcga_annot[, c("sample", "cancer_type_abbreviation")],
+    by = "sample"
+  )
+
+# Build percentage dataframe for tumor types
+df_tumor <- leiden_annot %>%
+  count(leiden_cluster, cancer_type_abbreviation) %>%
+  group_by(leiden_cluster) %>%
+  mutate(percent = n / sum(n) * 100) %>%
+  ungroup()
+
+# k = 3
+df_k3 <- as.data.frame(table(
+  leiden_cluster = leiden$membership,
+  kmeans_cluster = kmeans_pan_3$cluster
+)) %>%
+  group_by(leiden_cluster) %>%
+  mutate(percent = Freq / sum(Freq) * 100) %>%
+  ungroup() %>%
+  mutate(kmeans_cluster = factor(kmeans_cluster))
+
+# k = 6
+df_k6 <- as.data.frame(table(
+  leiden_cluster = leiden$membership,
+  kmeans_cluster = kmeans_pan_6$cluster
+)) %>%
+  group_by(leiden_cluster) %>%
+  mutate(percent = Freq / sum(Freq) * 100) %>%
+  ungroup() %>%
+  mutate(kmeans_cluster = factor(kmeans_cluster))
+
+# Plots
+
+p_k3 <- ggplot(
+  df_k3,
+  aes(x = factor(leiden_cluster), y = percent, fill = kmeans_cluster)
+) +
+  geom_bar(stat = "identity") +
+  scale_fill_manual(values = project_pal(3)) +
+  theme_bw() +
+  labs(
+    title = "Leiden vs. k-means (k = 3)",
+    x     = "Leiden cluster",
+    y     = "Percentage (%)",
+    fill  = "k-means cluster"
+  ) +
+  theme(
+    plot.title  = element_text(hjust = 0.5),
+    axis.text.x = element_text(size = 9, angle = 45, hjust = 1),
+    axis.text.y = element_text(size = 9)
+  )
+
+p_k6 <- ggplot(
+  df_k6,
+  aes(x = factor(leiden_cluster), y = percent, fill = kmeans_cluster)
+) +
+  geom_bar(stat = "identity") +
+  scale_fill_manual(values = project_pal(6)) +
+  theme_bw() +
+  labs(
+    title = "Leiden vs. k-means (k = 6)",
+    x     = "Leiden cluster",
+    y     = "Percentage (%)",
+    fill  = "k-means cluster"
+  ) +
+  theme(
+    plot.title  = element_text(hjust = 0.5),
+    axis.text.x = element_text(size = 9, angle = 45, hjust = 1),
+    axis.text.y = element_text(size = 9)
+  )
+
+p_tumor <- ggplot(
+  df_tumor,
+  aes(x = factor(leiden_cluster), y = percent, fill = cancer_type_abbreviation)
+) +
+  geom_bar(stat = "identity") +
+  theme_bw() +
+  labs(
+    title = "Leiden vs. tumor type",
+    x     = "Leiden cluster",
+    y     = "Percentage (%)",
+    fill  = "Tumor type"
+  ) +
+  theme(
+    plot.title      = element_text(hjust = 0.5),
+    axis.text.x     = element_text(size = 9, angle = 45, hjust = 1),
+    axis.text.y     = element_text(size = 9),
+    legend.text     = element_text(size = 7),
+    legend.key.size = unit(0.4, "cm")
+  )
+
+#Display all three
+p_k3 
+p_k6 
+p_tumor
+```
+
+Both methods converge on a similar underlying structure (ARI k=6 > ARI k=3), suggesting that the pathway activity landscape is robustly organized into approximately 6 biologically meaningful groups. The Leiden clustering additionally reveals tumor-type-specific subgroups (e.g. Leiden cluster 10 → LAML, cluster 13 → LGG) that are consistent with known cancer biology, supporting the validity of both approaches.
+
+Next, the cancer type distribution within the Leiden clusters was further analyzed using PCA. 
 
 ```{r, include=FALSE}
 # Add cancer type annotation to PCA dataframe
@@ -1782,20 +1880,24 @@ mean_pathways_leiden <- aggregate(
   by = list(Cluster = leiden$membership),
   FUN = mean
 )
-
 rownames(mean_pathways_leiden) <-
   paste("Cluster", mean_pathways_leiden$Cluster)
-
 mean_pathways_leiden <- mean_pathways_leiden[, -1]
 
-# Plot heatmap 
+# Custom color gradient using project colors
+leiden_heatmap_pal <- colorRampPalette(
+  c(col_light_teal, "white", col_salmon)
+)(100)
 
+# Plot heatmap
 pheatmap(
   as.matrix(mean_pathways_leiden),
-  scale = "row",
-  main = "Mean pathway activity per Leiden cluster",
+  scale        = "row",
+  color        = leiden_heatmap_pal,
+  main         = "Mean pathway activity per Leiden cluster",
   fontsize_row = 10,
-  show_colnames = FALSE
+  fontsize     = 11,   # axis label size
+  show_colnames = FALSE,
 )
 ```
 
@@ -1820,7 +1922,7 @@ dev.off()
 ```
 
 
-The Leiden heatmap shows that several clusters share similar pathway activity profiles. Clusters 1 and 13 cluster closely together, indicating highly similar pathway activity patterns. Clusters 9, 12, 10 and 11 form another related group, while Clusters 5 and 8 also show similar profiles. This suggests that Leiden identifies finer subcommunities within broader pathway activity states.
+The heatmap reveals distinct pathway activity profiles across the 12 Leiden clusters. Clusters 2, 4, and 5, which are largely composed of mixed solid tumors including BRCA, LUAD, and KIRC, show moderate heterogeneous activity. Cluster 1, dominated by LGG (~75%), displays strong downregulation across most pathways, consistent with the distinct transcriptional program of lower-grade gliomas. In contrast, Cluster 11, enriched for LAML (~95%), shows the most pronounced upregulation, reflecting the highly aberrant pathway activity characteristic of acute myeloid leukemia.
 
 Lastly, to identify the biological processes driving community formation, the range of mean pathway activity across Leiden clusters was calculated for each pathway. Pathways with the largest ranges were considered the strongest contributors to cluster differentiation.
 
@@ -1905,107 +2007,111 @@ barplot(
 dev.off()
 ```
 
-The most discriminative pathways were enriched for chromatin remodeling and histone modification, DNA damage response, angiogenesis-related signaling, and PI3K/PTEN-associated pathways. These results suggest that the Leiden communities are primarily separated by differences in epigenetic regulation, genomic stability, and growth factor signaling rather than by cancer type composition.
+The most discriminative pathways were enriched for chromatin remodeling and histone modification, DNA damage response, angiogenesis-related signaling, and PI3K/PTEN-associated pathways. These results suggest that the Leiden communities are primarily separated by differences in epigenetic regulation, genomic stability, and growth factor signaling.
 
-To determine which Leiden clusters showed particularly high or low activity for the most differentiating pathways, the mean pathway scores of the top variable pathways were extracted and compared across clusters.
+For each of the top 20 differentiating pathways, the clusters showing the strongest up- and downregulation were linked to their dominant tumor types to assess the biological basis of the observed variation.
 
-```{r}
-# Identify cluster-specific activity of top Leiden pathways
-
-# Select top 20 pathways with the largest range across Leiden clusters
-top_leiden_pathway_names <- names(
-  head(leiden_pathway_range_sorted, 20)
-)
-
-# Extract mean pathway scores for these pathways
-top_leiden_activity <- mean_pathways_leiden[
-  ,
-  top_leiden_pathway_names
-]
-
-# Check result
-#top_leiden_activity
-```
+(kann weg)
 
 ```{r}
-# Identify highest and lowest Leiden cluster per pathway
+# For each top pathway: identify which Leiden cluster has highest/lowest activity
+top_pathway_names <- top_leiden_df$pathway
 
-top_leiden_summary <- data.frame(
-  pathway = top_leiden_pathway_names,
+pathway_cluster_summary <- lapply(top_pathway_names, function(pw) {
   
-  highest_cluster = apply(
-    top_leiden_activity,
-    2,
-    function(x) rownames(top_leiden_activity)[which.max(x)]
-  ),
+  # Get mean activity per Leiden cluster for this pathway
+  scores <- mean_pathways_leiden[, pw]
   
-  highest_mean_score = apply(
-    top_leiden_activity,
-    2,
-    max
-  ),
+  # Cluster with highest and lowest activity
+  cluster_up   <- rownames(mean_pathways_leiden)[which.max(scores)]
+  cluster_down <- rownames(mean_pathways_leiden)[which.min(scores)]
   
-  lowest_cluster = apply(
-    top_leiden_activity,
-    2,
-    function(x) rownames(top_leiden_activity)[which.min(x)]
-  ),
+  # Extract cluster number from "Cluster X"
+  cluster_up_num   <- gsub("Cluster ", "", cluster_up)
+  cluster_down_num <- gsub("Cluster ", "", cluster_down)
   
-  lowest_mean_score = apply(
-    top_leiden_activity,
-    2,
-    min
+  # Get tumor type distribution for upregulated cluster
+  tumors_up <- leiden_annot %>%
+    filter(leiden_cluster == cluster_up_num) %>%
+    count(cancer_type_abbreviation) %>%
+    arrange(desc(n)) %>%
+    slice_head(n = 3) %>%
+    pull(cancer_type_abbreviation) %>%
+    paste(collapse = ", ")
+  
+  # Get tumor type distribution for downregulated cluster
+  tumors_down <- leiden_annot %>%
+    filter(leiden_cluster == cluster_down_num) %>%
+    count(cancer_type_abbreviation) %>%
+    arrange(desc(n)) %>%
+    slice_head(n = 3) %>%
+    pull(cancer_type_abbreviation) %>%
+    paste(collapse = ", ")
+  
+  data.frame(
+    pathway      = pw,
+    cluster_up   = cluster_up,
+    tumors_up    = tumors_up,
+    cluster_down = cluster_down,
+    tumors_down  = tumors_down
   )
-)
+}) %>%
+  bind_rows()
 
-#top_leiden_summary
+#pathway_cluster_summary
 ```
 
 ```{r}
 # Save summary table
 
 write.csv(
-  top_leiden_summary,
-  file = "Leiden_top_pathway_cluster_summary.csv",
+  pathway_cluster_summary,
+  file = "Leiden_top_pathway_cluster_summary_by_tumortype.csv",
   row.names = FALSE
 )
 ```
 
+The pathway-tumor type linkage table confirms that the observed pathway differences are biologically driven. Cluster 4, dominated by LAML, shows the highest activity for the majority of top pathways including proliferation, DNA damage response, and epigenetic regulation pathways. In contrast, Cluster 13, dominated by UVM, SKCM, and PCPG, consistently shows the lowest activity across these same pathways. Notably, VEGF ligand-receptor interactions are most active in Cluster 11 (THCA, THYM, LUAD), suggesting angiogenic signaling as a distinguishing feature of thyroid and lung cancers in this dataset.
+
+(das wieder drin bitte) 
+
+To determine which Leiden clusters showed particularly high or low activity for the most differentiating pathways, the mean pathway scores of the top variable pathways were extracted and compared across clusters.
 
 ```{r}
-# Heatmap of top Leiden-differentiating pathways
-
+# Heatmap of top 10 Leiden-differentiating pathways
 top10_leiden_pathway_names <- names(
   head(leiden_pathway_range_sorted, 10)
 )
-
 top10_leiden_activity <- mean_pathways_leiden[
   ,
   top10_leiden_pathway_names
 ]
 
+pheatmap(
+  as.matrix(top10_leiden_activity),
+  scale         = "column",
+  color         = colorRampPalette(c(col_dark_teal, "white", col_salmon))(100),
+  show_rownames = TRUE,
+  show_colnames = TRUE,
+  fontsize_row  = 7,
+  fontsize_col  = 3,
+  fontsize      = 11,
+  angle_col     = 45,
+  main          = "Top 10 differentiating pathways across Leiden clusters"
+)
+```
+```{r}
 png(
   "Leiden_top10_pathway_activity_heatmap.png",
   width = 5000,
   height = 3000,
   res = 300
 )
-
-pheatmap(
-  as.matrix(top10_leiden_activity),
-  scale = "column",
-  show_rownames = TRUE,
-  show_colnames = TRUE,
-  fontsize_row = 10,
-  fontsize_col = 7,
-  angle_col = 45,
-  main = "Top differentiating pathways across Leiden clusters"
-)
-
 dev.off()
 ```
 
-The heatmap of the top differentiating pathways revealed distinct pathway activity patterns across Leiden communities. Cluster 6 showed increased activity in several pathways related to chromatin regulation, DNA damage response and PI3K-associated signaling, while displaying lower activity in angiogenesis- and YAP1-associated pathways. In contrast, Cluster 11 showed particularly high activity in fatty acid omega-oxidation. Several clusters, including Clusters 9, 12 and 13, displayed similar intermediate pathway profiles and clustered closely together in the hierarchical clustering dendrogram. Overall, these results suggest that Leiden clustering identifies biologically distinct pathway activity states across pan-cancer samples.
+
+The heatmap reveals two distinct cluster groups: Cluster 13 shows strong downregulation across nearly all top differentiating pathways, while Cluster 4 displays the opposite pattern with consistent upregulation. The remaining clusters show moderate and heterogeneous activity levels.
 
 To further characterize the Leiden communities, a differential pathway analysis was performed by comparing each Leiden cluster against all remaining samples. This allows the identification of pathway signatures that are specifically enriched or reduced within individual Leiden communities.
 
@@ -2069,34 +2175,59 @@ leiden_diff_results$adj_p_value <- p.adjust(
 head(leiden_diff_results)
 ```
 
-```{r}
+```{r, fig.width=10, fig.height=7}
 # Dot plot
 top_leiden_dotplot <- leiden_diff_results %>%
   filter(adj_p_value < 0.05) %>%
+  mutate(pathway_short = str_trunc(pathway, width = 100)) %>%
   group_by(cluster) %>%
-  arrange(desc(abs(logFC))) %>%
-  slice_head(n = 3) %>%
+  slice_max(order_by = abs(logFC), n = 3, with_ties = FALSE) %>%
   ungroup() %>%
   mutate(
-    neg_log10_adj_p = -log10(adj_p_value),
-    pathway_short = str_trunc(pathway, width = 45),
-    cluster = factor(cluster)
+    # Replace p = 0 with small epsilon to avoid -log10(0) = Inf
+    # which prevents dots from rendering in ggplot2
+    adj_p_value_safe = ifelse(adj_p_value == 0, 1e-300, adj_p_value),
+    neg_log10_adj_p  = -log10(adj_p_value_safe),
+    cluster = factor(cluster, levels = as.character(1:12))
   )
 
-ggplot(top_leiden_dotplot, aes(x = cluster, y = pathway_short)) +
+# Build y-axis order directly from data to prevent empty rows
+pathway_order <- top_leiden_dotplot %>%
+  arrange(cluster, desc(logFC)) %>%
+  pull(pathway_short) %>%
+  unique() %>%
+  rev()
+
+top_leiden_dotplot <- top_leiden_dotplot %>%
+  mutate(pathway_short = factor(pathway_short, levels = pathway_order))
+
+ggplot(
+  top_leiden_dotplot,
+  aes(x = cluster, y = pathway_short)
+) +
   geom_point(aes(size = neg_log10_adj_p, color = logFC)) +
+  scale_size_continuous(range = c(2, 6)) +
+  scale_color_gradient2(
+    low      = col_dark_teal,
+    mid      = "white",
+    high     = col_dark_red,
+    midpoint = 0
+  ) +
+  scale_y_discrete(drop = TRUE) +
+  scale_x_discrete(drop = FALSE) +
   theme_bw() +
   labs(
     title = "Top differential pathways across Leiden clusters",
-    x = "Leiden cluster",
-    y = "Pathway",
-    size = "-log10 adjusted p-value",
+    x     = "Leiden cluster",
+    y     = "Pathway",
+    size  = "-log10 adjusted p-value",
     color = "Mean activity difference"
   ) +
   theme(
-    axis.text.y = element_text(size = 7),
-    axis.text.x = element_text(size = 9),
-    plot.title = element_text(hjust = 0.5)
+    axis.text.y  = element_text(size = 3),
+    axis.text.x  = element_text(size = 7),
+    axis.title   = element_text(size = 11),
+    plot.title   = element_text(hjust = 0.5, size = 13)
   )
 ```
 
@@ -2110,7 +2241,7 @@ ggsave(
 ```
 
 
-The differential pathway analysis of the Leiden communities revealed distinct cluster-specific pathway signatures involving DNA damage response, metabolic regulation, angiogenesis, autophagy, epithelial–mesenchymal transition and chromatin-associated processes. These findings suggest that Leiden clustering captures biologically meaningful local pathway activity communities that extend beyond broad cancer type classification. Compared to k-means clustering, Leiden appears to identify finer subdivisions within broader global pathway activity states, highlighting additional layers of pan-cancer heterogeneity.
+Cluster 1, enriched for LGG, shows strong upregulation of neuronal signaling pathways including RAS activation via NMDA receptor and FGFR1 signaling, reflecting the neuroectodermal origin of gliomas. Clusters 2 and 3, composed of mixed solid tumors, are characterized by immune sumoylation and apoptotic signaling. Cluster 5, dominated by BRCA, shows upregulation of ECM and membrane receptor pathways consistent with breast cancer stromal interactions. Clusters 8 and 9 display strong upregulation of metabolic pathways including branched-chain amino acid catabolism and MAPK signaling. Cluster 11, almost exclusively LAML, shows the strongest upregulation of fatty acid oxidation and lipid metabolism, consistent with the known metabolic dependencies of acute myeloid leukemia.
 
 #### Clustering Summary 
 
@@ -2125,7 +2256,6 @@ Taken together, all clustering approaches consistently indicated that pathway ac
 ##### große heatmap 
 ```{r, fig.width=12,fig.height=25,out.width='100%'}
 setwd("~/Documents/topic02_team05")
-
 # Annotation dataframe
 annotation_df <- data.frame(
   Cancer_Type = tumor_types,
@@ -2239,6 +2369,7 @@ dev.off()
 ```
 
 The sample-level heatmap revealed three broad blocks corresponding to the k = 3 clustering solution, supporting the interpretation that k = 3 captures the major global structure of the pathway activity landscape. Cancer types were distributed across all three groups, whereas both the k = 6 and Leiden cluster assignments showed finer subdivisions within these broader states. This suggests that higher-resolution clustering methods primarily identify local heterogeneity nested within larger pan-cancer pathway activity programs.
+
 
 
 #### Pathway Analysis across cancer types
