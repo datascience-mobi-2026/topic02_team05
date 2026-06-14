@@ -909,6 +909,8 @@ colnames(overlap_matrix) <- names(selected_gene_sets)
 overlap_matrix
 as.data.frame(overlap_matrix)
 ```
+
+
 # Logistic regression
 
 To test whether selected pathway activities can distinguish tumor from normal samples, a logistic regression model was prepared. For this analysis, pathway scores were used as predictor variables, and the tumor/normal status was used as binary response variable.
@@ -967,116 +969,17 @@ Patient IDs were extracted from the TCGA sample identifiers to determine whether
 
 ## Train-test split
 ```{r}
-# Patient-ID korrekt setzen
-model_data$Patient_ID <- substr(rownames(model_data), 1, 12)
 
-# Split nach Patient (70% Training, 30% Test)-QUELLE SUCHEN, 80-20????
-set.seed(123)
-patients <- unique(model_data$Patient_ID)  # 59 Patienten
-
-train_patients <- sample(patients, size = round(0.7 * length(patients)))
-
-train_data <- model_data[model_data$Patient_ID %in% train_patients, ]
-test_data  <- model_data[!model_data$Patient_ID %in% train_patients, ]
-
-# Kontrolle: beide Sets haben Tumor + Normal?
-table(train_data$Group)
-table(test_data$Group)
-dim(train_data)
-dim(test_data)
 ```
-The patient-level train-test split resulted in a balanced training set with 41 normal and 41 tumor samples. The independent test set also remained balanced, containing 18 normal and 18 tumor samples. Therefore, both datasets contained equal numbers of tumor and normal samples, which is important for fair model training and evaluation.
 
-## Model fitting
+
 ```{r}
-# Logistische Regression fitten
-# Zielvariable: Tumor_Status
-# Prädiktoren: ausgewählte Pathway-Scores
-
-#glm() macht intern ein Z-score--->Ergebnis ist IMMER zwischen 0 und 1
-model <- glm(
-  Tumor_Status ~ WP_FATTY_ACID_OMEGAOXIDATION +
-                 REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES +
-                 HALLMARK_KRAS_SIGNALING_DN +
-                 HALLMARK_P53_PATHWAY,
-  data   = train_data,
-  family = binomial
-)
-
-summary(model)
-```
-The logistic regression model showed that three of the four pathway predictors were statistically significant. WP_FATTY_ACID_OMEGAOXIDATION and HALLMARK_KRAS_SIGNALING_DN had negative coefficients, indicating that higher scores in these pathways were associated with a lower probability of being classified as tumor. In contrast, HALLMARK_P53_PATHWAY had a strong positive coefficient, meaning that higher p53 pathway activity was associated with a higher tumor probability.
-
-REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES was not statistically significant in this model. The residual deviance was clearly lower than the null deviance, suggesting that the selected pathway scores improved the prediction of tumor status compared to a model without predictors.
-
-## Model evaluation on test data
-```{r}
-# Vorhersage auf Testdaten
-# type = "response" gibt Wahrscheinlichkeiten zwischen 0 und 1 zurück
-test_data$predicted_prob <- predict(
-  model,
-  newdata = test_data,
-  type = "response"
-)
-
-# Klassifikation mit Schwellenwert 0.5:   > 0.5 = Tumor;  <= 0.5 = Normal
-test_data$predicted_class <- ifelse(
-  test_data$predicted_prob > 0.5, 1, 0
-)
-
-# Confusion Matrix
-table(Predicted = test_data$predicted_class,
-      True      = test_data$Tumor_Status)
-
-# Accuracy
-mean(test_data$predicted_class == test_data$Tumor_Status)
-```
-The logistic regression model achieved a classification accuracy of 94.4% on the independent test dataset. Out of 36 samples, only two were misclassified: one tumor sample was predicted as normal and one normal sample was predicted as tumor.
-The confusion matrix showed 17 correctly classified tumor samples and 17 correctly classified normal samples. These results indicate that the selected pathway scores provide strong discriminatory power for distinguishing tumor and normal THCA samples.
-
-## ROC curve and AUC
-```{r}
-library(pROC)
-# ROC-Objekt erstellen
-roc_obj <- roc(test_data$Tumor_Status, 
-               test_data$predicted_prob)
-# AUC anzeigen
-auc(roc_obj)
-
-# ROC-Kurve plotten
-plot(roc_obj,
-     main = "ROC Curve",
-     col  = "#467F81",
-     lwd  = 2,
-     legacy.axes = TRUE,
-     xlab = "1 - Specificity",
-     ylab = "Sensitivity")
-```
-The ROC curve demonstrated excellent discrimination between tumor and normal samples. The curve was located close to the upper-left corner of the plot, indicating both high sensitivity and high specificity across a range of classification thresholds.
-
-The strong ROC performance is consistent with the high classification accuracy observed in the independent test dataset. Together, these results suggest that the selected pathway scores contain substantial information for distinguishing tumor and normal THCA samples.
-
-## Misclassified samples
-```{r}
-# Falsch klassifizierte Samples auswählen
-falsch <- test_data[test_data$predicted_class != test_data$Tumor_Status, ]
-
-# Relevante Informationen anzeigen
-falsch[, c("Group", "Tumor_Status", "predicted_prob", "predicted_class",
-           "WP_FATTY_ACID_OMEGAOXIDATION",
-           "REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES",
-           "HALLMARK_KRAS_SIGNALING_DN",
-           "HALLMARK_P53_PATHWAY")]
-```
-Two samples were misclassified by the model.
-
-The first sample was a tumor sample that was classified as normal. Its predicted tumor probability was close to the 0.5 threshold, meaning that the model was nearly undecided for this sample.
-
-The second sample was a normal sample that was classified as tumor. In this case, the predicted tumor probability was clearly above 0.5, suggesting that this normal sample had pathway activity patterns that resembled tumor samples.
-
 ## Logistic regression with cross-validation
-```{r}
+
 library(caret)
+
+# Patient-ID erstellen
+model_data$Patient_ID <- substr(rownames(model_data), 1, 12)
 
 # Outcome als Faktor erstellen
 # caret braucht für Klassifikation Faktor-Labels
@@ -1084,6 +987,10 @@ model_data$outcome <- factor(
   ifelse(model_data$Tumor_Status == 1, "Tumor", "Normal"),
   levels = c("Normal", "Tumor")
 )
+
+# Kontrolle
+table(model_data$outcome)
+length(unique(model_data$Patient_ID))
 ```
 
 ## Patient-level train-test split for cross-validation
@@ -1230,3 +1137,119 @@ Aber jedes nur in 1 von 5 Runden!
 → In den anderen 4 Runden wurden sie RICHTIG erkannt
 Was das bedeutet:
 Diese Samples liegen an der Grenze zwischen Tumor und Normal – je nachdem welche anderen Samples im Training waren, werden sie mal richtig mal falsch klassifiziert. Das ist völlig normal und zeigt dass das Modell nicht overfit ist!
+
+
+
+
+
+
+
+
+ohne cross validation:
+
+```{r}
+# Split nach Patient (70% Training, 30% Test)-QUELLE SUCHEN, 80-20????
+set.seed(123)
+patients <- unique(model_data$Patient_ID)  # 59 Patienten
+
+train_patients <- sample(patients, size = round(0.7 * length(patients)))
+
+train_data <- model_data[model_data$Patient_ID %in% train_patients, ]
+test_data  <- model_data[!model_data$Patient_ID %in% train_patients, ]
+
+# Kontrolle: beide Sets haben Tumor + Normal?
+table(train_data$Group)
+table(test_data$Group)
+dim(train_data)
+dim(test_data)
+```
+
+
+The patient-level train-test split resulted in a balanced training set with 41 normal and 41 tumor samples. The independent test set also remained balanced, containing 18 normal and 18 tumor samples. Therefore, both datasets contained equal numbers of tumor and normal samples, which is important for fair model training and evaluation.
+
+## Model fitting
+```{r}
+# Logistische Regression fitten
+# Zielvariable: Tumor_Status
+# Prädiktoren: ausgewählte Pathway-Scores
+
+#glm() macht intern ein Z-score--->Ergebnis ist IMMER zwischen 0 und 1
+model <- glm(
+  Tumor_Status ~ WP_FATTY_ACID_OMEGAOXIDATION +
+                 REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES +
+                 HALLMARK_KRAS_SIGNALING_DN +
+                 HALLMARK_P53_PATHWAY,
+  data   = train_data,
+  family = binomial
+)
+
+summary(model)
+```
+The logistic regression model showed that three of the four pathway predictors were statistically significant. WP_FATTY_ACID_OMEGAOXIDATION and HALLMARK_KRAS_SIGNALING_DN had negative coefficients, indicating that higher scores in these pathways were associated with a lower probability of being classified as tumor. In contrast, HALLMARK_P53_PATHWAY had a strong positive coefficient, meaning that higher p53 pathway activity was associated with a higher tumor probability.
+
+REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES was not statistically significant in this model. The residual deviance was clearly lower than the null deviance, suggesting that the selected pathway scores improved the prediction of tumor status compared to a model without predictors.
+
+## Model evaluation on test data
+```{r}
+# Vorhersage auf Testdaten
+# type = "response" gibt Wahrscheinlichkeiten zwischen 0 und 1 zurück
+test_data$predicted_prob <- predict(
+  model,
+  newdata = test_data,
+  type = "response"
+)
+
+# Klassifikation mit Schwellenwert 0.5:   > 0.5 = Tumor;  <= 0.5 = Normal
+test_data$predicted_class <- ifelse(
+  test_data$predicted_prob > 0.5, 1, 0
+)
+
+# Confusion Matrix
+table(Predicted = test_data$predicted_class,
+      True      = test_data$Tumor_Status)
+
+# Accuracy
+mean(test_data$predicted_class == test_data$Tumor_Status)
+```
+The logistic regression model achieved a classification accuracy of 94.4% on the independent test dataset. Out of 36 samples, only two were misclassified: one tumor sample was predicted as normal and one normal sample was predicted as tumor.
+The confusion matrix showed 17 correctly classified tumor samples and 17 correctly classified normal samples. These results indicate that the selected pathway scores provide strong discriminatory power for distinguishing tumor and normal THCA samples.
+
+## ROC curve and AUC
+```{r}
+library(pROC)
+# ROC-Objekt erstellen
+roc_obj <- roc(test_data$Tumor_Status, 
+               test_data$predicted_prob)
+# AUC anzeigen
+auc(roc_obj)
+
+# ROC-Kurve plotten
+plot(roc_obj,
+     main = "ROC Curve",
+     col  = "#467F81",
+     lwd  = 2,
+     legacy.axes = TRUE,
+     xlab = "1 - Specificity",
+     ylab = "Sensitivity")
+```
+The ROC curve demonstrated excellent discrimination between tumor and normal samples. The curve was located close to the upper-left corner of the plot, indicating both high sensitivity and high specificity across a range of classification thresholds.
+
+The strong ROC performance is consistent with the high classification accuracy observed in the independent test dataset. Together, these results suggest that the selected pathway scores contain substantial information for distinguishing tumor and normal THCA samples.
+
+## Misclassified samples
+```{r}
+# Falsch klassifizierte Samples auswählen
+falsch <- test_data[test_data$predicted_class != test_data$Tumor_Status, ]
+
+# Relevante Informationen anzeigen
+falsch[, c("Group", "Tumor_Status", "predicted_prob", "predicted_class",
+           "WP_FATTY_ACID_OMEGAOXIDATION",
+           "REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES",
+           "HALLMARK_KRAS_SIGNALING_DN",
+           "HALLMARK_P53_PATHWAY")]
+```
+Two samples were misclassified by the model.
+
+The first sample was a tumor sample that was classified as normal. Its predicted tumor probability was close to the 0.5 threshold, meaning that the model was nearly undecided for this sample.
+
+The second sample was a normal sample that was classified as tumor. In this case, the predicted tumor probability was clearly above 0.5, suggesting that this normal sample had pathway activity patterns that resembled tumor samples.
