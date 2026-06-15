@@ -97,7 +97,7 @@ allowing direct comparison of RNA expression and protein abundance values.
 
 
 
-###Pathway preparation and filtering
+### Pathway preparation and filtering
 
 ```{r}
 # To assess pathway coverage, the number of available genes/proteins per pathway was determined.
@@ -110,7 +110,8 @@ pathway_coverage <- data.frame(
 )
 
 
-pathway_coverage
+# nur Zusammenfassung zeigen, nicht alle 611 Zeilen
+summary(pathway_coverage$Available_genes_in_RNA_protein)
 
 # Nur Pathways behalten, die mindestens 3 Proteine haben
 min_genes <- 3
@@ -120,7 +121,6 @@ valid_pathways <- pathway_coverage$Pathway[
 ]
 
 length(valid_pathways)
-valid_pathways
 ```
 #### Results
 
@@ -311,42 +311,317 @@ pathway_cor_results$FDR <- p.adjust(
 pathway_cor_results <- pathway_cor_results[
   order(abs(pathway_cor_results$rho), decreasing = TRUE),
 ]
-pathway_cor_results
+
 ```
+
+
+#### Distribution of pathway-level RNA–protein correlations
+The distribution is centered close to zero (median rho = 0.05). Only 8 pathways exceed rho > 0.5, and 18 reached statistical significance after FDR correction (FDR < 0.05)
 
 ```{r}
-head(pathway_cor_results)
-summary(pathway_cor_results$rho)
-
 library(ggplot2)
 
-cor_df <- data.frame(
-  rho = pathway_cor_results$rho
-)
+med_val    <- median(pathway_cor_results$rho)
+med_label  <- paste0("Median = ", round(med_val, 2))
 
-ggplot(cor_df, aes(x = rho)) +
+n_sig_pathways <- sum(pathway_cor_results$FDR < 0.05)  # = 18
+strong_label   <- paste0("n = ", n_sig_pathways, ", FDR < 0.05") 
 
+ggplot(pathway_cor_results, aes(x = rho)) +
   geom_histogram(
-    bins = 20,
-    color = "black",
-    fill = "steelblue",
+    bins  = 20,
+    fill  = "#7ECECA",
+    color = "#2E8B8A",
     alpha = 0.8
   ) +
-
   geom_vline(
-    xintercept = median(cor_df$rho),
-    linetype = "dashed",
-    linewidth = 1
+    xintercept = med_val,
+    linetype   = "dashed",
+    color      = "gray40",
+    linewidth  = 0.8
   ) +
-
+  geom_vline(
+    xintercept = 0.5,
+    linetype   = "dashed",
+    color      = "gray30",
+    linewidth  = 0.8
+  ) +
+  annotate(
+    "text",
+    x     = med_val,
+    y     = Inf,
+    label = med_label,
+    hjust = -0.1,
+    vjust = 1.5,
+    size  = 3.8,
+    color = "gray30"
+  ) +
+  annotate(
+    "text",
+    x     = 0.52,
+    y     = Inf,
+    label = strong_label,
+    hjust = 0,
+    vjust = 1.5,
+    size  = 3.8,
+    color = "gray40",
+    
+  ) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
   labs(
-    title = "Distribution of RNA–Protein pathway correlations",
-    x = "Spearman correlation (ρ)",
-    y = "Number of pathways"
+    title = "Most pathway-level RNA–protein correlations are close to zero",
+    x     = "Spearman correlation (ρ)",
+    y     = "Number of pathways"
   ) +
-
-  theme_classic(base_size = 13)
+  theme_classic(base_size = 12) +
+  theme(
+    text       = element_text(family = "sans"),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 13),
+    axis.title = element_text(size = 11),
+    axis.text  = element_text(size = 10)
+  )
 ```
+
+
+```{r}
+ggplot(pathway_cor_results, aes(x = rho)) +
+  geom_density(
+    fill  = "#7ECECA",
+    color = "#2E8B8A",
+    alpha = 0.7
+  ) +
+  geom_vline(
+    xintercept = 0,
+    linetype   = "dashed",
+    color      = "gray40",
+    linewidth  = 0.6
+  ) +
+  geom_vline(
+    xintercept = med_val,
+    linetype   = "dashed",
+    color      = "#8B1A1A",
+    linewidth  = 0.8
+  ) +
+  annotate(
+    "text",
+    x        = med_val + 0.02,
+    y        = Inf,
+    label    = paste0("Median = ", round(med_val, 2)),
+    hjust    = 0,
+    vjust    = 1.5,
+    size     = 4,
+    color    = "#8B1A1A",
+    fontface = "bold"
+  ) +
+  scale_x_continuous(
+    breaks = c(-0.5, -0.25, 0, 0.25, 0.5, 0.75)
+  ) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
+  labs(
+    title = "Most pathway-level RNA-protein correlations are close to zero",
+    x     = "Spearman rho",
+    y     = "Density"
+  ) +
+  theme_classic(base_size = 12) +
+  theme(
+    text       = element_text(family = "sans"),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 13),
+    axis.title = element_text(size = 11),
+    axis.text  = element_text(size = 10)
+  )
+
+
+
+n_total   <- nrow(pathway_cor_results)
+n_above   <- sum(pathway_cor_results$FDR < 0.05 & abs(pathway_cor_results$rho) > 0.3)
+pct_above <- round(n_above / n_total * 100, 1)
+label_sig <- paste0("n = ", n_above, " (", pct_above, "%)")
+
+med_val <- median(pathway_cor_results$rho)
+
+ggplot(pathway_cor_results, aes(x = rho)) +
+  geom_density(
+    fill  = "#7ECECA",
+    color = "#2E8B8A",
+    alpha = 0.7
+  ) +
+  geom_vline(
+    xintercept = med_val,
+    linetype   = "dashed",
+    color      = "gray40",
+    linewidth  = 0.6
+  ) +
+  geom_vline(
+    xintercept = 0.3,
+    linetype   = "dashed",
+    color      = "#8B1A1A",
+    linewidth  = 0.8
+  ) +
+  annotate(
+    "text",
+    x        = med_val - 0.15,
+    y        = Inf,
+    label    = paste0("median = ", round(med_val, 2)),
+    hjust    = 1,
+    vjust    = 1.5,
+    size     = 6,
+    color    = "gray40"
+  ) +
+  annotate(
+    "text",
+    x        = 0.32,
+    y        = Inf,
+    label    = label_sig,
+    hjust    = 0,
+    vjust    = 1.5,
+    size     = 6,
+    color    = "#8B1A1A"
+  ) +
+  scale_x_continuous(
+    breaks = c(-0.5, -0.25, 0, 0.3, 0.5, 0.75),
+    labels = c("-0.5", "-0.25", "0", "ρ = 0.3", "0.5", "0.75")
+  ) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
+  labs(
+    title = "Most pathway-level RNA-protein correlations are close to zero",
+    x     = "Spearman rho",
+    y     = "Density"
+  ) +
+  theme_classic(base_size = 18) +
+  theme(
+    text        = element_text(family = "sans"),
+    plot.title  = element_text(hjust = 0.5, face = "bold", size = 22),
+    axis.title  = element_text(size = 18),
+    axis.text   = element_text(size = 16)
+  )
+```
+
+
+
+
+Of 334 analyzable pathways, 18 reached statistical significance after FDR correction (FDR < 0.05). These are listed below: 
+
+```{r}
+
+# Signifikante Pathways anzeigen
+sig_pathways <- pathway_cor_results[pathway_cor_results$FDR < 0.05, ]
+nrow(sig_pathways)
+head(sig_pathways)
+
+
+library(ggplot2)
+library(patchwork)
+
+top_pathways <- c(
+  "WP_INFLAMMATORY_RESPONSE_PATHWAY",
+  "WP_CALCIUM_MEDIATED_TCELL_APOPTOSIS_INVOLVED_IN_INCLUSION_BODY_MYOSITIS",
+  "WP_TP53_NETWORK",
+  "HALLMARK_ANGIOGENESIS"
+)
+
+plots <- lapply(top_pathways, function(pw) {
+  df <- data.frame(
+    rna  = as.numeric(rna_pathway_scores[pw, ]),
+    prot = as.numeric(prot_pathway_scores[pw, ])
+  )
+  rho       <- cor(df$rna, df$prot, method = "spearman")
+  rho_label <- paste0("rho = ", round(rho, 2))
+  
+  short_title <- gsub("WP_|REACTOME_|HALLMARK_", "", pw)
+  short_title <- gsub("_", " ", short_title)
+  short_title <- gsub("CALCIUM MEDIATED TCELL APOPTOSIS INVOLVED IN INCLUSION BODY MYOSITIS",
+                      "CALCIUM MEDIATED\nTCELL APOPTOSIS", short_title)
+  short_title <- gsub("INFLAMMATORY RESPONSE PATHWAY", 
+                      "INFLAMMATORY\nRESPONSE PATHWAY", short_title)
+  
+  ggplot(df, aes(x = rna, y = prot)) +
+    geom_point(color = "#2E8B8A", size = 2, alpha = 0.7) +
+    geom_smooth(method = "lm", formula = y ~ x, se = FALSE,
+                color = "#E8825A", linewidth = 0.9) +
+    annotate("text", x = -Inf, y = Inf, label = rho_label,
+             hjust = -0.1, vjust = 1.5, size = 4,
+             color = "black") +
+    labs(
+      title = short_title,
+      x     = "RNA pathway score",
+      y     = "Protein pathway score"
+    ) +
+    theme_classic(base_size = 12) +
+    theme(
+      text       = element_text(family = "sans"),
+      plot.title = element_text(face = "bold", size = 10, hjust = 0.5),
+      axis.title = element_text(size = 10),
+      axis.text  = element_text(size = 9)
+    )
+})
+
+(plots[[1]] | plots[[2]]) / (plots[[3]] | plots[[4]])
+```
+
+#### Scatterplots of overlapping significant pathways
+
+Among the 4 pathways significant in both the pathway score analysis 
+and GSEA, only 2 could be visualized as scatterplots: 
+HALLMARK_P53_PATHWAY and REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES. 
+The remaining two (WP_FATTY_ACID_OMEGAOXIDATION and HALLMARK_KRAS_SIGNALING_DN) 
+were not available in the RNA–protein dataset after protein coverage filtering.
+
+Both pathways show weak or negative RNA–protein correlation 
+(rho = 0.16 and rho = -0.41), suggesting that despite their consistent 
+dysregulation at the transcriptional level in tumor tissue, 
+these changes are not reflected at the protein level. 
+This highlights the added value of proteomics data beyond 
+transcriptomics alone in THCA.
+
+```{r}
+library(ggplot2)
+library(patchwork)
+
+top_pathways <- c(
+  "HALLMARK_P53_PATHWAY",
+  "REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES"
+)
+
+plots <- lapply(top_pathways, function(pw) {
+  df <- data.frame(
+    rna  = as.numeric(rna_pathway_scores[pw, ]),
+    prot = as.numeric(prot_pathway_scores[pw, ])
+  )
+  rho       <- cor(df$rna, df$prot, method = "spearman")
+  rho_label <- paste0("rho = ", round(rho, 2))
+  
+ 
+short_title <- gsub("WP_|REACTOME_|HALLMARK_", "", pw)
+short_title <- gsub("_", " ", short_title)
+
+# Zeilenumbruch für langen Titel
+short_title <- gsub("METABOLISM OF AMINO ACIDS", 
+                    "METABOLISM OF\nAMINO ACIDS", short_title)
+  
+  ggplot(df, aes(x = rna, y = prot)) +
+    geom_point(color = "#2E8B8A", size = 2, alpha = 0.7) +
+    geom_smooth(method = "lm", formula = y ~ x, se = FALSE,
+                color = "#E8825A", linewidth = 0.9) +
+    annotate("text", x = -Inf, y = Inf, label = rho_label,
+             hjust = -0.1, vjust = 1.5, size = 4,
+             color = "black",) +
+    labs(
+      title = short_title,
+      x     = "RNA pathway score",
+      y     = "Protein pathway score"
+    ) +
+    theme_classic(base_size = 12) +
+    theme(
+      text       = element_text(family = "sans"),
+      plot.title = element_text(size = 13, hjust = 0.5),
+      axis.title = element_text(size = 13),
+      axis.text  = element_text(size = 11)
+    )
+})
+
+plots[[1]] | plots[[2]]
+```
+
 
 #### Results
  Median correlation: ~0.05
@@ -358,6 +633,50 @@ Overall, RNA-derived pathway activity showed only limited agreement with
 protein-derived pathway activity. This suggests that RNA expression explains
 only part of the variability observed at the protein level and that additional
 regulatory processes may contribute to pathway activity.
+
+```{r}
+n_total_pathways  <- nrow(pathway_cor_results)
+n_sig_pathways    <- sum(pathway_cor_results$FDR < 0.05)
+n_nonsig_pathways <- n_total_pathways - n_sig_pathways
+pct_sig           <- round(n_sig_pathways / n_total_pathways * 100)
+pct_nonsig        <- round(n_nonsig_pathways / n_total_pathways * 100)
+
+bar_df <- data.frame(
+  Group = c("Significant\n(FDR < 0.05)", "Not significant\n(FDR >= 0.05)"),
+  Count = c(n_sig_pathways, n_nonsig_pathways),
+  Pct   = c(pct_sig, pct_nonsig)
+)
+
+bar_df$Label <- paste0(bar_df$Count, "\n(", bar_df$Pct, "%)")
+
+ggplot(bar_df, aes(x = Group, y = Count, fill = Group)) +
+  geom_bar(stat = "identity", width = 0.5) +
+  geom_text(
+    aes(label = Label),
+    vjust    = -0.3,
+    size     = 4,
+    fontface = "bold"
+  ) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
+  scale_fill_manual(values = c(
+    "Significant\n(FDR < 0.05)"      = "#2E8B8A",
+    "Not significant\n(FDR >= 0.05)" = "#7ECECA"
+  )) +
+  labs(
+    title = "RNA-protein correlation: significant vs. not significant pathways",
+    x     = "",
+    y     = "Number of pathways"
+  ) +
+  theme_classic(base_size = 12) +
+  theme(
+    text            = element_text(family = "sans"),
+    plot.title      = element_text(hjust = 0.5, face = "bold", size = 13),
+    axis.title      = element_text(size = 11),
+    axis.text       = element_text(size = 11),
+    legend.position = "none"
+  )
+```
+
 
 
 
@@ -381,31 +700,32 @@ head(pathway_cor_coverage)
 ```{r}
 library(ggplot2)
 
-ggplot(
-  pathway_cor_coverage,
-  aes(
-    x = Available_genes_in_RNA_protein,
-    y = rho
+ggplot(pathway_cor_coverage, aes(x = Available_genes_in_RNA_protein, y = rho)) +
+  geom_point(
+    color = "#2E8B8A",
+    alpha = 0.6,
+    size  = 2
+  ) +
+  geom_smooth(
+    method = "lm",
+    formula = y ~ x,
+    se     = TRUE,
+    color  = "#E8825A",
+    fill   = "#E8825A",
+    alpha  = 0.2
+  ) +
+  labs(
+    title = "Protein coverage vs RNA-protein pathway correlation",
+    x     = "Available proteins per pathway",
+    y     = expression("Spearman correlation ("*rho*")")
+  ) +
+  theme_classic(base_size = 12) +
+  theme(
+    text       = element_text(family = "sans"),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 13),
+    axis.title = element_text(size = 11),
+    axis.text  = element_text(size = 10)
   )
-) +
-
-geom_point(
-  alpha = 0.6,
-  size = 2
-) +
-
-geom_smooth(
-  method = "lm",
-  se = TRUE
-) +
-
-labs(
-  title = "Protein coverage vs RNA–protein pathway correlation",
-  x = "Available proteins per pathway",
-  y = expression("Spearman correlation ("*rho*")")
-) +
-
-theme_classic(base_size = 13)
 ```
 
 

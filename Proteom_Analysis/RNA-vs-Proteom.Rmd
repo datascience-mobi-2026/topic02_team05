@@ -167,46 +167,99 @@ Among the shared genes, several genes showed strong positive RNA–protein corre
 To evaluate the overall distribution of RNA–protein associations across all genes, the distribution of Spearman correlation coefficients was visualized.
 
 ```{r}
+
+median_rho <- median(cor_results$rho)
+mean_rho   <- mean(cor_results$rho)
+
 hist(
   cor_results$rho,
   breaks = 20,
-  col = "lightblue",
-  border = "white",
-  main = "Distribution of RNA–Protein Correlations",
-  xlab = expression(Spearman~rho)
+  col    = "#7ECECA",
+  border = "#2E8B8A",
+  main   = "Distribution of RNA–Protein Correlations",
+  xlab   = expression(Spearman~rho),
+  ylab   = "Frequency"
 )
-
 abline(
-  v = mean(cor_results$rho),
+  v   = median_rho,
+  col = "#8B1A1A",
   lwd = 2,
   lty = 2
+)
+text(
+  x      = median_rho + 0.02,
+  y      = max(hist(cor_results$rho, breaks = 20, plot = FALSE)$counts) * 0.95,
+  labels = paste0("median = ", round(median_rho, 2)),
+  col    = "#8B1A1A",
+  pos    = 4
 )
 ```
 
 ```{r}
 library(ggplot2)
+n_total    <- nrow(cor_results)
+n_above    <- sum(cor_results$FDR < 0.05 & abs(cor_results$rho) > 0.3)
+pct_above  <- round(n_above / n_total * 100)
+label_text <- paste0("n = ", n_above, " (", pct_above, "%)")
+median_rho   <- median(cor_results$rho)
+median_label <- paste0("median = ", round(median_rho, 2))
 
-ggplot(cor_results,
-       aes(x=rho)) +
-
-geom_density(
-  fill="lightblue",
-  alpha=0.6
-) +
-
-geom_vline(
-  xintercept=0,
-  linetype="dashed"
-) +
-
-labs(
-  title="Distribution of RNA–Protein Correlations",
-  x="Spearman rho",
-  y="Density"
-) +
-
-theme_classic()
+ggplot(cor_results, aes(x = rho)) +
+  geom_density(
+    fill  = "#7ECECA",
+    color = "#2E8B8A",
+    alpha = 0.7
+  ) +
+  geom_vline(
+    xintercept = median_rho,
+    linetype   = "dashed",
+    color      = "gray40",
+    linewidth  = 0.6
+  ) +
+  geom_vline(
+    xintercept = 0.3,
+    linetype   = "dashed",
+    color      = "#8B1A1A",
+    linewidth  = 0.8
+  ) +
+  annotate(
+    "text",
+    x     = median_rho - 0.1,
+    y     = 1.7,
+    label = median_label,
+    hjust = 1,
+    color = "gray40",
+    size  = 6
+  ) +
+  annotate(
+    "text",
+    x     = 0.35,
+    y     = 1.55,
+    label = label_text,
+    hjust = 0,
+    color = "#8B1A1A",
+    size  = 6
+  ) +
+  scale_x_continuous(
+    breaks = c(-0.5, -0.25, 0, 0.3, 0.5, 0.75),
+    labels = c("-0.5", "-0.25", "0", "ρ = 0.3", "0.5", "0.75")
+  ) +
+  labs(
+    title = "Most genes show weak RNA–protein correlation in THCA",
+    x     = "Spearman rho",
+    y     = "Density"
+  ) +
+  theme_classic(base_size = 18) +
+  theme(
+    text        = element_text(family = "sans"),
+    axis.text.x = element_text(size = 16),
+    axis.text.y = element_text(size = 16),
+    axis.title  = element_text(size = 18),
+    plot.title  = element_text(size = 22, face = "bold")
+  )
 ```
+
+
 
 #### Results
 
@@ -216,16 +269,64 @@ Most genes showed weak to moderate positive correlations, whereas strong positiv
 
 This indicates that transcript abundance explains part of the variability in protein levels, but additional regulatory mechanisms likely contribute substantially to protein abundance.
 
+```{r}
+#show results
+library(ggplot2)
+
+n_sig    <- nrow(significant_genes)
+n_nonsig <- nrow(cor_results) - n_sig
+n_total  <- nrow(cor_results)
+
+bar_df <- data.frame(
+  Group = c("Significant\n(ρ > 0.3)", "Not significant\n(ρ ≤ 0.3)"),
+  Count = c(n_sig, n_nonsig),
+  Pct   = c(round(n_sig / n_total * 100), round(n_nonsig / n_total * 100))
+)
+
+bar_df$Label <- paste0(bar_df$Count, "\n(", bar_df$Pct, "%)")
+
+ggplot(bar_df, aes(x = Group, y = Count, fill = Group)) +
+  geom_bar(stat = "identity", width = 0.5) +
+  geom_text(
+    aes(label = Label),
+    vjust    = -0.3,
+    size     = 4,
+    fontface = "bold"
+  ) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
+  scale_fill_manual(values = c(
+    "Significant\n(ρ > 0.3)"     = "#2E8B8A",
+    "Not significant\n(ρ ≤ 0.3)" = "#7ECECA"
+  )) +
+  labs(
+    title = "RNA–protein correlation: significant vs. not significant genes",
+    x     = "",
+    y     = "Number of genes"
+  ) +
+  theme_classic(base_size = 12) +
+  theme(
+    text            = element_text(family = "sans"),
+    plot.title      = element_text(hjust = 0.5, face = "bold", size = 13),
+    axis.title      = element_text(size = 11),
+    axis.text       = element_text(size = 11),
+    legend.position = "none"
+  )
+```
+
+
 
 
 ### Genes with Significant RNA–Protein Associations
 Genes with significant and biologically relevant RNA–protein correlations were selected using the previously defined thresholds.
 
+
 ```{r}
+
 nrow(significant_genes) #Wie viele Gene zeigen überhaupt eine signifikante RNA–Protein-Beziehung?
 
 head(significant_genes)  #Welche Gene sind das konkret?
 ```
+
 
 Among the 361 shared genes, 77 genes showed a significant and biologically relevant RNA–protein association, corresponding to approximately 21% of the analyzed genes.
 
@@ -234,34 +335,34 @@ This indicates that only a subset of genes shows a clear correspondence between 
 To visualize the strongest RNA–protein relationships, scatterplots were generated for the top four genes ranked by absolute Spearman correlation.
 
 ```{r}
+library(ggplot2)
+library(patchwork)
+
 top_genes <- head(significant_genes$Gene, 4)
 
-# 2x2 Layout
-par(mfrow = c(2,2))
-
-for(gene in top_genes){
-
-  plot(
-    as.numeric(rna_matched[gene, ]),
-    as.numeric(prot_matched[gene, ]),
-
-    main = gene,
-    xlab = "RNA expression",
-    ylab = "Protein abundance",
-    pch = 16
+plots <- lapply(top_genes, function(gene) {
+  df <- data.frame(
+    rna  = as.numeric(rna_matched[gene, ]),
+    prot = as.numeric(prot_matched[gene, ])
   )
+  rho       <- cor(df$rna, df$prot, method = "spearman")
+  rho_label <- paste0("ρ = ", round(rho, 2))
+  
+  ggplot(df, aes(x = rna, y = prot)) +
+    geom_point(color = "#2E8B8A", size = 2, alpha = 0.7) +
+    geom_smooth(method = "lm", formula = y ~ x, se = FALSE, color = "#E8825A", linewidth = 0.9) +
+    annotate("text", x = -Inf, y = Inf, label = rho_label,
+             hjust = -0.2, vjust = 1.4, size = 4,
+             color = "black", fontface = "bold") +
+    labs(title = gene, x = "RNA expression (log2)", y = "Protein abundance") +
+    theme_classic(base_size = 11) +
+    theme(plot.title = element_text(face = "bold", size = 12, hjust = 0.5),
+          axis.title = element_text(size = 10))
+})
 
-  abline(
-    lm(
-      as.numeric(prot_matched[gene, ]) ~
-      as.numeric(rna_matched[gene, ])
-    )
-  )
-}
-
-# Layout zurücksetzen
-par(mfrow = c(1,1))
+(plots[[1]] | plots[[2]]) / (plots[[3]] | plots[[4]])
 ```
+
 
 
 
@@ -270,42 +371,31 @@ par(mfrow = c(1,1))
 Genes with very low variability across patients may contain limited biological information and could potentially influence correlation analyses. Therefore, protein variance was examined to determine whether proteins with little variation affected the observed RNA–protein relationships.Protein variance was calculated on matched samples only, to ensure consistency with the subsequent correlation analysis.
 
 ```{r}
-# Varianz nur auf den matched samples berechnen
 protein_var <- apply(thca_prot[, matched_samples], 1, var)
-
 summary(protein_var)
 
 library(ggplot2)
 
-protein_var_df <- data.frame(
-  Variance = protein_var
-)
+protein_var_df <- data.frame(Variance = protein_var)
 
-ggplot(
-  protein_var_df,
-  aes(x = Variance)
-) +
-
-geom_histogram(
-  bins = 30,
-  fill = "lightblue",
-  color = "white"
-) +
-
-labs(
-  title = "Distribution of Protein Variance",
-  x = "Protein variance",
-  y = "Number of proteins"
-) +
-
-theme_classic() +
-
-theme(
-  plot.title = element_text(
-    hjust = 0.5,
-    face = "bold"
+ggplot(protein_var_df, aes(x = Variance)) +
+  geom_histogram(
+    bins  = 30,
+    fill  = "#7ECECA",
+    color = "#2E8B8A"
+  ) +
+  labs(
+    title = "Distribution of Protein Variance",
+    x     = "Protein variance",
+    y     = "Number of proteins"
+  ) +
+  theme_classic(base_size = 12) +
+  theme(
+    text       = element_text(family = "sans"),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 13),
+    axis.title = element_text(size = 11),
+    axis.text  = element_text(size = 10)
   )
-)
 
 ```
 A log transformation was applied because the variance distribution was strongly right-skewed. This reduces the effect of extreme values and improves visualization of the overall distribution.
@@ -317,31 +407,24 @@ protein_var_df <- data.frame(
   LogVariance = log10(protein_var + 0.001)
 )
 
-ggplot(
-  protein_var_df,
-  aes(x = LogVariance)
-) +
-
-geom_histogram(
-  bins = 30,
-  fill = "lightblue",
-  color = "white"
-) +
-
-labs(
-  title = "Distribution of Protein Variance",
-  x = "log10(Protein variance)",
-  y = "Number of proteins"
-) +
-
-theme_classic() +
-
-theme(
-  plot.title = element_text(
-    hjust = 0.5,
-    face = "bold"
+ggplot(protein_var_df, aes(x = LogVariance)) +
+  geom_histogram(
+    bins  = 30,
+    fill  = "#7ECECA",
+    color = "#2E8B8A"
+  ) +
+  labs(
+    title = "Distribution of Protein Variance",
+    x     = "log10(Protein variance)",
+    y     = "Number of proteins"
+  ) +
+  theme_classic(base_size = 12) +
+  theme(
+    text       = element_text(family = "sans"),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 13),
+    axis.title = element_text(size = 11),
+    axis.text  = element_text(size = 10)
   )
-)
 ```
 
 The variance distribution showed that many proteins had relatively low variance across patients, whereas only a smaller subset displayed high variability.

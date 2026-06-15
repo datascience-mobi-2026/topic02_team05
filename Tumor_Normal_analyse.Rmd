@@ -323,10 +323,10 @@ annotation_col <- data.frame(
 )
 
 # 4. Farben 
-hm_colors <- colorRampPalette(c("#2166AC", "white", "#B2182B"))(100)
+hm_colors <- colorRampPalette(c("#7FC0C4", "white", "#D16F47" ))(100)
 ann_colors <- list(
-  Gender   = c("FEMALE" = "#D6604D", "MALE" = "#4393C3"),
-  AgeGroup = c("Older"  = "#F4A582", "Younger" = "#92C5DE")
+  Gender   = c("FEMALE" = "#841E14", "MALE" = "#4393C3"),
+  AgeGroup = c("Older"  = "#F4A582", "Younger" = "#467F81")
 )
 
 # 5. TUMOR-Heatmap MIT Clustering 
@@ -374,6 +374,47 @@ pheatmap(
 )
 ```
 The side-by-side comparison of both heatmaps reveals a globally higher pathway activity in tumor compared to normal tissue, particularly for pathways related to cell proliferation, signaling cascades, and metabolic reprogramming. The row order — fixed from the tumor clustering — allows direct visual comparison of pathway behavior across both tissue types, highlighting which pathways are consistently upregulated in tumor but suppressed in normal tissue.
+```{r}
+# 10. Gematchte Tumor-Normal-Patientenpaare finden
+tumor_patients  <- substr(tumor_col_order, 1, 12)
+normal_patients <- substr(colnames(normal_matrix), 1, 12)
+paired_patients <- intersect(tumor_patients, normal_patients)
+# 11. Passende Spalten in gleicher Reihenfolge extrahieren
+tumor_paired_cols  <- tumor_col_order[tumor_patients %in% paired_patients]
+normal_paired_cols <- colnames(normal_matrix)[match(substr(tumor_paired_cols, 1, 12), normal_patients)]
+# 12. Differenz-Matrix (Tumor - Normal) pro Pathway und Patient
+diff_matrix <- tumor_matrix[pathway_order, tumor_paired_cols, drop = FALSE] -
+               normal_matrix[pathway_order, normal_paired_cols, drop = FALSE]
+colnames(diff_matrix) <- substr(tumor_paired_cols, 1, 12)
+# 13. Annotation für die Patienten (Gender, AgeGroup)
+diff_annot <- tcga_annot_clean[match(tumor_paired_cols, tcga_annot_clean$sample), ]
+annotation_col_diff <- data.frame(
+  Gender   = factor(diff_annot$gender),
+  AgeGroup = factor(ifelse(
+    diff_annot$age_at_initial_pathologic_diagnosis > 50, "Older", "Younger"
+  )),
+  row.names = colnames(diff_matrix)
+)
+# 14. Symmetrische Farbskala um 0 (Differenz = 0 -> weiß)
+max_abs     <- max(abs(diff_matrix), na.rm = TRUE)
+diff_breaks <- seq(-max_abs, max_abs, length.out = 101)
+# 15. Differenz-Heatmap mit gleicher Reihenfolge wie Tumor-/Normal-Heatmaps
+pheatmap(
+  diff_matrix,
+  cluster_rows      = TRUE,
+  cluster_cols      = TRUE,
+  color             = hm_colors,
+  breaks            = diff_breaks,
+  annotation_col    = annotation_col_diff,
+  annotation_colors = ann_colors,
+  show_colnames     = TRUE,
+  show_rownames     = FALSE,
+  main              = "Differenz der Pathway-Aktivität (Tumor - Normal)",
+  fontsize          = 5
+)
+```
+The heatmap shows that for most patients (the larger cluster on the right), the significant pathways display predominantly negative Tumor−Normal differences (blue/teal), indicating these pathways are generally downregulated in tumor tissue compared to matched normal tissue — consistent with a loss of normal thyroid-specific activity during tumorigenesis.
+A smaller, distinctly clustered subgroup of patients (left side) shows the opposite pattern (orange), with these pathways appearing upregulated in tumor relative to normal. This separate clustering suggests a genuine subgroup difference, possibly reflecting a distinct molecular/histological subtype, differences in tumor purity, or other clinical factors not captured by gender and age alone — both of which appear [mixed / not clearly enriched] in this subgroup based on the annotation bars.
 
 
 ## Effect size estimation
@@ -412,10 +453,10 @@ plot(
   pch = 16,
   col = ifelse(
     wilcox_results$Significance == "Up in Tumor",
-    "#B2182B",
+    "#841E14",
     ifelse(
       wilcox_results$Significance == "Down in Tumor",
-      "#2166AC",
+      "#467F81",
       "grey70"
     )
   ),
@@ -506,14 +547,14 @@ ggplot(
   ) +
   scale_fill_manual(
     values = c(
-      "Normal" = "#00A6D6",
-      "Tumor"  = "#FF4B5C"
+      "Normal" = "#95D1D3",
+      "Tumor"  = "#E4875E"
     )
   ) +
   scale_color_manual(
     values = c(
-      "Normal" = "#0077A3",
-      "Tumor"  = "#B00020"
+      "Normal" = "#467F81",
+      "Tumor"  = "#841E14"
     )
   ) +
   annotate(
@@ -674,8 +715,8 @@ gsea_plot <- gsea_plot[
 # blau = höher im Normal
 bar_colors <- ifelse(
   gsea_plot$NES > 0,
-  "#B2182B",
-  "#2166AC"
+  "#841E14",
+  "#467F81"
 )
 par(
   mar = c(5, 18, 4, 2)
@@ -696,6 +737,68 @@ barplot(
 abline(v = 0, lty = 2)
 ```
 he NES barplot showed both positively and negatively enriched pathways. Positive NES values indicated pathways enriched among genes upregulated in tumor samples, whereas negative NES values indicated enrichment among genes more highly expressed in normal tissue.
+```{r}
+library(ggplot2)
+# 1. padj für alle 597 Pathways vorbereiten
+gsea_plot_data <- fgsea_results[order(fgsea_results$padj), ]
+gsea_plot_data$rank        <- seq_len(nrow(gsea_plot_data))
+gsea_plot_data$Significant <- ifelse(gsea_plot_data$padj < 0.05, "Signifikant (padj < 0.05)", "Nicht signifikant")
+# 2. Plot: padj aller 597 Pathways
+ggplot(gsea_plot_data, aes(x = rank, y = padj, color = Significant)) +
+  geom_point(size = 0.8) +
+  geom_hline(yintercept = 0.05, linetype = "dashed", color = "black") +
+  scale_color_manual(values = c("Signifikant (padj < 0.05)" = "#D16F47", "Nicht signifikant" = "#7FC0C4")) +
+  labs(
+    title = "GSEA: FDR-korrigierte p-Werte (padj) aller 597 Pathways",
+    x     = "Pathway (sortiert nach padj)",
+    y     = "Adjustierter p-Wert (padj)",
+    color = "Status"
+  ) +
+  theme_minimal()
+```
+
+```{r}
+# 3. Optional: Zoom auf den Bereich nahe der Grenze
+ggplot(gsea_plot_data[gsea_plot_data$padj < 0.3, ], aes(x = rank, y = padj, color = Significant)) +
+  geom_point(size = 1.2) +
+  geom_hline(yintercept = 0.05, linetype = "dashed", color = "black") +
+  scale_color_manual(values = c("Signifikant (padj < 0.05)" = "#D16F47", "Nicht signifikant" = "#7FC0C4")) +
+  labs(
+    title = "GSEA: padj-Werte nahe der Signifikanzgrenze",
+    x     = "Pathway (sortiert nach padj)",
+    y     = "Adjustierter p-Wert (padj)",
+    color = "Status"
+  ) +
+  theme_minimal()
+```
+Of the 597 pathways tested via GSEA, only 6 remained significant after FDR correction (padj < 0.05), all with padj values very close to 0. The next-ranked pathway (rank 7) falls just above the significance threshold, with a padj value of approximately 0.07–0.10 — representing a borderline case that narrowly missed significance. Beyond this, there is a clear gap: the remaining pathways jump to padj values of roughly 0.15–0.25 and continue increasing steadily.
+This pattern indicates that the FDR correction provides a relatively clear separation between the 6 significant pathways and the rest of the dataset. Only a single pathway lies just above the significance threshold, while the remaining 590 pathways have substantially higher padj values (>0.15), confirming they are clearly not significant.
+
+```{r}
+library(ggplot2)
+# 1. Verteilung der NES-Werte für alle Pathways
+ggplot(fgsea_results, aes(x = NES)) +
+  geom_histogram(bins = 40, fill = "#7FC0C4", color = "white") +
+  labs(
+    title = "Verteilung der NES-Werte (alle 597 Pathways)",
+    x = "Normalized Enrichment Score (NES)",
+    y = "Anzahl Pathways"
+  ) +
+  theme_minimal()
+```
+```{r}
+# 2. Verteilung der unkorrigierten p-Werte
+ggplot(fgsea_results, aes(x = pval)) +
+  geom_histogram(bins = 40, fill = "#D16F47", color = "white") +
+  labs(
+    title = "Verteilung der unkorrigierten p-Werte (597 Pathways)",
+    x = "p-Wert",
+    y = "Anzahl Pathways"
+  ) +
+  theme_minimal()
+```
+The NES distribution across all 597 pathways is bimodal, with one peak around NES ≈ −1 (pathways more active in normal tissue) and another around NES ≈ +1 (pathways more active in tumor tissue), though magnitudes are mostly moderate rather than extreme. The p-value distribution is largely flat, with only a slight excess near p ≈ 0, indicating a real but limited signal.
+Together, these results suggest that while a genuine biological difference exists between tumor and normal tissue, effect sizes are mostly moderate. Combined with strict FDR correction across 597 tests, only the 6 strongest pathways reached statistical significance.
 
 ### Enrichment plot of a selected pathway
 ```{r}
@@ -760,7 +863,7 @@ grid.draw(venn.diagram(
     "GSEA" = gsea_sig
   ),
   filename  = NULL,
-  fill      = c("#D95F5F", "#5F8DD9"),
+  fill      = c("#E4875E", "#95D1D3"),
   alpha     = 0.6,
   cex       = 1.6,
   cat.cex   = 1.4,
@@ -775,8 +878,10 @@ grid.draw(venn.diagram(
 
 The Venn diagram shows that the pathway score analysis detected many more significant pathways than GSEA, whereas GSEA identified only a small subset of strongly enriched pathways. The overlap of three pathways indicates robust findings supported by both independent methods.
 
+
+
 ```{r}
-#Überlappung prüfen 
+#Überlappung prüfen ---->heatmap korellation anzeigen lassen
 selected_pathways <- c(
   "WP_FATTY_ACID_OMEGAOXIDATION",
   "REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES",
@@ -804,6 +909,8 @@ colnames(overlap_matrix) <- names(selected_gene_sets)
 overlap_matrix
 as.data.frame(overlap_matrix)
 ```
+
+
 # Logistic regression
 
 To test whether selected pathway activities can distinguish tumor from normal samples, a logistic regression model was prepared. For this analysis, pathway scores were used as predictor variables, and the tumor/normal status was used as binary response variable.
@@ -862,10 +969,186 @@ Patient IDs were extracted from the TCGA sample identifiers to determine whether
 
 ## Train-test split
 ```{r}
-# Patient-ID korrekt setzen
+
+```
+
+
+```{r}
+## Logistic regression with cross-validation
+
+library(caret)
+
+# Patient-ID erstellen
 model_data$Patient_ID <- substr(rownames(model_data), 1, 12)
 
-# Split nach Patient (70% Training, 30% Test)-QUELLE SUCHEN
+# Outcome als Faktor erstellen
+# caret braucht für Klassifikation Faktor-Labels
+model_data$outcome <- factor(
+  ifelse(model_data$Tumor_Status == 1, "Tumor", "Normal"),
+  levels = c("Normal", "Tumor")
+)
+
+# Kontrolle
+table(model_data$outcome)
+length(unique(model_data$Patient_ID))
+```
+
+## Patient-level train-test split for cross-validation
+```{r}
+# Patient-level Split:
+# gleiche Patienten sollen nicht gleichzeitig in Training und Test vorkommen
+
+set.seed(123)
+patients <- unique(model_data$Patient_ID)
+train_patients <- sample(patients, size = round(0.7 * length(patients)))
+
+train_data_cv <- model_data[model_data$Patient_ID %in% train_patients, ]
+test_data_cv  <- model_data[!model_data$Patient_ID %in% train_patients, ]
+
+# Kontrolle
+table(train_data_cv$outcome)
+table(test_data_cv$outcome)
+dim(train_data_cv)
+dim(test_data_cv)
+```
+
+## Cross-validation setup
+```{r}
+# 5-fold cross-validation definieren
+# classProbs = TRUE erlaubt Wahrscheinlichkeitsvorhersagen
+# twoClassSummary berechnet ROC/AUC während Cross-Validation
+
+ctrl <- trainControl(     #guvken was ist das
+  method          = "cv",
+  number          = 5,
+  classProbs      = TRUE,
+  summaryFunction = twoClassSummary,
+  savePredictions = TRUE
+)
+```
+
+## Model training with caret
+```{r}
+set.seed(123)
+cv_model <- train(
+  outcome ~ WP_FATTY_ACID_OMEGAOXIDATION +
+            REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES +
+            HALLMARK_KRAS_SIGNALING_DN +
+            HALLMARK_P53_PATHWAY,
+  data      = train_data_cv,
+  method    = "glm",
+  family    = "binomial",
+  trControl = ctrl,
+  metric    = "ROC"
+)
+
+# Modell-Ergebnisse anzeigen
+cv_model
+cv_model$results
+```
+The 5-fold cross-validation approach confirmed the robustness of the logistic regression model. The mean cross-validated AUC was 0.957, indicating excellent discrimination between tumor and normal samples.
+
+The average sensitivity was 0.906, meaning that approximately 90.6% of tumor samples were correctly identified. The average specificity was 0.881, indicating that approximately 88.1% of normal samples were correctly classified.
+
+Compared with the independent test-set evaluation (AUC = 0.994), the cross-validation results were slightly lower but remained consistently high. This suggests that the selected pathway scores provide stable predictive information and that the model generalizes well to unseen samples.
+
+## Evaluation on independent test data
+```{r}
+# Wahrscheinlichkeiten für Tumor vorhersagen
+pred_prob_cv <- predict(cv_model, newdata = test_data_cv, type = "prob")[, "Tumor"]
+
+# Klassen vorhersagen
+pred_class_cv <- predict(cv_model, newdata = test_data_cv)
+
+# Confusion Matrix
+table(Predicted = pred_class_cv, True = test_data_cv$outcome)
+# Accuracy
+mean(pred_class_cv == test_data_cv$outcome)
+``` 
+
+
+
+## ROC curve and AUC for cross-validated model
+```{r}
+library(pROC)
+
+# ROC und AUC berechnen
+roc_obj_cv <- roc(test_data_cv$outcome, pred_prob_cv)
+auc(roc_obj_cv)
+
+# ROC-Kurve plotten
+# legacy.axes=TRUE dreht die X-Achse um → geht von 0 nach 1 (links nach rechts)
+plot(roc_obj_cv, 
+     main = "ROC Curve (Cross-Validation)", 
+     col  = "#467F81", 
+     lwd  = 2,
+     legacy.axes = TRUE,
+     xlab = "1 - Specificity",
+     ylab = "Sensitivity")
+```
+The ROC curve of the cross-validated logistic regression model demonstrated excellent discrimination between tumor and normal samples. The curve remained well above the diagonal reference line, indicating a classification performance substantially better than random guessing.
+
+The cross-validated model achieved a mean AUC of 0.957, confirming that the selected pathway scores provide strong predictive information for distinguishing THCA tumor and normal samples. The corresponding sensitivity and specificity values were 0.906 and 0.881, respectively, indicating good performance for both tumor detection and normal sample classification.
+
+Compared with the independent test-set evaluation (AUC = 0.994), the cross-validation performance was slightly lower but remained consistently high, suggesting that the model generalizes well and is not solely driven by a favorable train-test split.
+
+
+
+## Misclassified samples during cross-validation
+```{r}
+# Cross-Validation speichert alle Vorhersagen pro Fold
+# savePredictions=TRUE haben wir schon gesetzt!
+cv_predictions <- cv_model$pred
+
+# Falsch klassifizierte Samples auswählen
+falsch_cv <- cv_predictions[cv_predictions$pred != cv_predictions$obs, ]
+
+# Wie oft wurde jedes Sample falsch klassifiziert?
+table(falsch_cv$rowIndex)
+
+# Indizes der falsch klassifizierten Samples
+falsche_indizes <- as.numeric(names(table(falsch_cv$rowIndex)))
+
+# Sample-Namen anzeigen
+rownames(train_data_cv)[falsche_indizes]
+
+# Anzahl Fehlklassifikationen pro Sample sortieren
+sort(table(falsch_cv$rowIndex), decreasing = TRUE)
+```
+During cross-validation, nine samples were misclassified once. No sample was repeatedly misclassified across multiple folds, suggesting that the errors were not concentrated in a small group of systematically problematic samples. Instead, these samples may represent borderline cases with pathway activity patterns that were less typical for their true class.
+
+Tumor-Samples (enden auf -01):
+TCGA-BJ-A2N8-01  → 1x falsch
+TCGA-KS-A41L-01  → 1x falsch
+TCGA-BJ-A28W-01  → 1x falsch
+TCGA-BJ-A2N7-01  → 1x falsch
+TCGA-EL-A3MX-01  → 1x falsch
+
+Normal-Samples (enden auf -11):
+TCGA-EL-A3ZK-11  → 1x falsch
+TCGA-EL-A3ZS-11  → 1x falsch
+TCGA-BJ-A28W-11  → 1x falsch
+TCGA-ET-A3DP-11  → 1x falsch
+Wichtige Beobachtung:
+5 Tumor-Samples falsch → als Normal erkannt
+4 Normal-Samples falsch → als Tumor erkannt
+
+Aber jedes nur in 1 von 5 Runden!
+→ In den anderen 4 Runden wurden sie RICHTIG erkannt
+Was das bedeutet:
+Diese Samples liegen an der Grenze zwischen Tumor und Normal – je nachdem welche anderen Samples im Training waren, werden sie mal richtig mal falsch klassifiziert. Das ist völlig normal und zeigt dass das Modell nicht overfit ist!
+
+
+
+
+
+
+
+
+ohne cross validation:
+
+```{r}
+# Split nach Patient (70% Training, 30% Test)-QUELLE SUCHEN, 80-20????
 set.seed(123)
 patients <- unique(model_data$Patient_ID)  # 59 Patienten
 
@@ -880,6 +1163,8 @@ table(test_data$Group)
 dim(train_data)
 dim(test_data)
 ```
+
+
 The patient-level train-test split resulted in a balanced training set with 41 normal and 41 tumor samples. The independent test set also remained balanced, containing 18 normal and 18 tumor samples. Therefore, both datasets contained equal numbers of tumor and normal samples, which is important for fair model training and evaluation.
 
 ## Model fitting
@@ -941,7 +1226,7 @@ auc(roc_obj)
 # ROC-Kurve plotten
 plot(roc_obj,
      main = "ROC Curve",
-     col  = "steelblue",
+     col  = "#467F81",
      lwd  = 2,
      legacy.axes = TRUE,
      xlab = "1 - Specificity",
@@ -968,160 +1253,3 @@ Two samples were misclassified by the model.
 The first sample was a tumor sample that was classified as normal. Its predicted tumor probability was close to the 0.5 threshold, meaning that the model was nearly undecided for this sample.
 
 The second sample was a normal sample that was classified as tumor. In this case, the predicted tumor probability was clearly above 0.5, suggesting that this normal sample had pathway activity patterns that resembled tumor samples.
-
-## Logistic regression with cross-validation
-```{r}
-library(caret)
-
-# Outcome als Faktor erstellen
-# caret braucht für Klassifikation Faktor-Labels
-model_data$outcome <- factor(
-  ifelse(model_data$Tumor_Status == 1, "Tumor", "Normal"),
-  levels = c("Normal", "Tumor")
-)
-```
-
-## Patient-level train-test split for cross-validation
-```{r}
-# Patient-level Split:
-# gleiche Patienten sollen nicht gleichzeitig in Training und Test vorkommen
-
-set.seed(123)
-patients <- unique(model_data$Patient_ID)
-train_patients <- sample(patients, size = round(0.7 * length(patients)))
-
-train_data_cv <- model_data[model_data$Patient_ID %in% train_patients, ]
-test_data_cv  <- model_data[!model_data$Patient_ID %in% train_patients, ]
-
-# Kontrolle
-table(train_data_cv$outcome)
-table(test_data_cv$outcome)
-dim(train_data_cv)
-dim(test_data_cv)
-```
-
-## Cross-validation setup
-```{r}
-# 5-fold cross-validation definieren
-# classProbs = TRUE erlaubt Wahrscheinlichkeitsvorhersagen
-# twoClassSummary berechnet ROC/AUC während Cross-Validation
-
-ctrl <- trainControl(
-  method          = "cv",
-  number          = 5,
-  classProbs      = TRUE,
-  summaryFunction = twoClassSummary,
-  savePredictions = TRUE
-)
-```
-
-## Model training with caret
-```{r}
-set.seed(123)
-cv_model <- train(
-  outcome ~ WP_FATTY_ACID_OMEGAOXIDATION +
-            REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES +
-            HALLMARK_KRAS_SIGNALING_DN +
-            HALLMARK_P53_PATHWAY,
-  data      = train_data_cv,
-  method    = "glm",
-  family    = "binomial",
-  trControl = ctrl,
-  metric    = "ROC"
-)
-
-# Modell-Ergebnisse anzeigen
-cv_model
-cv_model$results
-```
-The 5-fold cross-validation approach confirmed the robustness of the logistic regression model. The mean cross-validated AUC was 0.957, indicating excellent discrimination between tumor and normal samples.
-
-The average sensitivity was 0.906, meaning that approximately 90.6% of tumor samples were correctly identified. The average specificity was 0.881, indicating that approximately 88.1% of normal samples were correctly classified.
-
-Compared with the independent test-set evaluation (AUC = 0.994), the cross-validation results were slightly lower but remained consistently high. This suggests that the selected pathway scores provide stable predictive information and that the model generalizes well to unseen samples.
-
-## Evaluation on independent test data
-```{r}
-# Wahrscheinlichkeiten für Tumor vorhersagen
-pred_prob_cv <- predict(cv_model, newdata = test_data_cv, type = "prob")[, "Tumor"]
-
-# Klassen vorhersagen
-pred_class_cv <- predict(cv_model, newdata = test_data_cv)
-
-# Confusion Matrix
-table(Predicted = pred_class_cv, True = test_data_cv$outcome)
-# Accuracy
-mean(pred_class_cv == test_data_cv$outcome)
-```
-
-
-
-## ROC curve and AUC for cross-validated model
-```{r}
-library(pROC)
-
-# ROC und AUC berechnen
-roc_obj_cv <- roc(test_data_cv$outcome, pred_prob_cv)
-auc(roc_obj_cv)
-
-# ROC-Kurve plotten
-# legacy.axes=TRUE dreht die X-Achse um → geht von 0 nach 1 (links nach rechts)
-plot(roc_obj_cv, 
-     main = "ROC Curve (Cross-Validation)", 
-     col  = "steelblue", 
-     lwd  = 2,
-     legacy.axes = TRUE,
-     xlab = "1 - Specificity",
-     ylab = "Sensitivity")
-```
-The ROC curve of the cross-validated logistic regression model demonstrated excellent discrimination between tumor and normal samples. The curve remained well above the diagonal reference line, indicating a classification performance substantially better than random guessing.
-
-The cross-validated model achieved a mean AUC of 0.957, confirming that the selected pathway scores provide strong predictive information for distinguishing THCA tumor and normal samples. The corresponding sensitivity and specificity values were 0.906 and 0.881, respectively, indicating good performance for both tumor detection and normal sample classification.
-
-Compared with the independent test-set evaluation (AUC = 0.994), the cross-validation performance was slightly lower but remained consistently high, suggesting that the model generalizes well and is not solely driven by a favorable train-test split.
-
-
-
-## Misclassified samples during cross-validation
-```{r}
-# Cross-Validation speichert alle Vorhersagen pro Fold
-# savePredictions=TRUE haben wir schon gesetzt!
-cv_predictions <- cv_model$pred
-
-# Falsch klassifizierte Samples auswählen
-falsch_cv <- cv_predictions[cv_predictions$pred != cv_predictions$obs, ]
-
-# Wie oft wurde jedes Sample falsch klassifiziert?
-table(falsch_cv$rowIndex)
-
-# Indizes der falsch klassifizierten Samples
-falsche_indizes <- as.numeric(names(table(falsch_cv$rowIndex)))
-
-# Sample-Namen anzeigen
-rownames(train_data_cv)[falsche_indizes]
-
-# Anzahl Fehlklassifikationen pro Sample sortieren
-sort(table(falsch_cv$rowIndex), decreasing = TRUE)
-```
-During cross-validation, nine samples were misclassified once. No sample was repeatedly misclassified across multiple folds, suggesting that the errors were not concentrated in a small group of systematically problematic samples. Instead, these samples may represent borderline cases with pathway activity patterns that were less typical for their true class.
-
-Tumor-Samples (enden auf -01):
-TCGA-BJ-A2N8-01  → 1x falsch
-TCGA-KS-A41L-01  → 1x falsch
-TCGA-BJ-A28W-01  → 1x falsch
-TCGA-BJ-A2N7-01  → 1x falsch
-TCGA-EL-A3MX-01  → 1x falsch
-
-Normal-Samples (enden auf -11):
-TCGA-EL-A3ZK-11  → 1x falsch
-TCGA-EL-A3ZS-11  → 1x falsch
-TCGA-BJ-A28W-11  → 1x falsch
-TCGA-ET-A3DP-11  → 1x falsch
-Wichtige Beobachtung:
-5 Tumor-Samples falsch → als Normal erkannt
-4 Normal-Samples falsch → als Tumor erkannt
-
-Aber jedes nur in 1 von 5 Runden!
-→ In den anderen 4 Runden wurden sie RICHTIG erkannt
-Was das bedeutet:
-Diese Samples liegen an der Grenze zwischen Tumor und Normal – je nachdem welche anderen Samples im Training waren, werden sie mal richtig mal falsch klassifiziert. Das ist völlig normal und zeigt dass das Modell nicht overfit ist!
