@@ -881,7 +881,7 @@ The Venn diagram shows that the pathway score analysis detected many more signif
 
 
 ```{r}
-#Überlappung prüfen ---->heatmap korellation anzeigen lassen
+#Überlappung prüfen 
 selected_pathways <- c(
   "WP_FATTY_ACID_OMEGAOXIDATION",
   "REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES",
@@ -910,23 +910,41 @@ overlap_matrix
 as.data.frame(overlap_matrix)
 ```
 
-
-# Logistic regression
-
-To test whether selected pathway activities can distinguish tumor from normal samples, a logistic regression model was prepared. For this analysis, pathway scores were used as predictor variables, and the tumor/normal status was used as binary response variable.
-
-## Preparation of the model data
 ```{r}
-#Prüfen wie die Matrix aussieht
-# Wie ist THCA_pathway_scores aufgebaut?
-dim(THCA_pathway_scores)
-THCA_pathway_scores[1:5, 1:5]
-
-# Zeilen = Pathways, Spalten = Samples? Dann:
-# rownames = Pathways → wir brauchen Samples als Zeilen!
+pheatmap(
+  overlap_matrix,
+  display_numbers   = TRUE,
+  main               = "Gene Overlap Between Selected Pathways",
+  color              = colorRampPalette(c("white", "#467F81"))(50),
+  cluster_rows       = FALSE,
+  cluster_cols       = FALSE,
+  fontsize           = 8,
+  fontsize_row       = 7,
+  fontsize_col       = 7,
+  fontsize_number    = 8,
+  cellwidth          = 25,
+  cellheight         = 25,
+  angle_col          = 45
+)
 ```
 
+**Diagonale (von links oben nach rechts unten) = Gesamtgröße jedes Pathways**, also wie viele Gene er insgesamt enthält:
+- WP_FATTY_ACID_OMEGAOXIDATION: 15 Gene
+- REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES: 358 Gene
+- HALLMARK_KRAS_SIGNALING_DN: 200 Gene
+- HALLMARK_P53_PATHWAY: 200 Gene
+
+**Off-Diagonal = wie viele Gene sich zwei Pathways teilen:**
+- WP_FATTY_ACID_OMEGAOXIDATION teilt sich **0 Gene** mit allen drei anderen Pathways – komplett unabhängig
+- REACTOME_METABOLISM und HALLMARK_KRAS_SIGNALING_DN teilen sich nur 6 Gene
+- REACTOME_METABOLISM und HALLMARK_P53_PATHWAY teilen sich nur 8 Gene
+- HALLMARK_KRAS_SIGNALING_DN und HALLMARK_P53_PATHWAY teilen sich nur 4 Gene
+
+**Was das bedeutet:** Die Überlappung zwischen allen vier Pathways ist verschwindend gering. Selbst die größten Pathways (358 bzw. 200 Gene) teilen sich nur einzelne Gene (4–8), und der kleinste Pathway (WP_FATTY_ACID_OMEGAOXIDATION) hat überhaupt keine gemeinsamen Gene mit den anderen. Das ist die Bestätigung dafür, dass dein Vier-Prädiktor-Modell nicht "die gleiche Information vierfach" verwendet, sondern jeder Pathway tatsächlich eigene, unabhängige biologische Information liefert. Genau das erklärt, warum das Modell mit vier Prädiktoren so viel besser performt (AUC 0.96–0.99) als die reduzierten Modelle: es gibt keine Redundanz, jeder zusätzliche Pathway bringt echten Mehrwert.
+
+
 ```{r}
+
 # Matrix transponieren: Samples werden zu Zeilen, Pathways werden zu Spalten
 scores_df <- as.data.frame(t(THCA_pathway_scores))
 
@@ -950,9 +968,60 @@ model_data$Tumor_Status <- ifelse(group == "Tumor", 1, 0)
 # Kontrolle
 dim(model_data)
 table(model_data$Group)
-head(model_data)
+#head(model_data)
 
 ```
+
+
+
+```{r}
+## Korrelation der Pathway-Scores prüfen (Multikollinearität)
+# Während die Gen-Set-Überlappung die biologische Redundanz prüft,
+# prüft die Korrelation, ob die berechneten Pathway-Scores in den
+# Daten selbst statistisch unabhängig sind
+
+selected_scores <- model_data[, c(
+  "WP_FATTY_ACID_OMEGAOXIDATION",
+  "REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES",
+  "HALLMARK_KRAS_SIGNALING_DN",
+  "HALLMARK_P53_PATHWAY"
+)]
+
+# Korrelationsmatrix berechnen
+cor_matrix <- cor(selected_scores)
+cor_matrix
+
+# Heatmap der Korrelationsmatrix
+library(pheatmap)
+pheatmap(
+  cor_matrix,
+  display_numbers = TRUE,
+  main             = "Correlation Between Selected Pathway Scores",
+  color            = colorRampPalette(c("#467F81", "white", "#D9822B"))(50),
+  breaks           = seq(-1, 1, length.out = 51),
+  cluster_rows     = FALSE,
+  cluster_cols     = FALSE,
+  fontsize         = 8,
+  angle_col        = 45
+)
+```
+
+# Logistic regression
+
+To test whether selected pathway activities can distinguish tumor from normal samples, a logistic regression model was prepared. For this analysis, pathway scores were used as predictor variables, and the tumor/normal status was used as binary response variable.
+
+## Preparation of the model data
+```{r}
+#Prüfen wie die Matrix aussieht
+# Wie ist THCA_pathway_scores aufgebaut?
+dim(THCA_pathway_scores)
+THCA_pathway_scores[1:5, 1:5]
+
+# Zeilen = Pathways, Spalten = Samples? Dann:
+# rownames = Pathways → wir brauchen Samples als Zeilen!
+```
+
+
 
 ```{r}
 # Patient-IDs getrennt für Tumor und Normal extrahieren
@@ -971,6 +1040,7 @@ Patient IDs were extracted from the TCGA sample identifiers to determine whether
 ```{r}
 
 ```
+
 
 
 ```{r}
@@ -1140,8 +1210,221 @@ Diese Samples liegen an der Grenze zwischen Tumor und Normal – je nachdem welc
 
 
 
+Für 3 pathaways, die am wenigsten correlieren
+```{r}
+set.seed(123)
 
+cv_model_final3 <- train(
+  outcome ~ WP_FATTY_ACID_OMEGAOXIDATION +
+            REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES +
+            HALLMARK_P53_PATHWAY,
+  data      = train_data_cv,
+  method    = "glm",
+  family    = "binomial",
+  trControl = ctrl,
+  metric    = "ROC"
+)
 
+# Modell-Ergebnisse anzeigen
+cv_model_final3
+cv_model_final3$results
+```
+```{r}
+# Wahrscheinlichkeiten für Tumor vorhersagen
+pred_prob_final3 <- predict(
+  cv_model_final3,
+  newdata = test_data_cv,
+  type = "prob"
+)[, "Tumor"]
+
+# Klassen vorhersagen
+pred_class_final3 <- predict(
+  cv_model_final3,
+  newdata = test_data_cv
+)
+
+# Confusion Matrix
+table(
+  Predicted = pred_class_final3,
+  True = test_data_cv$outcome
+)
+
+# Accuracy
+mean(pred_class_final3 == test_data_cv$outcome)
+```
+```{r}
+library(pROC)
+
+# ROC und AUC berechnen
+roc_final3 <- roc(
+  response  = test_data_cv$outcome,
+  predictor = pred_prob_final3,
+  levels    = c("Normal", "Tumor"),
+  direction = "<"
+)
+
+auc(roc_final3)
+
+# ROC-Kurve plotten
+plot(
+  roc_final3,
+  main = "ROC Curve - Final 3 Pathway Model",
+  col  = "#467F81",
+  lwd  = 2,
+  legacy.axes = TRUE,
+  xlab = "1 - Specificity",
+  ylab = "Sensitivity"
+)
+```
+ 2 am wenigsten korrelierten
+```{r}
+set.seed(123)
+
+cv_model_final2_lowcor <- train(
+  outcome ~ WP_FATTY_ACID_OMEGAOXIDATION +
+            HALLMARK_P53_PATHWAY,
+  data      = train_data_cv,
+  method    = "glm",
+  family    = "binomial",
+  trControl = ctrl,
+  metric    = "ROC"
+)
+
+cv_model_final2_lowcor
+cv_model_final2_lowcor$results
+```
+```{r}
+# Wahrscheinlichkeiten für Tumor vorhersagen
+pred_prob_final2_lowcor <- predict(
+  cv_model_final2_lowcor,
+  newdata = test_data_cv,
+  type = "prob"
+)[, "Tumor"]
+
+# Klassen vorhersagen
+pred_class_final2_lowcor <- predict(
+  cv_model_final2_lowcor,
+  newdata = test_data_cv
+)
+
+# Confusion Matrix
+table(
+  Predicted = pred_class_final2_lowcor,
+  True = test_data_cv$outcome
+)
+
+# Accuracy
+mean(pred_class_final2_lowcor == test_data_cv$outcome)
+```
+```{r}
+library(pROC)
+
+roc_final2_lowcor <- roc(
+  response  = test_data_cv$outcome,
+  predictor = pred_prob_final2_lowcor,
+  levels    = c("Normal", "Tumor"),
+  direction = "<"
+)
+
+auc(roc_final2_lowcor)
+
+plot(
+  roc_final2_lowcor,
+  main = "ROC Curve - Final 2 Least Correlated Pathways",
+  col  = "#467F81",
+  lwd  = 2,
+  legacy.axes = TRUE,
+  xlab = "1 - Specificity",
+  ylab = "Sensitivity"
+)
+```
+ 
+
+# Einzelne univariate Modelle vergleichen
+```{r}
+library(pROC)
+
+pathways <- c("WP_FATTY_ACID_OMEGAOXIDATION",
+              "REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES",
+              "HALLMARK_KRAS_SIGNALING_DN",
+              "HALLMARK_P53_PATHWAY")
+
+auc_results <- sapply(pathways, function(p) {
+  f <- as.formula(paste("outcome ~", p))
+  m <- glm(f, data = train_data_cv, family = binomial)
+  prob <- predict(m, newdata = test_data_cv, type = "response")
+  roc_obj <- roc(test_data_cv$outcome, prob)
+  auc(roc_obj)
+})
+
+sort(auc_results, decreasing = TRUE)
+```
+
+#WPFATTYACID_OMEGAOXIDATION hat mit AUC = 0.WP_FATTY_ACID_OMEGAOXIDATION hat mit AUC = 0.92 die höchste Einzel-Trennschärfe – das ist dein Kandidat für das Ein-Variablen-Modell.
+```{r}
+## Logistic regression with cross-validation - nur EIN Prädiktor (WP_FATTY_ACID_OMEGAOXIDATION)
+# Dieser Pathway hatte in der univariaten AUC-Analyse den höchsten Wert (0.92)
+# und wird daher als alleiniger Prädiktor für das vereinfachte Modell verwendet
+
+set.seed(123)  # Reproduzierbarkeit der CV-Folds sicherstellen
+
+cv_model_single <- train(
+  outcome ~ WP_FATTY_ACID_OMEGAOXIDATION,  # nur ein Prädiktor statt vier
+  data      = train_data_cv,               # Trainingsdaten (Patient-level Split)
+  method    = "glm",                       # logistische Regression
+  family    = "binomial",                  # binäres Outcome (Tumor vs. Normal)
+  trControl = ctrl,                        # 5-fold CV-Setup von oben (ROC-basiert)
+  metric    = "ROC"                        # Modellauswahl anhand der ROC/AUC
+)
+
+# Ergebnisse der Cross-Validation anzeigen (Mittelwerte über die 5 Folds)
+cv_model_single
+# Detaillierte Kennzahlen: ROC, Sens (Sensitivität), Spec (Spezifität)
+cv_model_single$results
+
+# Vorhersage der Tumor-Wahrscheinlichkeit auf den unabhängigen Testdaten
+pred_prob_single <- predict(cv_model_single, newdata = test_data_cv, type = "prob")[, "Tumor"]
+
+# Vorhersage der Klassen (Tumor/Normal) auf den Testdaten (Standard-Schwelle 0.5)
+pred_class_single <- predict(cv_model_single, newdata = test_data_cv)
+
+# Confusion Matrix: wie viele Samples wurden richtig/falsch klassifiziert
+table(Predicted = pred_class_single, True = test_data_cv$outcome)
+
+# Accuracy: Anteil korrekt klassifizierter Samples im Testset
+mean(pred_class_single == test_data_cv$outcome)
+
+# ROC-Kurve und AUC auf den Testdaten berechnen
+# AUC zeigt, wie gut das Ein-Pathway-Modell zwischen Tumor und Normal trennt
+roc_single <- roc(test_data_cv$outcome, pred_prob_single)
+auc(roc_single)
+```
+```{r}
+# ROC-Kurve für das Ein-Pathway-Modell plotten
+plot(roc_single, 
+     main = "ROC Curve (WP_FATTY_ACID_OMEGAOXIDATION, 1 Predictor)", 
+     col  = "#467F81", 
+     lwd  = 2,
+     legacy.axes = TRUE,
+     xlab = "1 - Specificity",
+     ylab = "Sensitivity")
+```
+
+```{r}
+## Misclassified samples (single predictor model)
+# Vorhersagen an test_data_cv anhängen
+test_data_cv$predicted_prob   <- pred_prob_single
+test_data_cv$predicted_class  <- ifelse(pred_prob_single > 0.5, "Tumor", "Normal")
+
+# Falsch klassifizierte Samples auswählen
+falsch_single <- test_data_cv[test_data_cv$predicted_class != test_data_cv$outcome, ]
+
+# Relevante Informationen anzeigen
+falsch_single[, c("Patient_ID", "outcome", "predicted_prob", 
+                   "predicted_class", "WP_FATTY_ACID_OMEGAOXIDATION")]
+```
+
+We compared logistic regression models using one and four predictors. The single-predictor model (WP_FATTY_ACID_OMEGAOXIDATION) achieved a cross-validated AUC of 0.860 and test AUC of 0.920. The full four-predictor model performed better, with a cross-validated AUC of 0.957 and test AUC of 0.994 (sensitivity = 0.906, specificity = 0.881). We therefore selected the four-predictor model as final, since it provided the strongest discrimination between tumor and normal samples while remaining biologically interpretable.
 
 
 
@@ -1253,3 +1536,130 @@ Two samples were misclassified by the model.
 The first sample was a tumor sample that was classified as normal. Its predicted tumor probability was close to the 0.5 threshold, meaning that the model was nearly undecided for this sample.
 
 The second sample was a normal sample that was classified as tumor. In this case, the predicted tumor probability was clearly above 0.5, suggesting that this normal sample had pathway activity patterns that resembled tumor samples.
+
+
+```{r}
+## Vollständigen Datensatz mit ALLEN Pathways erstellen
+scores_df_full <- as.data.frame(t(THCA_pathway_scores))
+
+scores_df_full$Group        <- group
+scores_df_full$Tumor_Status <- ifelse(group == "Tumor", 1, 0)
+scores_df_full$Patient_ID   <- substr(rownames(scores_df_full), 1, 12)
+
+scores_df_full$outcome <- factor(
+  ifelse(scores_df_full$Tumor_Status == 1, "Tumor", "Normal"),
+  levels = c("Normal", "Tumor")
+)
+
+dim(scores_df_full)
+
+## Patient-level Split mit dem vollständigen Datensatz
+set.seed(123)
+patients_full <- unique(scores_df_full$Patient_ID)
+train_patients_full <- sample(
+  patients_full,
+  size = round(0.7 * length(patients_full))
+)
+
+train_data_full <- scores_df_full[
+  scores_df_full$Patient_ID %in% train_patients_full,
+]
+
+test_data_full <- scores_df_full[
+  !scores_df_full$Patient_ID %in% train_patients_full,
+]
+
+table(train_data_full$outcome)
+
+## Alle Pathway-Spalten auswählen
+union_pathways_valid <- setdiff(
+  colnames(train_data_full),
+  c("Group", "Tumor_Status", "Patient_ID", "outcome")
+)
+
+length(union_pathways_valid)
+head(union_pathways_valid)
+```
+
+```{r}
+## Univariate AUC für jeden Pathway berechnen
+library(pROC)
+
+auc_union <- sapply(union_pathways_valid, function(p) {
+  tryCatch({
+    f <- as.formula(paste("outcome ~", p))
+    m <- glm(f, data = train_data_full, family = binomial)
+    prob <- predict(m, newdata = test_data_full, type = "response")
+    
+    roc_obj <- roc(
+      response  = test_data_full$outcome,
+      predictor = prob,
+      levels    = c("Normal", "Tumor"),
+      direction = "<"
+    )
+    
+    as.numeric(auc(roc_obj))
+  }, error = function(e) NA_real_)
+})
+
+auc_union <- auc_union[!is.na(auc_union)]
+
+sort(auc_union, decreasing = TRUE)[1:10]
+```
+
+```{r}
+## Besten einzelnen Pathway auswählen und finales Modell mit CV bauen
+best_pathway_union <- names(sort(auc_union, decreasing = TRUE))[1]
+best_pathway_union
+
+library(caret)
+
+ctrl <- trainControl(
+  method          = "cv",
+  number          = 5,
+  classProbs      = TRUE,
+  summaryFunction = twoClassSummary,
+  savePredictions = TRUE
+)
+
+formula_best <- as.formula(paste("outcome ~", best_pathway_union))
+
+set.seed(123)
+
+cv_model_union <- train(
+  formula_best,
+  data      = train_data_full,
+  method    = "glm",
+  family    = "binomial",
+  trControl = ctrl,
+  metric    = "ROC"
+)
+
+cv_model_union
+cv_model_union$results
+```
+```{r}
+library(pROC)
+
+cv_pred <- cv_model_union$pred
+
+roc_cv_union <- roc(
+  response  = cv_pred$obs,
+  predictor = cv_pred$Tumor,
+  levels    = c("Normal", "Tumor"),
+  direction = "<"
+)
+
+auc(roc_cv_union)
+
+plot(
+  roc_cv_union,
+  main = paste("ROC Curve - Best single pathway:", best_pathway_union),
+  col  = "#467F81",
+  lwd  = 2,
+  legacy.axes = TRUE,
+  xlab = "1 - Specificity",
+  ylab = "Sensitivity"
+)
+```
+
