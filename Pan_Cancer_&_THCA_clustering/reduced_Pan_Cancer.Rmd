@@ -20,6 +20,7 @@ library(stringr)
 library(pROC)
 library(patchwork)
 library(tidyr)
+library(caret)
 ```
 
 ## Data Loading
@@ -2306,26 +2307,36 @@ Taken together, the overlap between PCA loadings and differential pathway analys
 
 #### preparing data for predictors
 
+data split
+```{r}
+split_data <- function(object) {
+  train_idx <- createDataPartition(object, p = 0.8, list = FALSE)
+  
+  training_pathway_scores <<- pathway_scores[train_idx, ]
+  testing_pathway_scores  <<- pathway_scores[-train_idx, ]
+  
+  training_outcome <<- object[train_idx]
+  testing_outcome  <<- object[-train_idx]
+}
+```
+
+
 First we extracted the top pathways for selected cancer types.
 ```{r}
 X_cancer_type <- function(cancer_type) {
   df <- candidate_pathways[[cancer_type]]
   paths <- df$Pathway
-  return(pathway_scores[,paths])
+  return(training_pathway_scores[,paths])
 }
 ```
 
 To avoid regression coefficients correlating to each other created othogonal coefficients by peforming PCA on the top 50 pathways differentating for each selected tumor type vs others.
 ```{r}
-#selected tumor types
-pca_model_LAML <- prcomp(X_cancer_type("LAML"), scale. = TRUE)
-pca_model_LIHC <- prcomp(X_cancer_type("LIHC"), scale. = TRUE)
-pca_model_UVM <- prcomp(X_cancer_type("UVM"), scale. = TRUE)
-pca_model_LGG <- prcomp(X_cancer_type("LGG"), scale. = TRUE)
-pca_model_ESCA <- prcomp(X_cancer_type("ESCA"), scale. = TRUE)
-pca_model_GBM <- prcomp(X_cancer_type("GBM"), scale. = TRUE)
-pca_model_OV <- prcomp(X_cancer_type("OV"), scale. = TRUE)
-pca_model_THCA <- prcomp(X_cancer_type("THCA"), scale. = TRUE)
+get_model_PCA <- function(cancer_type) {
+  return(prcomp(X_cancer_type(cancer_type), scale. = TRUE))
+}
+
+#pca_model_LAML <- prcomp(X_cancer_type("LAML"), scale. = TRUE)
 ```
 
 ```{r}
@@ -2349,6 +2360,9 @@ get_cum_var_exp <- function(pca_object) {
   abline(h = 0.8, lty = 2)
   abline(h = 0.9, lty = 2)
 }
+```
+
+```{r}
 evaluate_model <- function(model, truth, cutoff = 0.5) {
   
   pred <- predict(model, type = "response")
@@ -2590,223 +2604,361 @@ legend(
 ```
 
 
+
+
 #### models for selected cancer types
+
 LAML:
 ```{r}
-# look at variance expained to select number of PCs as predictors
-get_cum_var_exp(pca_model_LAML)
-
 # create model
 # binary response
 is_LAML <- factor(
   tumor_types == "LAML"
 )
 
-# logistic regression
-model_LAML <- glm(
-  is_LAML ~
+models_LAML <- list()
+truths_LAML <- list()
+confusion_matrix_list <- list()
+
+set.seed(123)
+
+for (i in 1:5) {
+  split_data(is_LAML)
+  pca_model_LAML <- get_model_PCA("LAML")
+  
+  # logistic regression
+  model_LAML <- glm(
+  training_outcome ~
     pca_model_LAML$x[,1] +
     pca_model_LAML$x[,2] +
     pca_model_LAML$x[,3] +
     pca_model_LAML$x[,4] +
     pca_model_LAML$x[,5],
   family = binomial
-)
+  )
+  
+  models_LAML[[i]] <- model_LAML
+  truths_LAML[[i]] <- training_outcome
+  confusion_matrix_list[[i]] <- evaluate_model(model_LAML, training_outcome)
+}
 
-#summary(model_LAML)
+metrics <- t(sapply(confusion_matrix_list, function(cm) {
+  c(
+    TN = cm["FALSE", "FALSE"],
+    FP = cm["TRUE", "FALSE"],
+    FN = cm["FALSE", "TRUE"],
+    TP = cm["TRUE", "TRUE"]
+  )
+}))
 
-# print confusion matrix
-evaluate_model(model_LAML, is_LAML)
+metrics <- as.data.frame(metrics)
+matrix(colMeans(metrics), nrow = 2, ncol = 2, byrow = TRUE,
+       dimnames = list(Predicted = c("FALSE", "TRUE"),
+                        Actual    = c("FALSE", "TRUE")))
 ```
 
 LIHC:
 ```{r}
-# look at variance expained to select number of PCs as predictors
-get_cum_var_exp(pca_model_LIHC)
-
 # create model
 # binary response
 is_LIHC <- factor(
   tumor_types == "LIHC"
 )
 
-# logistic regression
-model_LIHC <- glm(
-  is_LIHC ~
+models_LIHC <- list()
+truths_LIHC <- list()
+confusion_matrix_list <- list()
+
+set.seed(123)
+
+for (i in 1:5) {
+  split_data(is_LIHC)
+  pca_model_LIHC <- get_model_PCA("LIHC")
+  
+  # logistic regression
+  model_LIHC <- glm(
+  training_outcome ~
     pca_model_LIHC$x[,1] +
     pca_model_LIHC$x[,2] +
     pca_model_LIHC$x[,3] +
     pca_model_LIHC$x[,4] +
     pca_model_LIHC$x[,5],
   family = binomial
-)
+  )
+  
+  models_LIHC[[i]] <- model_LIHC
+  truths_LIHC[[i]] <- training_outcome
+  confusion_matrix_list[[i]] <- evaluate_model(model_LIHC, training_outcome)
+}
 
-#summary(model_LIHC)
+metrics <- t(sapply(confusion_matrix_list, function(cm) {
+  c(
+    TN = cm["FALSE", "FALSE"],
+    FP = cm["TRUE", "FALSE"],
+    FN = cm["FALSE", "TRUE"],
+    TP = cm["TRUE", "TRUE"]
+  )
+}))
 
-# print confusion matrix
-evaluate_model(model_LIHC, is_LIHC)
+metrics <- as.data.frame(metrics)
+matrix(colMeans(metrics), nrow = 2, ncol = 2, byrow = TRUE,
+       dimnames = list(Predicted = c("FALSE", "TRUE"),
+                        Actual    = c("FALSE", "TRUE")))
 ```
 
 UVM
 ```{r}
-# look at variance expained to select number of PCs as predictors
-get_cum_var_exp(pca_model_UVM)
-
 # create model
 # binary response
 is_UVM <- factor(
   tumor_types == "UVM"
 )
 
-# logistic regression
-model_UVM <- glm(
-  is_UVM ~
+models_UVM <- list()
+truths_UVM <- list()
+confusion_matrix_list <- list()
+
+set.seed(123)
+
+for (i in 1:5) {
+  split_data(is_UVM)
+  pca_model_UVM <- get_model_PCA("UVM")
+  
+  # logistic regression
+  model_UVM <- glm(
+  training_outcome ~
     pca_model_UVM$x[,1] +
     pca_model_UVM$x[,2] +
     pca_model_UVM$x[,3] +
     pca_model_UVM$x[,4] +
-    pca_model_UVM$x[,5] +
-    pca_model_UVM$x[,6],
+    pca_model_UVM$x[,5],
   family = binomial
-)
+  )
+  
+  models_UVM[[i]] <- model_UVM
+  truths_UVM[[i]] <- training_outcome
+  confusion_matrix_list[[i]] <- evaluate_model(model_UVM, training_outcome)
+}
 
-#summary(model_UVM)
+metrics <- t(sapply(confusion_matrix_list, function(cm) {
+  c(
+    TN = cm["FALSE", "FALSE"],
+    FP = cm["TRUE", "FALSE"],
+    FN = cm["FALSE", "TRUE"],
+    TP = cm["TRUE", "TRUE"]
+  )
+}))
+
+metrics <- as.data.frame(metrics)
+matrix(colMeans(metrics), nrow = 2, ncol = 2, byrow = TRUE,
+       dimnames = list(Predicted = c("FALSE", "TRUE"),
+                        Actual    = c("FALSE", "TRUE")))
 ```
 
 LGG
 ```{r}
-# look at variance expained to select number of PCs as predictors
-get_cum_var_exp(pca_model_LGG)
-
-
+# create model
 # binary response
 is_LGG <- factor(
   tumor_types == "LGG"
 )
 
-# logistic regression
-model_LGG <- glm(
-  is_LGG ~
+models_LGG <- list()
+truths_LGG <- list()
+confusion_matrix_list <- list()
+
+set.seed(123)
+
+for (i in 1:5) {
+  split_data(is_LGG)
+  pca_model_LGG <- get_model_PCA("LGG")
+  
+  # logistic regression
+  model_LGG <- glm(
+  training_outcome ~
     pca_model_LGG$x[,1] +
     pca_model_LGG$x[,2] +
     pca_model_LGG$x[,3] +
     pca_model_LGG$x[,4] +
     pca_model_LGG$x[,5],
   family = binomial
-)
+  )
+  
+  models_LGG[[i]] <- model_LGG
+  truths_LGG[[i]] <- training_outcome
+  confusion_matrix_list[[i]] <- evaluate_model(model_LGG, training_outcome)
+}
 
-#summary(model_LGG)
+metrics <- t(sapply(confusion_matrix_list, function(cm) {
+  c(
+    TN = cm["FALSE", "FALSE"],
+    FP = cm["TRUE", "FALSE"],
+    FN = cm["FALSE", "TRUE"],
+    TP = cm["TRUE", "TRUE"]
+  )
+}))
 
-evaluate_model(model_LGG, is_LGG)
+metrics <- as.data.frame(metrics)
+matrix(colMeans(metrics), nrow = 2, ncol = 2, byrow = TRUE,
+       dimnames = list(Predicted = c("FALSE", "TRUE"),
+                        Actual    = c("FALSE", "TRUE")))
 ```
 
 ESCA Model
 ```{r}
-# look at variance expained to select number of PCs as predictors
-get_cum_var_exp(pca_model_ESCA)
-
+# create model
 # binary response
 is_ESCA <- factor(
   tumor_types == "ESCA"
 )
 
-# logistic regression
-model_ESCA <- glm(
-  is_ESCA ~
+models_ESCA <- list()
+truths_ESCA <- list()
+confusion_matrix_list <- list()
+
+set.seed(123)
+
+for (i in 1:5) {
+  split_data(is_ESCA)
+  pca_model_ESCA <- get_model_PCA("ESCA")
+  
+  # logistic regression
+  model_ESCA <- glm(
+  training_outcome ~
     pca_model_ESCA$x[,1] +
     pca_model_ESCA$x[,2] +
     pca_model_ESCA$x[,3] +
     pca_model_ESCA$x[,4] +
     pca_model_ESCA$x[,5],
   family = binomial
-)
+  )
+  
+  models_ESCA[[i]] <- model_ESCA
+  truths_ESCA[[i]] <- training_outcome
+  confusion_matrix_list[[i]] <- evaluate_model(model_ESCA, training_outcome)
+}
 
-#summary(model_ESCA)
+metrics <- t(sapply(confusion_matrix_list, function(cm) {
+  c(
+    TN = cm["FALSE", "FALSE"],
+    FP = cm["TRUE", "FALSE"],
+    FN = cm["FALSE", "TRUE"],
+    TP = cm["TRUE", "TRUE"]
+  )
+}))
 
-evaluate_model(model_ESCA, is_ESCA)
+metrics <- as.data.frame(metrics)
+matrix(colMeans(metrics), nrow = 2, ncol = 2, byrow = TRUE,
+       dimnames = list(Predicted = c("FALSE", "TRUE"),
+                        Actual    = c("FALSE", "TRUE")))
 ```
 
 GBM
 ```{r}
-# look at variance expained to select number of PCs as predictors
-get_cum_var_exp(pca_model_GBM)
 
-# binary response
-is_GBM <- factor(
-  tumor_types == "GBM"
-)
-
-# logistic regression
-model_GBM <- glm(
-  is_GBM ~
-    pca_model_GBM$x[,1] +
-    pca_model_GBM$x[,2] +
-    pca_model_GBM$x[,3] +
-    pca_model_GBM$x[,4] +
-    pca_model_GBM$x[,5] +
-    pca_model_GBM$x[,6],
-  family = binomial
-)
-
-#summary(model_GBM)
-
-evaluate_model(model_GBM, is_GBM)
 ```
 
 OV
 ```{r}
-# look at variance expained to select number of PCs as predictors
-get_cum_var_exp(pca_model_OV)
 
-
-# binary response
-is_OV <- factor(
-  tumor_types == "OV"
-)
-
-# logistic regression
-model_OV <- glm(
-  is_OV ~
-    pca_model_OV$x[,1] +
-    pca_model_OV$x[,2] +
-    pca_model_OV$x[,3] +
-    pca_model_OV$x[,4] +
-    pca_model_OV$x[,5] +
-    pca_model_OV$x[,6] +
-    pca_model_OV$x[,7] +
-    pca_model_OV$x[,8],
-  family = binomial
-)
-
-#summary(model_OV)
-
-evaluate_model(model_OV, is_OV)
 ```
 
 THCA
 ```{r}
-# look at variance expained to select number of PCs as predictors
-get_cum_var_exp(pca_model_THCA)
-
+# create model
 # binary response
 is_THCA <- factor(
   tumor_types == "THCA"
 )
 
-# logistic regression
-model_THCA <- glm(
-  is_THCA ~
+models_THCA <- list()
+truths_THCA <- list()
+confusion_matrix_list <- list()
+
+set.seed(123)
+
+for (i in 1:5) {
+  split_data(is_THCA)
+  pca_model_THCA <- get_model_PCA("THCA")
+  
+  # logistic regression
+  model_THCA <- glm(
+  training_outcome ~
     pca_model_THCA$x[,1] +
     pca_model_THCA$x[,2] +
     pca_model_THCA$x[,3] +
     pca_model_THCA$x[,4] +
     pca_model_THCA$x[,5],
   family = binomial
+  )
+  
+  models_THCA[[i]] <- model_THCA
+  truths_THCA[[i]] <- training_outcome
+  confusion_matrix_list[[i]] <- evaluate_model(model_THCA, training_outcome)
+}
+
+metrics <- t(sapply(confusion_matrix_list, function(cm) {
+  c(
+    TN = cm["FALSE", "FALSE"],
+    FP = cm["TRUE", "FALSE"],
+    FN = cm["FALSE", "TRUE"],
+    TP = cm["TRUE", "TRUE"]
+  )
+}))
+
+metrics <- as.data.frame(metrics)
+matrix(colMeans(metrics), nrow = 2, ncol = 2, byrow = TRUE,
+       dimnames = list(Predicted = c("FALSE", "TRUE"),
+                        Actual    = c("FALSE", "TRUE")))
+```
+
+CHOL (lowest score by variance decomp)
+```{r}
+# create model
+# binary response
+is_CHOL <- factor(
+  tumor_types == "CHOL"
 )
 
-#summary(model_THCA)
+models_CHOL <- list()
+truths_CHOL <- list()
+confusion_matrix_list <- list()
 
-evaluate_model(model_THCA, is_THCA)
+set.seed(123)
+
+for (i in 1:5) {
+  split_data(is_CHOL)
+  pca_model_CHOL <- get_model_PCA("CHOL")
+  
+  # logistic regression
+  model_CHOL <- glm(
+  training_outcome ~
+    pca_model_CHOL$x[,1] +
+    pca_model_CHOL$x[,2] +
+    pca_model_CHOL$x[,3] +
+    pca_model_CHOL$x[,4] +
+    pca_model_CHOL$x[,5],
+  family = binomial
+  )
+  
+  models_CHOL[[i]] <- model_CHOL
+  truths_CHOL[[i]] <- training_outcome
+  confusion_matrix_list[[i]] <- evaluate_model(model_CHOL, training_outcome)
+}
+
+metrics <- t(sapply(confusion_matrix_list, function(cm) {
+  c(
+    TN = cm["FALSE", "FALSE"],
+    FP = cm["TRUE", "FALSE"],
+    FN = cm["FALSE", "TRUE"],
+    TP = cm["TRUE", "TRUE"]
+  )
+}))
+
+metrics <- as.data.frame(metrics)
+matrix(colMeans(metrics), nrow = 2, ncol = 2, byrow = TRUE,
+       dimnames = list(Predicted = c("FALSE", "TRUE"),
+                        Actual    = c("FALSE", "TRUE")))
 ```
 
 ROC curve plot
@@ -2818,49 +2970,53 @@ plot_rocs <- function(tumor_types_vec) {
   
   for (tumor in tumor_types_vec) {
     
-    model_name <- paste0("model_", tumor)
-    truth_name <- paste0("is_", tumor)
+    models_name <- paste0("models_", tumor)
+    truths_name <- paste0("truths_", tumor)
     
-    model <- get(model_name)
-    truth <- get(truth_name)
+    models <- get(models_name)
+    truths <- get(truths_name)
     
-    roc_list[[tumor]] <- roc(
-      truth,
-      predict(model, type = "response"),
-      quiet = TRUE
-    )
+    iter_rocs <- lapply(seq_along(models), function(i) {
+      roc(
+        truths[[i]],
+        predict(models[[i]], type = "response"),
+        quiet = TRUE
+      )
+    })
+    
+    roc_list[[tumor]] <- iter_rocs
   }
   
   cols <- seq_along(roc_list)
-  
   first <- TRUE
   
   for (i in seq_along(roc_list)) {
-    
-    if (first) {
-      plot(
-        roc_list[[i]],
-        col = cols[i],
-        lwd = 2,
-        main = "ROC curves"
-      )
-      first <- FALSE
-    } else {
-      plot(
-        roc_list[[i]],
-        col = cols[i],
-        lwd = 2,
-        add = TRUE
-      )
+    for (j in seq_along(roc_list[[i]])) {
+      
+      if (first) {
+        plot(
+          roc_list[[i]][[j]],
+          col = cols[i],
+          lwd = 1,
+          main = "ROC curves"
+        )
+        first <- FALSE
+      } else {
+        plot(
+          roc_list[[i]][[j]],
+          col = cols[i],
+          lwd = 1,
+          add = TRUE
+        )
+      }
     }
   }
   
+  mean_aucs <- sapply(roc_list, function(rocs) mean(sapply(rocs, auc)))
+  
   legend(
     "bottomright",
-    legend = paste(
-      names(roc_list),
-      round(sapply(roc_list, auc), 3)
-    ),
+    legend = paste(names(roc_list), round(mean_aucs, 3)),
     col = cols,
     lwd = 2
   )
@@ -2868,5 +3024,6 @@ plot_rocs <- function(tumor_types_vec) {
 ```
 
 ```{r}
-plot_rocs(c("LAML", "LIHC", "UVM", "LGG", "ESCA", "GBM", "OV", "THCA"))
+#plot_rocs(c("LAML", "LIHC", "UVM", "LGG", "ESCA", "GBM", "OV", "THCA"))
+plot_rocs(c("LAML","LIHC", "UVM", "LGG", "ESCA", "THCA", "CHOL"))
 ```
