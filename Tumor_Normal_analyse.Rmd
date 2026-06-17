@@ -973,7 +973,6 @@ table(model_data$Group)
 ```
 
 
-
 ```{r}
 ## Korrelation der Pathway-Scores prüfen (Multikollinearität)
 # Während die Gen-Set-Überlappung die biologische Redundanz prüft,
@@ -1022,7 +1021,6 @@ THCA_pathway_scores[1:5, 1:5]
 ```
 
 
-
 ```{r}
 # Patient-IDs getrennt für Tumor und Normal extrahieren
 tumor_ids  <- substr(rownames(model_data)[model_data$Group == "Tumor"],  1, 12)
@@ -1035,12 +1033,6 @@ sum(tumor_ids %in% normal_ids)
 intersect(tumor_ids, normal_ids)
 ```
 Patient IDs were extracted from the TCGA sample identifiers to determine whether tumor samples had corresponding normal samples from the same patient. A total of 59 tumor samples had a matching normal sample from the same patient. These matched tumor-normal pairs provide a valuable resource for comparative analyses, as inter-individual variability is reduced when samples originate from the same patient.
-
-## Train-test split
-```{r}
-
-```
-
 
 
 ```{r}
@@ -1103,7 +1095,6 @@ set.seed(123)
 cv_model <- train(
   outcome ~ WP_FATTY_ACID_OMEGAOXIDATION +
             REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES +
-            HALLMARK_KRAS_SIGNALING_DN +
             HALLMARK_P53_PATHWAY,
   data      = train_data_cv,
   method    = "glm",
@@ -1116,11 +1107,7 @@ cv_model <- train(
 cv_model
 cv_model$results
 ```
-The 5-fold cross-validation approach confirmed the robustness of the logistic regression model. The mean cross-validated AUC was 0.957, indicating excellent discrimination between tumor and normal samples.
 
-The average sensitivity was 0.906, meaning that approximately 90.6% of tumor samples were correctly identified. The average specificity was 0.881, indicating that approximately 88.1% of normal samples were correctly classified.
-
-Compared with the independent test-set evaluation (AUC = 0.994), the cross-validation results were slightly lower but remained consistently high. This suggests that the selected pathway scores provide stable predictive information and that the model generalizes well to unseen samples.
 
 ## Evaluation on independent test data
 ```{r}
@@ -1135,8 +1122,6 @@ table(Predicted = pred_class_cv, True = test_data_cv$outcome)
 # Accuracy
 mean(pred_class_cv == test_data_cv$outcome)
 ``` 
-
-
 
 ## ROC curve and AUC for cross-validated model
 ```{r}
@@ -1156,13 +1141,6 @@ plot(roc_obj_cv,
      xlab = "1 - Specificity",
      ylab = "Sensitivity")
 ```
-The ROC curve of the cross-validated logistic regression model demonstrated excellent discrimination between tumor and normal samples. The curve remained well above the diagonal reference line, indicating a classification performance substantially better than random guessing.
-
-The cross-validated model achieved a mean AUC of 0.957, confirming that the selected pathway scores provide strong predictive information for distinguishing THCA tumor and normal samples. The corresponding sensitivity and specificity values were 0.906 and 0.881, respectively, indicating good performance for both tumor detection and normal sample classification.
-
-Compared with the independent test-set evaluation (AUC = 0.994), the cross-validation performance was slightly lower but remained consistently high, suggesting that the model generalizes well and is not solely driven by a favorable train-test split.
-
-
 
 ## Misclassified samples during cross-validation
 ```{r}
@@ -1185,97 +1163,7 @@ rownames(train_data_cv)[falsche_indizes]
 # Anzahl Fehlklassifikationen pro Sample sortieren
 sort(table(falsch_cv$rowIndex), decreasing = TRUE)
 ```
-During cross-validation, nine samples were misclassified once. No sample was repeatedly misclassified across multiple folds, suggesting that the errors were not concentrated in a small group of systematically problematic samples. Instead, these samples may represent borderline cases with pathway activity patterns that were less typical for their true class.
 
-Tumor-Samples (enden auf -01):
-TCGA-BJ-A2N8-01  → 1x falsch
-TCGA-KS-A41L-01  → 1x falsch
-TCGA-BJ-A28W-01  → 1x falsch
-TCGA-BJ-A2N7-01  → 1x falsch
-TCGA-EL-A3MX-01  → 1x falsch
-
-Normal-Samples (enden auf -11):
-TCGA-EL-A3ZK-11  → 1x falsch
-TCGA-EL-A3ZS-11  → 1x falsch
-TCGA-BJ-A28W-11  → 1x falsch
-TCGA-ET-A3DP-11  → 1x falsch
-Wichtige Beobachtung:
-5 Tumor-Samples falsch → als Normal erkannt
-4 Normal-Samples falsch → als Tumor erkannt
-
-Aber jedes nur in 1 von 5 Runden!
-→ In den anderen 4 Runden wurden sie RICHTIG erkannt
-Was das bedeutet:
-Diese Samples liegen an der Grenze zwischen Tumor und Normal – je nachdem welche anderen Samples im Training waren, werden sie mal richtig mal falsch klassifiziert. Das ist völlig normal und zeigt dass das Modell nicht overfit ist!
-
-
-
-Für 3 pathaways, die am wenigsten correlieren
-```{r}
-set.seed(123)
-
-cv_model_final3 <- train(
-  outcome ~ WP_FATTY_ACID_OMEGAOXIDATION +
-            REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES +
-            HALLMARK_P53_PATHWAY,
-  data      = train_data_cv,
-  method    = "glm",
-  family    = "binomial",
-  trControl = ctrl,
-  metric    = "ROC"
-)
-
-# Modell-Ergebnisse anzeigen
-cv_model_final3
-cv_model_final3$results
-```
-```{r}
-# Wahrscheinlichkeiten für Tumor vorhersagen
-pred_prob_final3 <- predict(
-  cv_model_final3,
-  newdata = test_data_cv,
-  type = "prob"
-)[, "Tumor"]
-
-# Klassen vorhersagen
-pred_class_final3 <- predict(
-  cv_model_final3,
-  newdata = test_data_cv
-)
-
-# Confusion Matrix
-table(
-  Predicted = pred_class_final3,
-  True = test_data_cv$outcome
-)
-
-# Accuracy
-mean(pred_class_final3 == test_data_cv$outcome)
-```
-```{r}
-library(pROC)
-
-# ROC und AUC berechnen
-roc_final3 <- roc(
-  response  = test_data_cv$outcome,
-  predictor = pred_prob_final3,
-  levels    = c("Normal", "Tumor"),
-  direction = "<"
-)
-
-auc(roc_final3)
-
-# ROC-Kurve plotten
-plot(
-  roc_final3,
-  main = "ROC Curve - Final 3 Pathway Model",
-  col  = "#467F81",
-  lwd  = 2,
-  legacy.axes = TRUE,
-  xlab = "1 - Specificity",
-  ylab = "Sensitivity"
-)
-```
  2 am wenigsten korrelierten
 ```{r}
 set.seed(123)
@@ -1339,95 +1227,6 @@ plot(
 )
 ```
  
-
-# Einzelne univariate Modelle vergleichen
-```{r}
-library(pROC)
-
-pathways <- c("WP_FATTY_ACID_OMEGAOXIDATION",
-              "REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES",
-              "HALLMARK_KRAS_SIGNALING_DN",
-              "HALLMARK_P53_PATHWAY")
-
-auc_results <- sapply(pathways, function(p) {
-  f <- as.formula(paste("outcome ~", p))
-  m <- glm(f, data = train_data_cv, family = binomial)
-  prob <- predict(m, newdata = test_data_cv, type = "response")
-  roc_obj <- roc(test_data_cv$outcome, prob)
-  auc(roc_obj)
-})
-
-sort(auc_results, decreasing = TRUE)
-```
-
-#WPFATTYACID_OMEGAOXIDATION hat mit AUC = 0.WP_FATTY_ACID_OMEGAOXIDATION hat mit AUC = 0.92 die höchste Einzel-Trennschärfe – das ist dein Kandidat für das Ein-Variablen-Modell.
-```{r}
-## Logistic regression with cross-validation - nur EIN Prädiktor (WP_FATTY_ACID_OMEGAOXIDATION)
-# Dieser Pathway hatte in der univariaten AUC-Analyse den höchsten Wert (0.92)
-# und wird daher als alleiniger Prädiktor für das vereinfachte Modell verwendet
-
-set.seed(123)  # Reproduzierbarkeit der CV-Folds sicherstellen
-
-cv_model_single <- train(
-  outcome ~ WP_FATTY_ACID_OMEGAOXIDATION,  # nur ein Prädiktor statt vier
-  data      = train_data_cv,               # Trainingsdaten (Patient-level Split)
-  method    = "glm",                       # logistische Regression
-  family    = "binomial",                  # binäres Outcome (Tumor vs. Normal)
-  trControl = ctrl,                        # 5-fold CV-Setup von oben (ROC-basiert)
-  metric    = "ROC"                        # Modellauswahl anhand der ROC/AUC
-)
-
-# Ergebnisse der Cross-Validation anzeigen (Mittelwerte über die 5 Folds)
-cv_model_single
-# Detaillierte Kennzahlen: ROC, Sens (Sensitivität), Spec (Spezifität)
-cv_model_single$results
-
-# Vorhersage der Tumor-Wahrscheinlichkeit auf den unabhängigen Testdaten
-pred_prob_single <- predict(cv_model_single, newdata = test_data_cv, type = "prob")[, "Tumor"]
-
-# Vorhersage der Klassen (Tumor/Normal) auf den Testdaten (Standard-Schwelle 0.5)
-pred_class_single <- predict(cv_model_single, newdata = test_data_cv)
-
-# Confusion Matrix: wie viele Samples wurden richtig/falsch klassifiziert
-table(Predicted = pred_class_single, True = test_data_cv$outcome)
-
-# Accuracy: Anteil korrekt klassifizierter Samples im Testset
-mean(pred_class_single == test_data_cv$outcome)
-
-# ROC-Kurve und AUC auf den Testdaten berechnen
-# AUC zeigt, wie gut das Ein-Pathway-Modell zwischen Tumor und Normal trennt
-roc_single <- roc(test_data_cv$outcome, pred_prob_single)
-auc(roc_single)
-```
-```{r}
-# ROC-Kurve für das Ein-Pathway-Modell plotten
-plot(roc_single, 
-     main = "ROC Curve (WP_FATTY_ACID_OMEGAOXIDATION, 1 Predictor)", 
-     col  = "#467F81", 
-     lwd  = 2,
-     legacy.axes = TRUE,
-     xlab = "1 - Specificity",
-     ylab = "Sensitivity")
-```
-
-```{r}
-## Misclassified samples (single predictor model)
-# Vorhersagen an test_data_cv anhängen
-test_data_cv$predicted_prob   <- pred_prob_single
-test_data_cv$predicted_class  <- ifelse(pred_prob_single > 0.5, "Tumor", "Normal")
-
-# Falsch klassifizierte Samples auswählen
-falsch_single <- test_data_cv[test_data_cv$predicted_class != test_data_cv$outcome, ]
-
-# Relevante Informationen anzeigen
-falsch_single[, c("Patient_ID", "outcome", "predicted_prob", 
-                   "predicted_class", "WP_FATTY_ACID_OMEGAOXIDATION")]
-```
-
-We compared logistic regression models using one and four predictors. The single-predictor model (WP_FATTY_ACID_OMEGAOXIDATION) achieved a cross-validated AUC of 0.860 and test AUC of 0.920. The full four-predictor model performed better, with a cross-validated AUC of 0.957 and test AUC of 0.994 (sensitivity = 0.906, specificity = 0.881). We therefore selected the four-predictor model as final, since it provided the strongest discrimination between tumor and normal samples while remaining biologically interpretable.
-
-
-
 ohne cross validation:
 
 ```{r}
@@ -1538,128 +1337,105 @@ The first sample was a tumor sample that was classified as normal. Its predicted
 The second sample was a normal sample that was classified as tumor. In this case, the predicted tumor probability was clearly above 0.5, suggesting that this normal sample had pathway activity patterns that resembled tumor samples.
 
 
+## Monte Carlo Cross-Validation (Patient-Level)
 ```{r}
-## Vollständigen Datensatz mit ALLEN Pathways erstellen
-scores_df_full <- as.data.frame(t(THCA_pathway_scores))
-
-scores_df_full$Group        <- group
-scores_df_full$Tumor_Status <- ifelse(group == "Tumor", 1, 0)
-scores_df_full$Patient_ID   <- substr(rownames(scores_df_full), 1, 12)
-
-scores_df_full$outcome <- factor(
-  ifelse(scores_df_full$Tumor_Status == 1, "Tumor", "Normal"),
-  levels = c("Normal", "Tumor")
-)
-
-dim(scores_df_full)
-
-## Patient-level Split mit dem vollständigen Datensatz
-set.seed(123)
-patients_full <- unique(scores_df_full$Patient_ID)
-train_patients_full <- sample(
-  patients_full,
-  size = round(0.7 * length(patients_full))
-)
-
-train_data_full <- scores_df_full[
-  scores_df_full$Patient_ID %in% train_patients_full,
-]
-
-test_data_full <- scores_df_full[
-  !scores_df_full$Patient_ID %in% train_patients_full,
-]
-
-table(train_data_full$outcome)
-
-## Alle Pathway-Spalten auswählen
-union_pathways_valid <- setdiff(
-  colnames(train_data_full),
-  c("Group", "Tumor_Status", "Patient_ID", "outcome")
-)
-
-length(union_pathways_valid)
-head(union_pathways_valid)
-```
-
-```{r}
-## Univariate AUC für jeden Pathway berechnen
+# Pakete für AUC-Berechnung
 library(pROC)
 
-auc_union <- sapply(union_pathways_valid, function(p) {
-  tryCatch({
-    f <- as.formula(paste("outcome ~", p))
-    m <- glm(f, data = train_data_full, family = binomial)
-    prob <- predict(m, newdata = test_data_full, type = "response")
-    
-    roc_obj <- roc(
-      response  = test_data_full$outcome,
-      predictor = prob,
-      levels    = c("Normal", "Tumor"),
-      direction = "<"
-    )
-    
-    as.numeric(auc(roc_obj))
-  }, error = function(e) NA_real_)
-})
+# Anzahl Wiederholungen
+n_reps <- 100
 
-auc_union <- auc_union[!is.na(auc_union)]
-
-sort(auc_union, decreasing = TRUE)[1:10]
-```
-
-```{r}
-## Besten einzelnen Pathway auswählen und finales Modell mit CV bauen
-best_pathway_union <- names(sort(auc_union, decreasing = TRUE))[1]
-best_pathway_union
-
-library(caret)
-
-ctrl <- trainControl(
-  method          = "cv",
-  number          = 5,
-  classProbs      = TRUE,
-  summaryFunction = twoClassSummary,
-  savePredictions = TRUE
+# Leere Tabelle für die Ergebnisse jeder Wiederholung
+mc_results <- data.frame(
+  rep         = 1:n_reps,
+  AUC         = NA,
+  Accuracy    = NA,
+  Sensitivity = NA,
+  Specificity = NA
 )
 
-formula_best <- as.formula(paste("outcome ~", best_pathway_union))
+# Alle eindeutigen Patienten
+patients <- unique(model_data$Patient_ID)
 
-set.seed(123)
+for (i in 1:n_reps) {
 
-cv_model_union <- train(
-  formula_best,
-  data      = train_data_full,
-  method    = "glm",
-  family    = "binomial",
-  trControl = ctrl,
-  metric    = "ROC"
-)
+  set.seed(i)  # jede Wiederholung bekommt einen eigenen, reproduzierbaren Seed
 
-cv_model_union
-cv_model_union$results
+  # Patient-Level Split (70% Training / 30% Test)
+  train_patients_mc <- sample(patients, size = round(0.7 * length(patients)))
+  train_mc <- model_data[model_data$Patient_ID %in% train_patients_mc, ]
+  test_mc  <- model_data[!model_data$Patient_ID %in% train_patients_mc, ]
+
+  # Modell fitten (einfaches glm, kein inneres CV)
+  fit_mc <- glm(
+    outcome ~ WP_FATTY_ACID_OMEGAOXIDATION +
+              REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES +
+              HALLMARK_P53_PATHWAY,
+    data   = train_mc,
+    family = binomial
+  )
+
+  # Vorhersage auf Testdaten
+  pred_prob_mc  <- predict(fit_mc, newdata = test_mc, type = "response")
+  pred_class_mc <- factor(
+    ifelse(pred_prob_mc > 0.5, "Tumor", "Normal"),
+    levels = c("Normal", "Tumor")
+  )
+
+  # AUC berechnen
+  roc_mc <- roc(test_mc$outcome, pred_prob_mc, levels = c("Normal", "Tumor"), quiet = TRUE)
+  mc_results$AUC[i] <- as.numeric(auc(roc_mc))
+
+  # Confusion Matrix für Accuracy, Sensitivity, Specificity
+  cm <- table(Predicted = pred_class_mc, True = test_mc$outcome)
+
+  # Falls eine Klasse mal komplett fehlt, robust abfangen
+  TP <- ifelse("Tumor" %in% rownames(cm) && "Tumor" %in% colnames(cm), cm["Tumor", "Tumor"], 0)
+  TN <- ifelse("Normal" %in% rownames(cm) && "Normal" %in% colnames(cm), cm["Normal", "Normal"], 0)
+  FP <- ifelse("Tumor" %in% rownames(cm) && "Normal" %in% colnames(cm), cm["Tumor", "Normal"], 0)
+  FN <- ifelse("Normal" %in% rownames(cm) && "Tumor" %in% colnames(cm), cm["Normal", "Tumor"], 0)
+
+  mc_results$Accuracy[i]    <- (TP + TN) / (TP + TN + FP + FN)
+  mc_results$Sensitivity[i] <- TP / (TP + FN)   # Tumor korrekt erkannt
+  mc_results$Specificity[i] <- TN / (TN + FP)   # Normal korrekt erkannt
+}
+
+# Übersicht der ersten Zeilen
+head(mc_results)
 ```
 ```{r}
 library(pROC)
 
-cv_pred <- cv_model_union$pred
-
-roc_cv_union <- roc(
-  response  = cv_pred$obs,
-  predictor = cv_pred$Tumor,
-  levels    = c("Normal", "Tumor"),
+# ROC-Objekt erstellen (Wahrscheinlichkeiten für "Tumor" als positive Klasse)
+roc_final <- roc(
+  test_data_cv$outcome,
+  pred_prob_cv,
+  levels = c("Normal", "Tumor"),
   direction = "<"
 )
 
-auc(roc_cv_union)
-
+# AUC anzeigen
+auc(roc_final)
+ci.auc(roc_final)  # 95%-Konfidenzintervall für die AUC
+```
+```{r}
+# ROC-Kurve plotten
 plot(
-  roc_cv_union,
-  main = paste("ROC Curve - Best single pathway:", best_pathway_union),
-  col  = "#467F81",
-  lwd  = 2,
+  roc_final,
+  col       = "#2c7fb8",
+  lwd       = 2,
   legacy.axes = TRUE,
-  xlab = "1 - Specificity",
-  ylab = "Sensitivity"
-)
+  main      = "ROC-Kurve (finales Modell, Testdaten)",
+  print.auc = TRUE,
+  print.auc.x = 0.6,
+  print.auc.y = 0.2
+```
+
+
+```{r}
+dim(test_data_cv)
+table(test_data_cv$outcome)
+model_data
+
 ```
 
