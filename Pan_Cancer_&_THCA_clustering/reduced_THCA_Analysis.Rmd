@@ -1,8 +1,13 @@
 ---
-title: "THCA Clustering Analysis"
-author: "Group 5"
-date: "2026-06-15"
-output: html_document
+output:
+  html_document:
+    number_sections: true
+    toc: true
+    toc_float:
+      collapsed: false    # zeigt alle Unterpunkte direkt aufgeklappt, statt nur Hauptpunkte
+      smooth_scroll: true # sanftes Scrollen beim Klicken auf einen Punkt
+    toc_depth: 4          # wie viele Überschriftenebenen im Menü erscheinen (z.B. ###  noch, #### nicht mehr)
+    code_folding: hide
 ---
 
 ## Package Loading
@@ -59,15 +64,15 @@ heatmap_colors <- colorRampPalette(c(col_dark_teal, "white", col_salmon))(100)
 
 ## THCA Analysis
 
-First, we prepared the data and performed clustering analyses on the THCA pathway activity matrix to investigate whether THCA samples can be grouped into distinct metabolic or pathway activity states. By clustering samples based on their pathway activity profiles, potential biological subgroups and sources of heterogeneity within THCA can be identified.
+First, the data were prepared, and clustering analyses were performed on the THCA pathway activity matrix to investigate whether THCA samples could be grouped into distinct metabolic or pathway activity states. By clustering samples based on their pathway activity profiles, potential biological subgroups and sources of heterogeneity within THCA were identified.
 
 ### Preparing the Dateset
 
-We already prepared the data for the following analyses and calculations during the pan-cancer analysis. 
+The data for the following analyses and calculations were already prepared during the pan-cancer analysis. 
 
 ### Pathway Score
 
-To summarize gene expression at the pathway level, we calculated a pathway activity score for each sample and pathway.
+To summarize gene expression at the pathway level, a pathway activity score for each sample and pathway was calculated.
 
 ```{r}
 # Extract THCA-Sample-IDs from annotations
@@ -98,11 +103,11 @@ saveRDS(pathway_scores_thca, file = "thca_pathway_scores.rds")
 
 ### Exploratory Analysis 
 
-In this section, we used the pathway activity matrix to identify groups of samples with similar biological profiles.
+In this section, the pathway activity matrix was used to identify groups of samples with similar biological profiles.
 
 #### Annotation Factors
 
-First, we checked sample order consistency and prepared grouping variables for analysis. 
+First, the sample order was checked for consistency and grouping of variables was prepared for analysis. 
 
 ```{r, include=FALSE}
 # Check if sample order matches between pathway_scores and annotations
@@ -129,7 +134,7 @@ pathologic_tumor_stages <- as.factor(
 
 #### Hierachical Clustering
 
-The first clustering approach based on THCA pathway activity scores we used was hierarchical clustering using Euclidean distance and average linkage. This approach groups samples based on their similarity and provides a hierarchical representation of sample relationships through a dendrogram.
+The first clustering approach based on THCA pathway activity scores was hierarchical clustering using Euclidean distance and average linkage. This approach groups samples based on their similarity and provides a hierarchical representation of sample relationships through a dendrogram.
 
 ```{r, include=FALSE}
 # Prepare a clean numeric matrix of THCA pathway scores for heatmap plotting
@@ -167,7 +172,7 @@ rownames(annotation_df) <- rownames(pathway_scores_thca)
 levels(pathologic_tumor_stages)[levels(pathologic_tumor_stages) == ""] <- "Not Available"
 ```
 
-To highlight relative differences in pathway activity within the THCA cohort, we re-scaled pathway scores per pathway (column-wise z-scoring) prior to visualization, allowing samples to be compared relative to the THCA-specific distribution of each pathway.
+To highlight relative differences in pathway activity within the THCA cohort, the pathway scores were re-scaled per pathway (column-wise z-scoring) prior to visualization, allowing samples to be compared relative to the THCA-specific distribution of each pathway.
 
 ```{r fig.width=10, fig.height=7}
 # Generate heatmap of THCA pathway scores with sample annotations
@@ -185,7 +190,7 @@ pheatmap(
 )
 ```
 
-After column-wise re-scaling, we identified two major clusters of THCA samples with broadly opposite pathway activity profiles, with one subgroup showing consistently elevated and the other consistently reduced activity across most pathways. This pattern is consistent with the molecular subtyping of papillary thyroid carcinoma proposed by TCGA, which described two subtypes (BRAF-like and RAS-like) that differ in their reliance on MAPK versus combined MAPK/PI3K signaling (Cancer Genome Atlas Research Network, 2014). We did not observe an obvious visual association between the two major sample clusters and tumor stage, suggesting that the underlying pathway activity differences may reflect molecular rather than clinical staging distinctions. To further investigate the potential substructure within our cohort, we next performed PCA and additional clustering analyses.
+After column-wise re-scaling, two major clusters of THCA samples with broadly opposite pathway activity profiles were identified, with one subgroup showing consistently elevated and the other consistently reduced activity across most pathways. This pattern is consistent with the molecular subtyping of papillary thyroid carcinoma proposed by TCGA, which described two subtypes (BRAF-like and RAS-like) that differ in their reliance on MAPK versus combined MAPK/PI3K signaling (Cancer Genome Atlas Research Network, 2014). No obvious visual association was observed between the two major sample clusters and tumor stage, suggesting that the underlying pathway activity differences may reflect molecular rather than clinical staging distinctions. To further investigate the potential substructure within the cohort, PCA and additional clustering analyses were performed next.
 
 #### PCA based Dimension Reduction
 
@@ -198,7 +203,7 @@ thca_pca <- prcomp(
 )
 ```
 
-After performing PCA, we visualized the proportion of variance explained by the first 10 PCs. 
+After performing PCA, the proportion of variance explained by the first 10 PCs was visualized. 
 
 ```{r fig.width=10, fig.height=6}
 # Calculate proportion of variance explained per PC (eigenvalues / total variance)
@@ -223,7 +228,7 @@ text(x = bp,
 
 ##### Variance Decomposition
 
-Further we performed variance decomposition to see which PCs could explain the histolical types. 
+Further variance decomposition was performed to see which PCs could explain the histological types. 
 
 ```{r}
 # Function to test how strongly each PC separates one group from all others (one-vs-rest)
@@ -363,7 +368,7 @@ group_vector <- histological_types
 variance_decomp_table(group_vector)
 ```
 
-We selected PC2 and PC9 for visualization, as PC2 was the principal component most strongly associated with histological subtype across multiple groups (particularly the follicular variant), while PC9 additionally captured variance specific to the tall cell variant.
+PC2 and PC9 were selected for visualization, as PC2 was the principal component most strongly associated with histological subtype across multiple groups (particularly the follicular variant), while PC9 additionally captured variance specific to the tall cell variant.
 
 ```{r, fig.width=10, fig.height=6}
 # PCA scatter plot: samples plotted by PC2 (x) vs PC9 (y), colored by group
@@ -429,7 +434,7 @@ boxplot(thca_pca$x[,9] ~ histological_types,
 
 #### K-means Clustering
 
-We used K-means clustering to partition THCA samples into distinct groups based on pathway activity profiles. We determined the optimal number of clusters using silhouette analysis, allowing the identification of biologically meaningful sample subgroups within the THCA cohort.
+K-means clustering was used to partition THCA samples into distinct groups based on pathway activity profiles. The optimal number of clusters was determined using silhouette analysis, allowing the identification of biologically meaningful sample subgroups within the THCA cohort.
 
 ##### Silhouette Score & Elbow Plot
 
@@ -518,7 +523,7 @@ Both the elbow plot and silhouette analysis pointed to a small number of major c
 
 ##### K-means for different k & Adjusted Rand Index (ARI)
 
-Based on these results, we performed k-means clustering for k = 2, 3, 4 and 5 to capture both the major and finer pathway activity states within the THCA cohort.
+Based on these results, k-means clustering was performed for k = 2, 3, 4 and 5 to capture both the major and finer pathway activity states within the THCA cohort.
 
 ```{r}
 # k-means for k=2
@@ -572,7 +577,7 @@ kmeans_thca_5 <- kmeans(
 table(kmeans_thca_5$cluster)
 ```
 
-Next, we calculated the Adjusted Rand Index (ARI) analysis to quantify the similarity between the different k-means clustering solutions and to assess whether higher-resolution clusterings primarily represented refinements of broader pathway activity states or introduced substantially different sample partitions.
+Next, Adjusted Rand Index (ARI) analysis was performed to quantify the similarity between the different k-means clustering solutions and to assess whether higher-resolution clusterings primarily represented refinements of broader pathway activity states or introduced substantially different sample partitions.
 
 ```{r}
 # Adjusted Rand Index comparisons for THCA k-means solutions
@@ -617,8 +622,8 @@ thca_clusters <- data.frame(
 head(thca_clusters)
 ```
 
-##### Analysis of clusters for different k
-This analysis is done for both k = 2, k = 3 and k = 4 in two parts: 
+##### Analysis of Clusters for different k
+This analysis was done for both k = 2, k = 3 and k = 4 in two parts: 
 
 1. Visualisation of clusters using PCA
 
@@ -713,7 +718,7 @@ The k = 4 solution further subdivided the THCA cohort along PC1, with Cluster 2 
 2. Differences in pathway activity across clusters
 
 For k=2:
-As in the pan-cancer analysis, we identified pathways differentiating the K-means clusters by comparing mean pathway activity between clusters and testing for statistical significance using a Wilcoxon rank-sum test with Benjamini-Hochberg correction. For the k = 2 solution, we visualized the results using a volcano plot and listed the pathways with the largest significant differences in mean pathway score between Cluster 1 and Cluster 2 in a summary table.
+As in the pan-cancer analysis, pathways differentiating the K-means clusters were identified by comparing mean pathway activity between clusters and testing for statistical significance using a Wilcoxon rank-sum test with Benjamini-Hochberg correction. For the k = 2 solution, results were visualized using a volcano plot, and the pathways with the largest significant differences in mean pathway score between Cluster 1 and Cluster 2 were listed in a summary table.
 
 ```{r, fig.width=10, fig.height=6}
 # Volcano plot for THCA k = 2 (Cluster 2 vs Cluster 1)
@@ -841,29 +846,29 @@ range(volcano_k2_thca$adj_p_value)
 Of the 611 tested pathways, 610 showed significantly higher activity in Cluster 1, while only a single pathway was significantly higher in Cluster 2, confirming the broadly opposite pathway activity profiles observed for the two clusters in the hierarchical clustering heatmap, where one cluster showed predominantly elevated and the other predominantly reduced pathway activity overall.
 
 ```{r fig.width=10, fig.height=6}
-# Identify the top pathways with the largest significant differences (by absolute logFC)
-
+# Top 10 pathways from Cluster 1 (by absolute logFC)
 top_pathways_k2_thca <- volcano_k2_thca %>%
-  # keep only statistically significant pathways (excludes "Not significant")
-  filter(pathway_direction != "Not significant") %>%
-  # sort by absolute logFC, largest differences first, regardless of direction
+  filter(pathway_direction == "Higher in Cluster 1") %>%
   arrange(desc(abs(logFC))) %>%
-  # keep only the top 10 pathways with the strongest differences
-  slice_head(n = 10) %>%
-  # round values for cleaner display in the table
+  slice_head(n = 10)
+
+# the single significant pathway higher in Cluster 2 (always included)
+top_pathway_k2_cluster2 <- volcano_k2_thca %>%
+  filter(pathway_direction == "Higher in Cluster 2")
+
+# combine both, format, and select relevant columns
+top_pathways_k2_thca <- bind_rows(top_pathways_k2_thca, top_pathway_k2_cluster2) %>%
   mutate(
     logFC = round(logFC, 3),
-    # use scientific notation, since these values are extremely small (e.g. 1e-58)
     adj_p_value = formatC(adj_p_value, format = "e", digits = 2)
   ) %>%
-  # keep only columns relevant for the table, including direction
   select(pathway, logFC, adj_p_value, pathway_direction)
 
 # render as a styled HTML table
 top_pathways_k2_thca %>%
   kable(
     col.names = c("Pathway", "logFC", "Adj. p-value", "Direction"),
-    caption = "Top 10 pathways differentiating THCA K-Means clusters (k = 2)"
+    caption = "Top 10 pathways higher in Cluster 1 and the single pathway higher in Cluster 2 (THCA K-Means clusters, k = 2)"
   ) %>%
   kable_styling(
     bootstrap_options = c("striped", "hover", "condensed"),
@@ -871,10 +876,10 @@ top_pathways_k2_thca %>%
   )
 ```
 
-While two of the top pathways related to MAPK signaling regulation, the elevated TCA cycle/PDH complex activity observed in the same cluster does not align straightforwardly with the metabolic phenotypes typically associated with BRAF-like (glycolytic) or RAS-like (OXPHOS-high) papillary thyroid carcinoma, suggesting that the k = 2 clustering may capture a source of variation that is not fully explained by the BRAF-like/RAS-like axis alone.
+Notably, the single pathway elevated in Cluster 2, WP_OXIDATIVE_PHOSPHORYLATION, together with the elevated MAPK activity in Cluster 1, lends some support to a BRAF-like/RAS-like interpretation of the k = 2 clustering, consistent with the higher OXPHOS activity reported for RAS-like tumors. However, the concurrent elevation of TCA cycle activity in Cluster 1 does not fully align with this framework, suggesting the clustering reflects a related but not fully equivalent axis of variation.
 
 For k=3: 
-As in the pan-cancer analysis, we calculated mean pathway activities for each cluster. We visualized the resulting cluster-level pathway profiles using a heatmap to identify pathways contributing to the observed cluster structure and to characterize potential THCA-specific pathway activity states.
+As in the pan-cancer analysis, mean pathway activities were calculated for each cluster. The resulting cluster-level pathway profiles were visualized using a heatmap to identify pathways contributing to the observed cluster structure and to characterize potential THCA-specific pathway activity states.
 
 ```{r}
 # Mean pathway scores per THCA K-Means cluster k = 3
@@ -922,7 +927,7 @@ pheatmap(
 The k = 3 heatmap shows a clear pathway activity gradient across the THCA clusters. Cluster 3 displays the highest relative pathway activity across most pathways, Cluster 2 shows the lowest activity, and Cluster 1 represents an intermediate state. This supports the PCA result, where the three clusters were arranged along a continuum rather than forming completely separate groups.
 
 For k=4:
-To characterize the biological differences between the THCA k = 4 clusters, we performed a differential pathway analysis. We combined pathway activity scores with the corresponding k-means cluster assignments and compared each cluster against all remaining THCA samples. For each pathway, we quantified differences in activity as mean pathway activity differences and assessed statistical significance using the Wilcoxon rank-sum test, correcting for multiple testing using the Benjamini-Hochberg procedure.
+To characterize the biological differences between the THCA k = 4 clusters, a differential pathway analysis was performed. Pathway activity scores were combined with the corresponding k-means cluster assignments, and each cluster was compared against all remaining THCA samples. For each pathway, differences in activity were quantified as mean pathway activity differences, and statistical significance was assessed using the Wilcoxon rank-sum test, with correction for multiple testing using the Benjamini-Hochberg procedure.
 
 ```{r}
 # Differential pathway analysis for THCA k = 4
@@ -1023,7 +1028,7 @@ diff_results_thca_k4[
 ][1:20, ]
 ```
 
-For an overview of the differential pathway analysis across all THCA k = 4 clusters, we visualized the most significant cluster-associated pathways in a dot plot. Color indicates the direction and magnitude of pathway activity differences, while dot size reflects statistical significance after multiple testing correction.
+For an overview of the differential pathway analysis across all THCA k = 4 clusters, the most significant cluster-associated pathways were visualized in a dot plot. Color indicates the direction and magnitude of pathway activity differences, while dot size reflects statistical significance after multiple testing correction.
 
 ```{r fig.width=10, fig.height=6}
 # Dot plot of differential pathways
@@ -1194,3 +1199,1330 @@ volcano_plot_thca_cluster3
 ```
 
 Clusters 2 and 3 showed near-opposite pathway activity patterns: nearly all tested pathways were significantly reduced in Cluster 2 (negative logFC) but significantly elevated in Cluster 3 (positive logFC) relative to the remaining samples. This mirrors the broadly opposite pathway activity profiles observed between the two major clusters in the k = 2 solution, suggesting that Clusters 2 and 3 represent the most extreme ends of the same underlying global activity gradient identified at k = 2.
+
+#### Leiden Clustering
+
+To complement hierarchical clustering and K-means clustering, Leiden clustering was applied to identify communities of samples based on their similarity in pathway activity profiles. Unlike K-means, which requires a predefined number of clusters, Leiden clustering detects groups directly from a graph representation of the data and can therefore reveal more complex structures within the THCA cohort.
+
+##### PCA Preparation & K-nearest-neighbor (KNN) Graph
+
+First, a k-nearest neighbour (KNN) graph was constructed using the PCA coordinates. In this graph, each sample is connected to its nearest neighbours in pathway activity space. The graph serves as the input for Leiden clustering.
+
+```{r}
+# PCA input
+
+# Calculate explained variance for THCA PCA
+thca_variance_explained <- thca_pca$sdev^2 / sum(thca_pca$sdev^2)
+
+# Calculate cumulative explained variance
+thca_cumulative_variance <- cumsum(thca_variance_explained)
+
+# Check how much variance is explained by the first 20 PCs
+thca_cumulative_variance_20 <- thca_cumulative_variance[20]
+
+thca_cumulative_variance_20
+
+# Use the first 20 principal components
+thca_pcs_for_leiden <- thca_pca$x[, 1:20]
+
+# Check dimensions
+dim(thca_pcs_for_leiden)
+```
+
+The first 20 PCs explain 94% of variance which is why they will be used in further analyses. 
+
+```{r}
+# Construct THCA KNN graph
+
+# find the 20 nearest neighbours for each THCA sample (based on PCA coordinates)
+thca_knn <- get.knn(
+  thca_pcs_for_leiden,
+  k = 20
+)
+
+# initialize empty edge list (will hold sample-neighbour pairs)
+thca_edges <- matrix(
+  ncol = 2,
+  nrow = 0
+)
+
+# loop over each sample to build its edges to its k nearest neighbours
+for (i in 1:nrow(thca_knn$nn.index)) {
+
+  # indices of the 20 nearest neighbours for sample i
+  thca_neighbours <- thca_knn$nn.index[i, ]
+
+  # create edges connecting sample i to each of its neighbours
+  thca_new_edges <- cbind(
+    rep(i, length(thca_neighbours)),
+    thca_neighbours
+  )
+
+  # append these edges to the overall edge list
+  thca_edges <- rbind(
+    thca_edges,
+    thca_new_edges
+  )
+}
+
+# build an undirected graph from the edge list (samples = nodes, KNN links = edges)
+thca_graph <- graph_from_edgelist(
+  thca_edges,
+  directed = FALSE
+)
+# Check graph
+#thca_graph
+```
+
+##### Performing Leiden Clustering
+Leiden clustering was performed on the KNN graph to identify groups of samples with similar pathway activity patterns. Several resolution values were tested to evaluate how the number of detected clusters changes. Lower resolutions produce fewer, larger clusters, whereas higher resolutions result in more, smaller clusters.
+
+```{r}
+# Test different Leiden resolutions for THCA
+
+# set seed for reproducible clustering across all resolutions tested
+set.seed(123)
+
+# range of resolution values to test (lower = fewer/larger clusters, higher = more/smaller clusters)
+thca_resolutions <- c(0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1)
+
+# empty vector to store the resulting number of clusters per resolution
+thca_cluster_numbers <- c()
+
+# loop over each resolution value
+for (res in thca_resolutions) {
+
+  # run Leiden clustering on the THCA KNN graph at this resolution
+  thca_leiden_tmp <- cluster_leiden(
+    thca_graph,
+    resolution = res
+  )
+
+  # store the number of distinct clusters found at this resolution
+  thca_cluster_numbers <- c(
+    thca_cluster_numbers,
+    length(unique(thca_leiden_tmp$membership))
+  )
+}
+
+# combine resolutions and corresponding cluster counts into a summary table
+thca_resolution_table <- data.frame(
+  resolution = thca_resolutions,
+  number_of_clusters = thca_cluster_numbers
+)
+
+thca_resolution_table
+```
+
+```{r}
+# Compare cluster assignments at resolution 0.01 vs 0.02
+leiden_001 <- cluster_leiden(thca_graph, resolution = 0.01)
+leiden_002 <- cluster_leiden(thca_graph, resolution = 0.02)
+
+adjustedRandIndex(leiden_001$membership, leiden_002$membership)
+```
+Different resolution values were tested for Leiden clustering, ranging from 0.01 to 1.00. Both resolution 0.01 and 0.02 produced two clusters, with an Adjusted Rand Index of 0.751 between the two partitions, indicating a moderately high but not complete agreement in sample assignment. Resolution 0.01 was selected as the lower, more conservative value within this range, consistent with the optimal k = 2 solution identified by silhouette analysis for K-means. Higher resolution values resulted in substantially increased fragmentation (up to 93 clusters at resolution = 1.00), which was not considered biologically interpretable for this dataset.
+
+```{r}
+# Perform Leiden clustering on the THCA KNN graph
+
+# set seed for reproducible clustering
+set.seed(123)
+
+# run Leiden community detection on the KNN graph
+# resolution controls cluster granularity (lower = fewer, larger clusters)
+thca_leiden <- cluster_leiden(
+  thca_graph,
+  resolution = 0.01
+)
+
+# number of distinct clusters found
+length(unique(thca_leiden$membership))
+
+# cluster sizes, sorted from largest to smallest
+sort(table(thca_leiden$membership), decreasing = TRUE)
+```
+
+##### Visualisation using PCA
+To assess cluster separation, Leiden cluster assignments were projected onto the PCA space. This allows direct comparison with the K-means clustering results.
+
+```{r}
+# Add Leiden cluster assignments to PCA dataframe
+
+thca_pca_df$leiden_cluster <- factor(
+  thca_leiden$membership
+)
+
+# Check
+table(thca_pca_df$leiden_cluster)
+```
+
+```{r fig.width=10, fig.height=6}
+# colors for the Leiden clusters from project palette
+leiden_colors <- c(col_dark_teal, col_dark_red)
+
+plot(thca_pca$x[,1],
+     thca_pca$x[,2],
+     col = adjustcolor(leiden_colors[as.numeric(thca_pca_df$leiden_cluster)], alpha.f = 0.7), # color points by Leiden cluster
+     pch = 16,
+     cex = 0.7, #Punktgröße
+     xlab = "PC1",
+     ylab = "PC2",
+     main = "PCA coloured by Leiden clusters")
+
+# add legend with cluster labels and matching colors
+legend("topright",
+       legend = paste("Cluster", levels(thca_pca_df$leiden_cluster)),
+       col = leiden_colors,
+       pch = 16,
+       cex = 0.8)
+```
+
+Leiden clustering reproduced the two-cluster structure observed with K-means. The separation occurs mainly along PC1, while partial overlap between clusters suggests gradual rather than discrete biological differences.
+
+##### Analysis of Leiden Clustering
+For biological interpretation, the mean pathway activity of each Leiden cluster was calculated. These average pathway profiles were subsequently used to compare clusters and identify pathways driving cluster differences.
+
+First, Leiden clustering was compared to k-means.
+
+```{r}
+# Adjusted Rand Index (ARI) between THCA Leiden clustering and k-means
+
+
+# Leiden vs k = 2
+ari_thca_k2 <- adjustedRandIndex(
+  thca_leiden$membership,
+  kmeans_thca_2$cluster
+)
+
+# Leiden vs k = 3
+ari_thca_k3 <- adjustedRandIndex(
+  thca_leiden$membership,
+  kmeans_thca_3$cluster
+)
+
+# Leiden vs k = 4
+ari_thca_k4 <- adjustedRandIndex(
+  thca_leiden$membership,
+  kmeans_thca_4$cluster
+)
+
+# Summary table
+data.frame(
+  comparison = c(
+    "Leiden vs k=2",
+    "Leiden vs k=3",
+    "Leiden vs k=4"
+  ),
+  ARI = c(
+    ari_thca_k2,
+    ari_thca_k3,
+    ari_thca_k4
+  )
+)
+```
+
+Comparison with K-means revealed only weak agreement between the Leiden k = 2 partition and the K-means k = 2 solution (ARI = 0.21), whereas Leiden clustering aligned considerably better with the higher-resolution K-means solutions at k = 3 (ARI = 0.65) and k = 4 (ARI = 0.63), suggesting that the Leiden algorithm captured a finer substructure more comparable to these solutions than to the coarse two-cluster partition.
+
+These relationships were then visualized using stack barplots.
+
+```{r fig.width=10, fig.height=6}
+# Compare Leiden clusters with K-means clusters using stacked barplots
+
+# k = 2
+df_thca_k2 <- as.data.frame(table(
+  leiden_cluster = thca_leiden$membership,
+  kmeans_cluster = kmeans_thca_2$cluster
+)) %>%
+  group_by(leiden_cluster) %>%
+  mutate(percent = Freq / sum(Freq) * 100) %>%
+  ungroup() %>%
+  mutate(kmeans_cluster = factor(kmeans_cluster))
+
+# k = 3
+df_thca_k3 <- as.data.frame(table(
+  leiden_cluster = thca_leiden$membership,
+  kmeans_cluster = kmeans_thca_3$cluster
+)) %>%
+  group_by(leiden_cluster) %>%
+  mutate(percent = Freq / sum(Freq) * 100) %>%
+  ungroup() %>%
+  mutate(kmeans_cluster = factor(kmeans_cluster))
+
+# k = 4
+df_thca_k4 <- as.data.frame(table(
+  leiden_cluster = thca_leiden$membership,
+  kmeans_cluster = kmeans_thca_4$cluster
+)) %>%
+  group_by(leiden_cluster) %>%
+  mutate(percent = Freq / sum(Freq) * 100) %>%
+  ungroup() %>%
+  mutate(kmeans_cluster = factor(kmeans_cluster))
+
+# Leiden clusters vs. histological type
+df_thca_histo <- data.frame(
+  sample = rownames(thca_kmeans_data),
+  leiden_cluster = factor(thca_leiden$membership),
+  histological_type = histological_types
+) %>%
+  count(leiden_cluster, histological_type) %>%
+  group_by(leiden_cluster) %>%
+  mutate(percent = n / sum(n) * 100) %>%
+  ungroup()
+
+# Plots
+
+p_thca_k2 <- ggplot(
+  df_thca_k2,
+  aes(x = factor(leiden_cluster), y = percent, fill = kmeans_cluster)
+) +
+  geom_bar(stat = "identity") +
+  scale_fill_manual(values = project_pal(2)) +
+  theme_bw() +
+  labs(
+    title = "Leiden vs. k-means (k = 2)",
+    x     = "Leiden cluster",
+    y     = "Percentage (%)",
+    fill  = "k-means cluster"
+  ) +
+  theme(
+    plot.title  = element_text(hjust = 0.5),
+    axis.text.x = element_text(size = 9, angle = 45, hjust = 1),
+    axis.text.y = element_text(size = 9)
+  )
+
+p_thca_k3 <- ggplot(
+  df_thca_k3,
+  aes(x = factor(leiden_cluster), y = percent, fill = kmeans_cluster)
+) +
+  geom_bar(stat = "identity") +
+  scale_fill_manual(values = project_pal(3)) +
+  theme_bw() +
+  labs(
+    title = "Leiden vs. k-means (k = 3)",
+    x     = "Leiden cluster",
+    y     = "Percentage (%)",
+    fill  = "k-means cluster"
+  ) +
+  theme(
+    plot.title  = element_text(hjust = 0.5),
+    axis.text.x = element_text(size = 9, angle = 45, hjust = 1),
+    axis.text.y = element_text(size = 9)
+  )
+
+p_thca_k4 <- ggplot(
+  df_thca_k4,
+  aes(x = factor(leiden_cluster), y = percent, fill = kmeans_cluster)
+) +
+  geom_bar(stat = "identity") +
+  scale_fill_manual(values = project_pal(4)) +
+  theme_bw() +
+  labs(
+    title = "Leiden vs. k-means (k = 4)",
+    x     = "Leiden cluster",
+    y     = "Percentage (%)",
+    fill  = "k-means cluster"
+  ) +
+  theme(
+    plot.title  = element_text(hjust = 0.5),
+    axis.text.x = element_text(size = 9, angle = 45, hjust = 1),
+    axis.text.y = element_text(size = 9)
+  )
+
+p_thca_histo <- ggplot(
+  df_thca_histo,
+  aes(x = factor(leiden_cluster), y = percent, fill = histological_type)
+) +
+  geom_bar(stat = "identity") +
+  scale_fill_manual(values = project_pal(4)) +
+  theme_bw() +
+  labs(
+    title = "Leiden clusters vs. histological type",
+    x     = "Leiden cluster",
+    y     = "Percentage (%)",
+    fill  = "Histological type"
+  ) +
+  theme(
+    plot.title      = element_text(hjust = 0.5),
+    axis.text.x     = element_text(size = 9, angle = 45, hjust = 1),
+    axis.text.y     = element_text(size = 9),
+    legend.text     = element_text(size = 7),
+    legend.key.size = unit(0.4, "cm")
+  )
+
+# Display all four
+p_thca_k2
+p_thca_k3
+p_thca_k4
+p_thca_histo
+```
+
+The stacked bar plots revealed that one Leiden cluster closely corresponded to a single K-means cluster at both k = 3 and k = 4 (predominantly K-means cluster 3 and 4, respectively), consistent with the relatively high ARI values observed for these comparisons. In contrast, the remaining Leiden cluster comprised a mixture of the other K-means clusters, suggesting that Leiden clustering identified one robust, well-separated subgroup while treating the remaining samples as a single broader cluster. Histological type distribution was similar across both Leiden clusters, indicating no clear association between Leiden cluster membership and histological subtype.
+
+As in the K-means analysis, pathways differentiating the Leiden clusters were identified by comparing mean pathway activity between clusters and testing for statistical significance using a Wilcoxon rank-sum test with Benjamini-Hochberg correction. Results were visualized using a volcano plot, and the pathways with the largest significant differences in mean pathway score between Leiden Cluster 1 and Cluster 2 were listed in a summary table.
+
+```{r fig.width=10, fig.height=6}
+# Volcano plot for THCA Leiden clustering (Cluster 2 vs Cluster 1)
+
+# combine pathway score matrix with Leiden cluster assignment per sample
+cluster_scores_leiden_thca <- as.data.frame(thca_kmeans_data)
+cluster_scores_leiden_thca$cluster <- factor(thca_leiden$membership)
+
+# get all pathway column names, excluding the "cluster" column
+pathway_names_thca_leiden <- colnames(cluster_scores_leiden_thca)[
+  colnames(cluster_scores_leiden_thca) != "cluster"
+]
+
+# empty table to collect logFC and p-value per pathway
+volcano_leiden_thca <- data.frame()
+
+# loop through each pathway and test for cluster differences
+for (pathway in pathway_names_thca_leiden) {
+
+  # extract this pathway's scores for all samples
+  values <- cluster_scores_leiden_thca[[pathway]]
+
+  # split scores by cluster membership
+  values_cluster1 <- values[cluster_scores_leiden_thca$cluster == "1"]
+  values_cluster2 <- values[cluster_scores_leiden_thca$cluster == "2"]
+
+  # compute mean pathway score per cluster
+  mean_cluster1 <- mean(values_cluster1, na.rm = TRUE)
+  mean_cluster2 <- mean(values_cluster2, na.rm = TRUE)
+
+  # logFC: direction and magnitude of difference (positive = higher in Cluster 2)
+  logFC <- mean_cluster2 - mean_cluster1
+
+  # Wilcoxon rank-sum test: non-parametric test for difference between clusters
+  p_val <- wilcox.test(
+    values_cluster2,
+    values_cluster1
+  )$p.value
+
+  # append results for this pathway to the results table
+  volcano_leiden_thca <- rbind(
+    volcano_leiden_thca,
+    data.frame(
+      pathway = pathway,
+      logFC = logFC,
+      p_value = p_val
+    )
+  )
+}
+
+# correct p-values for multiple testing (one test per pathway) using Benjamini-Hochberg
+volcano_leiden_thca$adj_p_value <- p.adjust(
+  volcano_leiden_thca$p_value,
+  method = "BH"
+)
+
+# add columns needed for plotting
+volcano_leiden_thca <- volcano_leiden_thca %>%
+  mutate(
+    # transform p-value: smaller p-value -> larger value -> higher on y-axis
+    neg_log10_adj_p = -log10(adj_p_value),
+    # cap extremely small p-values (e.g. p = 0) so the y-axis stays readable
+    neg_log10_adj_p_capped = pmin(neg_log10_adj_p, 100),
+    # classify each pathway by significance and direction of difference
+    pathway_direction = case_when(
+      adj_p_value >= 0.05 ~ "Not significant",
+      logFC > 0 ~ "Higher in Cluster 2",
+      logFC < 0 ~ "Higher in Cluster 1"
+    )
+  )
+
+# build the volcano plot
+volcano_plot_leiden_thca <- ggplot(
+  volcano_leiden_thca,
+  aes(
+    x = logFC,
+    y = neg_log10_adj_p_capped,
+    color = pathway_direction
+  )
+) +
+  # one point per pathway
+  geom_point(alpha = 1, size = 2) +
+  # color points by direction/significance (same colors as pan-cancer plot)
+  scale_color_manual(
+    values = c(
+      "Higher in Cluster 1" = "#2166ac",
+      "Higher in Cluster 2" = "#b2182b",
+      "Not significant" = "grey70"
+    )
+  ) +
+  # reference line: no difference between clusters (logFC = 0)
+  geom_vline(xintercept = 0, linetype = "dashed") +
+  # reference line: significance threshold (adj. p-value = 0.05)
+  geom_hline(yintercept = -log10(0.05), linetype = 2) +
+  theme_bw() +
+  labs(
+    title = "Volcano plot: THCA Leiden clusters",
+    x = "Mean pathway activity difference (Cluster 2 - Cluster 1)",
+    y = "-log10 adjusted p-value (capped at 100)",
+    color = "Pathway activity"
+  ) +
+  # center the plot title
+  theme(plot.title = element_text(hjust = 0.5))
+
+volcano_plot_leiden_thca
+```
+
+Similar to the K-means k = 2 solution, the Leiden clustering volcano plot revealed a strongly asymmetric pattern, with the vast majority of pathways showing significantly higher activity in Cluster 1 and only a single pathway significantly higher in Cluster 2, further supporting the presence of a dominant, broadly elevated versus broadly reduced pathway activity axis within the THCA cohort.
+
+```{r}
+# check how many pathways fall into each category
+table(volcano_leiden_thca$pathway_direction)
+
+# check the range of adjusted p-values
+range(volcano_leiden_thca$adj_p_value)
+```
+Of the 611 tested pathways, 610 showed significantly higher activity in Cluster 1, while only a single pathway was significantly higher in Cluster 2, confirming the broadly opposite pathway activity profiles also observed for the K-means k = 2 solution and the hierarchical clustering heatmap, where one cluster showed predominantly elevated and the other predominantly reduced pathway activity overall.
+
+```{r fig.width=10, fig.height=6}
+# Top 10 pathways from Cluster 1 (by absolute logFC)
+top_pathways_leiden_thca <- volcano_leiden_thca %>%
+  filter(pathway_direction == "Higher in Cluster 1") %>%
+  arrange(desc(abs(logFC))) %>%
+  slice_head(n = 10)
+
+# the single significant pathway higher in Cluster 2 (always included)
+top_pathway_cluster2 <- volcano_leiden_thca %>%
+  filter(pathway_direction == "Higher in Cluster 2")
+
+# combine both, format, and select relevant columns
+top_pathways_leiden_thca <- bind_rows(top_pathways_leiden_thca, top_pathway_cluster2) %>%
+  mutate(
+    logFC = round(logFC, 3),
+    adj_p_value = formatC(adj_p_value, format = "e", digits = 2)
+  ) %>%
+  select(pathway, logFC, adj_p_value, pathway_direction)
+
+# render as a styled HTML table
+top_pathways_leiden_thca %>%
+  kable(
+    col.names = c("Pathway", "logFC", "Adj. p-value", "Direction"),
+    caption = "Top 10 pathways higher in Cluster 1 and the single pathway higher in Cluster 2 (THCA Leiden clusters)"
+  ) %>%
+  kable_styling(
+    bootstrap_options = c("striped", "hover", "condensed"),
+    full_width = FALSE
+  )
+```
+
+The pathways differentiating the Leiden clusters showed substantial overlap with those identified for the K-means k = 2 solution, including the same single pathway elevated in the smaller cluster (WP_OXIDATIVE_PHOSPHORYLATION). This convergence across two independent clustering methods, despite their only moderate agreement in sample assignment (ARI = 0.21), further supports the presence of a robust, dominant pathway activity axis in the THCA cohort, broadly consistent with the BRAF-like/RAS-like distinction discussed above.
+
+#### Clustering Summary
+
+To summarize the overall clustering structure, a final heatmap of pathway activity scores was generated, annotated with all clustering solutions (K-means k = 2, 3, 4 and Leiden clustering) alongside histological type, allowing direct visual comparison of how the different clustering approaches relate to one another and to the original sample structure.
+
+```{r fig.width=15, fig.height=10}
+# Build summary annotation data frame with all clustering solutions + histological type
+
+summary_annotation_df <- data.frame(
+  Histological_Type = histological_types,    # original histological subtype
+  KMeans_k2 = factor(kmeans_thca_2$cluster),  # K-means k=2 cluster assignment
+  KMeans_k3 = factor(kmeans_thca_3$cluster),  # K-means k=3 cluster assignment
+  KMeans_k4 = factor(kmeans_thca_4$cluster),  # K-means k=4 cluster assignment
+  Leiden = factor(thca_leiden$membership)     # Leiden cluster assignment
+)
+
+# set rownames to match sample IDs (required for heatmap annotation)
+rownames(summary_annotation_df) <- rownames(thca_heatmap)
+
+# Generate summary heatmap with all clustering solutions as row annotations
+pheatmap(
+  thca_heatmap,
+  annotation_row = summary_annotation_df,
+  scale = "column",                       # z-score each pathway across samples
+  clustering_distance_rows = "euclidean", # distance metric for clustering samples
+  clustering_distance_cols = "euclidean", # distance metric for clustering pathways
+  clustering_method = "average",          # average linkage clustering
+  show_rownames = FALSE,                  # hide sample IDs
+  show_colnames = FALSE,                  # hide pathway names
+  color = heatmap_colors,                 # dark teal -> white -> salmon gradient
+  main = "THCA samples clustered by pathway activity, annotated with all clustering solutions"
+)
+```
+
+Despite their only moderate agreement at the sample level (ARI = 0.21), both K-means (k = 2) and Leiden clustering identified nearly the same primary split in the heatmap, with the cluster boundary closely matching the transition between the elevated (salmon) and reduced (teal) pathway activity blocks. This indicates that both methods independently captured the same dominant pathway activity axis, even though their precise sample-level assignments differed, likely reflecting ambiguous classification of samples near the boundary between the two activity states.
+
+### Pathway Analysis across Histological THCA Subtypes
+
+To complement the unsupervised clustering analyses, pathway activity was directly compared across the histological subtypes annotated for the THCA cohort. For each histological subtype, pathway activity scores were compared between samples of that subtype and all remaining samples, allowing the identification of pathways characteristic of specific histological groups, independent of the data-driven clustering solutions described above.
+
+```{r}
+# Helper function: retrieve the pathways with the strongest loadings on a given PC,
+# ranked by absolute loading value (most influential pathways first)
+get_PC_loadings <- function(PC) {
+  loadings <- data.frame(
+    Pathway = rownames(thca_pca$rotation),
+    Loading = thca_pca$rotation[, PC]
+  )
+  loadings <- loadings[
+    order(abs(loadings$Loading),
+          decreasing = TRUE),
+  ]
+  return(loadings)
+}
+```
+
+```{r}
+# Function to test pathway activity differences for a given histological subtype
+# (subtype vs. all other samples), analogous to the one-vs-rest cluster comparisons
+create_pathways_data <- function(thca_subtype) {
+
+  # define binary grouping: selected histological subtype vs. all other samples
+  group <- factor(
+    ifelse(
+      histological_types == thca_subtype,
+      thca_subtype,
+      "Other"
+    )
+  )
+
+  # test each pathway individually using a linear model and ANOVA
+  results <- data.frame()
+  for (pathway in colnames(pathway_scores_thca)) {
+    model <- lm(pathway_scores_thca[, pathway] ~ group)
+    a <- anova(model)
+    results <- rbind(
+      results,
+      data.frame(
+        Pathway = pathway,
+        # logFC: mean difference between the subtype and all other samples
+        logFC =
+          mean(pathway_scores_thca[group == thca_subtype, pathway]) -
+          mean(pathway_scores_thca[group == "Other", pathway]),
+        p_value = a[1, "Pr(>F)"]
+      )
+    )
+  }
+
+  # correct p-values for multiple testing across all pathways
+  results$FDR <- p.adjust(
+    results$p_value,
+    method = "BH"
+  )
+
+  # sort pathways by adjusted significance (most significant first)
+  results <- results[order(results$FDR), ]
+
+  return(results)
+}
+```
+
+```{r}
+# Function to extract the top candidate pathways: significant AND with the largest effect size
+get_pathways_data <- function() {
+
+  # significant pathways with meaningful effect size
+  # (sorts all pathways by absolute logFC, then filters to p < 0.05, keeps top 50)
+  candidate_pathways <- head(
+    results[
+      order(abs(results$logFC), decreasing = TRUE),
+      c("Pathway", "logFC", "p_value")
+    ][results$p_value[order(abs(results$logFC), decreasing = TRUE)] < 0.05, ],
+    50
+  )
+
+  # sort by effect size (largest absolute logFC first)
+  candidate_pathways <- candidate_pathways[
+    order(abs(candidate_pathways$logFC),
+          decreasing = TRUE),
+  ]
+
+  return(candidate_pathways)
+}
+```
+
+```{r}
+# Function to create a volcano plot for a histological subtype vs. rest,
+# additionally highlighting the pathways most strongly associated with a given PC
+
+get_vulcano_plot <- function(thca_subtype, PC){
+
+  # get pathways with the top 10 positive and top 10 negative loadings on the chosen PC
+  pc_loadings <- get_PC_loadings(PC)
+  highlight_pathways <- c(
+    head(pc_loadings$Pathway[order(pc_loadings$Loading,
+                                   decreasing = TRUE)], 10),
+    head(pc_loadings$Pathway[order(pc_loadings$Loading)], 10)
+  )
+
+  # flag whether each pathway is among the top PC-associated pathways
+  results$Highlight <- results$Pathway %in% highlight_pathways
+
+  # classify each pathway by significance and direction of effect
+  results$Direction <- ifelse(
+    results$p_value < 0.05 & results$logFC > 0,
+    "Up",
+    ifelse(
+      results$p_value < 0.05 & results$logFC < 0,
+      "Down",
+      "NS"
+    )
+  )
+
+  # build the volcano plot
+  plot <- ggplot(
+    results,
+    aes(
+      x = logFC,
+      y = -log10(p_value)
+    )
+  ) +
+    # standard volcano coloring by direction/significance
+    geom_point(
+    aes(color = Direction),
+    alpha = 1
+  )+
+    # outline the PC-highlighted pathways with a black border, on top of the colored points
+    geom_point(
+      data = subset(results, Highlight),
+      shape = 21,
+      fill = NA,
+      color = "black",
+      stroke = 1.2,
+      size = 3
+    ) +
+   scale_color_manual(
+    name = "Differential activity",
+    values = c(
+      "Up" = "#b2182b",
+      "Down" = "#2166ac",
+      "NS" = "grey70"
+    )
+  ) +
+    theme_minimal() +
+    labs(
+      x = "Effect size",
+      y = "-log10(p-value)",
+      title = paste(thca_subtype, "vs Rest pathway analysis")
+    ) +
+    geom_vline(
+      xintercept = 0,
+      linetype = 2
+    ) +
+    geom_hline(
+      yintercept = -log10(0.05),
+      linetype = 2
+    )
+
+  return(plot)
+}
+```
+
+```{r}
+# Run the histological subtype vs. rest pathway analysis for every subtype,
+# storing the resulting top candidate pathways in a named list (one entry per subtype)
+candidate_pathways <- list()
+for (i in levels(histological_types)) {
+  results <- create_pathways_data(i)
+  #plot <- get_vulcano_plot(i)
+  #print(plot)
+  candidate_pathways[[i]] <- get_pathways_data()
+}
+```
+
+```{r}
+# Function to build a summary table of the top 10 positively and top 10
+# negatively associated pathways for a given histological subtype
+get_top_pathway_table <- function(thca_subtype) {
+
+  # retrieve the candidate pathways previously computed for this subtype
+  df <- candidate_pathways[[thca_subtype]]
+
+  # combine top 10 positive (highest logFC) and top 10 negative (lowest logFC)
+  # pathways side by side, with their effect size and p-value
+  top_pathway_table <- data.frame(
+    Positive_Pathway =
+      df$Pathway[order(df$logFC, decreasing = TRUE)][1:10],
+    Positive_Effect_Size =
+      round(
+        df$logFC[order(df$logFC, decreasing = TRUE)][1:10],
+        3
+      ),
+    Positive_p_value =
+      signif(
+        df$p_value[order(df$logFC, decreasing = TRUE)][1:10],
+        3
+      ),
+    Negative_Pathway =
+      df$Pathway[order(df$logFC)][1:10],
+    Negative_Effect_Size =
+      round(
+        df$logFC[order(df$logFC)][1:10],
+        3
+      ),
+    Negative_p_value =
+      signif(
+        df$p_value[order(df$logFC)][1:10],
+        3
+      )
+  )
+
+  return(top_pathway_table)
+}
+```
+
+```{r}
+# Function to find pathways that are both:
+# (1) among the top differential pathways for a histological subtype (volcano analysis), and
+# (2) among the top loading pathways for a given PC (PCA analysis)
+# This identifies pathways supported by both independent analyses
+
+get_pathway_intersection <- function(thca_subtype, PC) {
+
+  # top 25 positive and top 25 negative pathways from the volcano/differential analysis
+  volcano_all <- c(
+    head(
+      candidate_pathways[[thca_subtype]]$Pathway[
+        order(
+          candidate_pathways[[thca_subtype]]$logFC,
+          decreasing = TRUE
+        )
+      ],
+      25
+    ),
+    head(
+      candidate_pathways[[thca_subtype]]$Pathway[
+        order(
+          candidate_pathways[[thca_subtype]]$logFC
+        )
+      ],
+      25
+    )
+  )
+
+  # top 25 positive and top 25 negative loading pathways for the chosen PC
+  pc_loadings <- get_PC_loadings(PC)
+  pc_all <- c(
+    head(
+      pc_loadings$Pathway[
+        order(
+          pc_loadings$Loading,
+          decreasing = TRUE
+        )
+      ],
+      25
+    ),
+    head(
+      pc_loadings$Pathway[
+        order(
+          pc_loadings$Loading
+        )
+      ],
+      25
+    )
+  )
+
+  # pathways appearing in both the volcano and PC top lists
+  intersection <- intersect(
+    volcano_all,
+    pc_all
+  )
+
+  return(intersection)
+}
+```
+
+First, the analysis on the three histological subtypes of THCA, beginning with Classical was performed:
+
+```{r fig.width=10, fig.height=4}
+results <- create_pathways_data("Thyroid Papillary Carcinoma - Classical/usual")
+get_vulcano_plot("Thyroid Papillary Carcinoma - Classical/usual", 2)
+get_top_pathway_table("Thyroid Papillary Carcinoma - Classical/usual")
+length(get_pathway_intersection("Thyroid Papillary Carcinoma - Classical/usual", 2))
+```
+
+Next, the Follicular subtype was tested:
+
+```{r fig.width=10, fig.height=4}
+results <- create_pathways_data("Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)")
+get_vulcano_plot("Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)", 2)
+get_top_pathway_table("Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)")
+length(get_pathway_intersection("Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)", 2))
+```
+
+Lastly, for the Tall Cell subtypes:
+
+```{r fig.width=10, fig.height=4}
+results <- create_pathways_data("Thyroid Papillary Carcinoma - Tall Cell (>= 50% tall cell features)")
+get_vulcano_plot("Thyroid Papillary Carcinoma - Tall Cell (>= 50% tall cell features)", 9)
+get_top_pathway_table("Thyroid Papillary Carcinoma - Tall Cell (>= 50% tall cell features)")
+length(get_pathway_intersection("Thyroid Papillary Carcinoma - Tall Cell (>= 50% tall cell features)", 9))
+```
+
+Principal components associated with histological subtype were driven by pathways that were independently identified in differential pathway analysis. Although histological subtype was not clearly associated with the unsupervised clustering solutions, direct comparison of histological subtypes against the rest of the cohort revealed pathway activity differences, most strongly for the follicular variant, which showed the largest and most significant effect sizes among the three subtypes tested.
+
+### Logistic Regression: Model classifing THCA Histological Subtypes
+
+To further investigate whether the histological subtypes can be distinguished based on pathway activity, a logistic regression model was built to classify samples as Classical/usual versus all other histological subtypes, using PC2 and PC9 as predictors, the two principal components previously identified as most strongly associated with histological subtype.
+
+#### Model for Classical vs other subtypes using PC2 and PC9
+
+```{r}
+# Model creation
+
+# binary response: TRUE if sample is Classical/usual subtype, FALSE otherwise
+is_classical <- factor(
+  histological_types == "Thyroid Papillary Carcinoma - Classical/usual"
+)
+
+# logistic regression: predict classical subtype membership from PC2 and PC9 scores
+model <- glm(
+  is_classical ~ thca_pca$x[,2] + thca_pca$x[,9],
+  family = binomial
+)
+
+# view model coefficients, significance, and fit statistics
+summary(model)
+```
+
+```{r}
+# Perform Model prediction
+
+# predict probability of belonging to the classical subtype for each sample
+pred_prob <- predict(
+  model,
+  type = "response"
+)
+
+# convert predicted probabilities into class labels using a 0.5 cutoff
+pred_class <- pred_prob > 0.5
+
+# preview predicted probabilities for the first few samples
+head(pred_prob)
+```
+
+```{r}
+# Table of predicted vs actual classes
+table(
+  Predicted = pred_class,
+  Actual = is_classical
+)
+```
+
+```{r fig.width=10, fig.height=4}
+# Calculate AUC
+
+roc_obj <- roc(
+  is_classical,
+  pred_prob
+)
+
+auc(roc_obj)
+
+plot(roc_obj)
+```
+
+
+```{r fig.width=10, fig.height=6}
+# Wald test (like the t test for coefficients for linear regression models)
+
+# observed z statistic for the PC2 coefficient (from the model summary)
+z_obs <- -1.583
+
+# generate a sequence of x values to plot the standard normal distribution
+x <- seq(-4, 4, length.out = 1000)
+
+# plot the standard normal density curve, representing the distribution under H0
+plot(
+  x,
+  dnorm(x),
+  type = "l",
+  lwd = 2,
+  xlab = "z statistic",
+  ylab = "Density",
+  main = "Wald test under H0"
+)
+
+# mark the observed z statistic (and its mirror, for the two-sided test) in red
+abline(v = z_obs, col = "#b2182b", lwd = 2)
+abline(v = -z_obs, col = "#b2182b", lwd = 2)
+
+# add legend showing the observed z value
+legend(
+  "topright",
+  legend = paste("Observed z =", round(z_obs, 2)),
+  col = "#b2182b",
+  lwd = 2
+)
+```
+
+The logistic regression model using PC2 and PC9 showed limited ability to distinguish Classical/usual from other histological subtypes. The Wald test for the PC2 coefficient was not statistically significant (z = -1.58, p ≈ 0.11), and the ROC curve indicated only modest discriminative performance, only slightly better than random classification. The confusion matrix further revealed that the model predicted the majority class (Classical/usual) for most samples, achieving an accuracy only marginally above the baseline rate expected from class imbalance alone (366/512 ≈ 71.5% Classical/usual samples). These results suggest that PC2 and PC9 alone are insufficient to reliably classify histological subtype, consistent with the earlier observation that the unsupervised clustering structure was not strongly driven by histological classification.
+
+#### Models for histological subtypes using most differentiating pathways by effect size
+
+```{r}
+# Extract top differential pathways for each THCA histological subtype
+
+# retrieve the candidate pathway results computed earlier for each subtype
+classical_df <- candidate_pathways[["Thyroid Papillary Carcinoma - Classical/usual"]]
+follicular_df <- candidate_pathways[["Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)"]]
+tall_cell_df <- candidate_pathways[["Thyroid Papillary Carcinoma - Tall Cell (>= 50% tall cell features)"]]
+
+# get pathway names for Classical/usual and subset the corresponding pathway scores
+classical_paths <- classical_df$Pathway
+X_classical <- pathway_scores_thca[,classical_paths]
+
+# get pathway names for Follicular and subset the corresponding pathway scores
+follicular_paths <- follicular_df$Pathway
+X_follicular <- pathway_scores_thca[,follicular_paths]
+
+# get pathway names for Tall Cell and subset the corresponding pathway scores
+tall_cell_paths <- tall_cell_df$Pathway
+X_tall_cell <- pathway_scores_thca[,tall_cell_paths]
+```
+
+To get orthogonal coefficients for the logistic regression model, PCA was performed on the top 50 pathways differentiating classical vs others.
+
+```{r}
+# Run PCA separately on the top differential pathways for each histological subtype
+# (using only the subtype-specific pathway subsets, not the full pathway matrix)
+
+# PCA on top Classical/usual-associated pathways
+pca_model_classical <- prcomp(
+  X_classical,
+  scale. = TRUE
+)
+
+# PCA on top Follicular-associated pathways
+pca_model_follicular <- prcomp(
+  X_follicular,
+  scale. = TRUE
+)
+
+# PCA on top Tall Cell-associated pathways
+pca_model_tall_cell <- prcomp(
+  X_tall_cell,
+  scale. = TRUE
+)
+```
+
+```{r}
+# Function to plot explained variance for the top 10 PCs of a given PCA model,
+# with the PCA object's variable name automatically used as the plot title
+
+get_exp_var <- function(pca_object) {
+
+  # get the variable name of the PCA object passed in, for labeling the plot
+  pca_name <- deparse(substitute(pca_object))
+
+  # calculate proportion of variance explained per PC (eigenvalues / total variance)
+  explained_var_model <- (pca_object$sdev^2) / sum(pca_object$sdev^2)
+
+  # barplot of explained variance for PC1-PC10, with extra y-axis space for labels
+  bp <- barplot(
+    explained_var_model[1:10],
+    names.arg = paste0("PC", 1:10),
+    ylab = "Proportion of Variance Explained",
+    xlab = "Principal Components",
+    main = paste("Explained Variance of First 10 PCs\n", pca_name),
+    ylim = c(0, max(explained_var_model[1:10]) * 1.2)
+  )
+
+  # add percentage labels above each bar
+  text(
+    x = bp,
+    y = explained_var_model[1:10],
+    labels = paste0(round(explained_var_model[1:10] * 100, 1), "%"),
+    pos = 3,
+    cex = 0.8
+  )
+}
+```
+
+```{r}
+# Function to plot cumulative explained variance for the first 20 PCs of a PCA model,
+# with reference lines at 80% and 90% to help decide how many PCs to retain
+
+get_cum_var_exp <- function(pca_object) {
+
+  # get the variable name of the PCA object passed in, for labeling the plot
+  pca_name <- deparse(substitute(pca_object))
+
+  # calculate proportion of variance explained per PC
+  explained_var_model <- (pca_object$sdev^2) / sum(pca_object$sdev^2)
+
+  # calculate cumulative variance explained as more PCs are added
+  cum_var <- cumsum(explained_var_model)
+
+  # plot cumulative variance for the first 20 PCs
+  plot(
+    cum_var[1:20],
+    type = "b",
+    pch = 19,
+    col = col_light_teal,
+    xlab = "Number of PCs",
+    ylab = "Cumulative variance explained",
+    main = paste("Cumulative explained variance\n", pca_name)
+  )
+
+  # add reference lines at 80% and 90% cumulative variance explained
+  abline(h = 0.8, lty = 2)
+  abline(h = 0.9, lty = 2)
+}
+```
+
+```{r fig.width=10, fig.height=6}
+# Cumulative explained variance for each subtype-specific PCA model
+get_cum_var_exp(pca_model_classical)
+get_cum_var_exp(pca_model_follicular)
+get_cum_var_exp(pca_model_tall_cell)
+```
+
+To determine how many principal components to retain for each subtype-specific model, cumulative explained variance was examined. Based on this, the top 3 PCs were selected for the classical subtype, the top 5 for follicular, and the top 6 for tall cell, each accounting for approximately 90% of the total variance within their respective pathway subsets.
+
+Using the principal components retained for each subtype-specific PCA (based on the ~90% cumulative variance threshold), separate logistic regression models were built to classify each histological subtype against all remaining samples. This approach allows direct comparison of how well subtype membership can be predicted using PCA performed on the pathways most strongly associated with that specific subtype, in contrast to the earlier model based on PC2 and PC9 from the full pathway set.
+
+```{r}
+# Model creation for classical
+# binary response
+is_classical <- factor(
+  histological_types == "Thyroid Papillary Carcinoma - Classical/usual"
+)
+
+# logistic regression
+model_classical <- glm(
+  is_classical ~
+    pca_model_classical$x[,1] +
+    pca_model_classical$x[,3],
+  family = binomial
+)
+
+summary(model_classical)
+```
+
+```{r}
+# Model creation for follicular
+# binary response
+is_follicular <- factor(
+  histological_types == "Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)"
+)
+
+# logistic regression
+model_follicular <- glm(
+  is_follicular ~
+    pca_model_follicular$x[,1] +
+    pca_model_follicular$x[,2] +
+    pca_model_follicular$x[,3] +
+    pca_model_follicular$x[,4] +
+    pca_model_follicular$x[,5],
+  family = binomial
+)
+
+summary(model_follicular)
+```
+
+```{r}
+# Model creation for tall cell
+# binary response
+is_tall_cell <- factor(
+  histological_types == "Thyroid Papillary Carcinoma - Tall Cell (>= 50% tall cell features)"
+)
+
+# logistic regression
+model_tall_cell <- glm(
+  is_tall_cell ~
+    pca_model_tall_cell$x[,1] +
+    pca_model_tall_cell$x[,2] +
+    pca_model_tall_cell$x[,3] +
+    pca_model_tall_cell$x[,4] +
+    pca_model_tall_cell$x[,5] +
+    pca_model_tall_cell$x[,6],
+  family = binomial
+)
+
+summary(model_tall_cell)
+```
+
+```{r}
+# Calculate AUC (area under the ROC curve) for each subtype-specific model
+# to quantify how well each model discriminates that subtype from the rest
+
+# AUC for the Classical/usual model
+auc(roc(
+  is_classical,
+  predict(model_classical, type = "response")
+))
+
+# AUC for the Follicular model
+auc(roc(
+  is_follicular,
+  predict(model_follicular, type = "response")
+))
+
+# AUC for the Tall Cell model
+auc(roc(
+  is_tall_cell,
+  predict(model_tall_cell, type = "response")
+))
+```
+
+```{r}
+# Compute ROC curve objects for each subtype-specific model, to be used for plotting
+
+# ROC curve for the Classical/usual model
+roc_classical <- roc(
+  is_classical,
+  predict(model_classical, type = "response")
+)
+
+# ROC curve for the Follicular model
+roc_follicular <- roc(
+  is_follicular,
+  predict(model_follicular, type = "response")
+)
+
+# ROC curve for the Tall Cell model
+roc_tall <- roc(
+  is_tall_cell,
+  predict(model_tall_cell, type = "response")
+)
+```
+
+```{r}
+# colors for the three histological subtypes, matching earlier histological-type plots
+histo_colors <- c(col_light_teal, col_dark_teal, col_dark_red)
+
+# plot ROC curves
+plot(roc_classical, col = histo_colors[1])
+plot(roc_follicular, col = histo_colors[2], add = TRUE)
+plot(roc_tall, col = histo_colors[3], add = TRUE)
+
+legend(
+  "bottomright",
+  legend = c(
+    paste("Classical", round(auc(roc_classical), 3)),
+    paste("Follicular", round(auc(roc_follicular), 3)),
+    paste("Tall Cell", round(auc(roc_tall), 3))
+  ),
+  col = histo_colors,
+  lwd = 2
+)
+```
+
+Using subtype-specific PCA on the most differentially active pathways substantially improved classification performance compared to the earlier PC2/PC9-based model, with AUC values of 0.717 for Classical/usual, 0.877 for Follicular, and 0.892 for Tall Cell. This confirms that pathway selection tailored to each subtype provides considerably more discriminative information than the two PCs most strongly associated with histological subtype overall. Notably, despite showing the strongest individual pathway effect sizes in the earlier differential analysis, the follicular subtype was not the best-classified group; Tall Cell achieved the highest AUC, suggesting that classification performance depends not only on the magnitude of individual pathway differences but also on how effectively the selected principal components capture this information jointly.
+
+#### Combining subtype-specific models into a multi-class classifier
+
+To combine the three separate binary models into a single multi-class prediction, predicted probabilities were converted to logit scores and corrected for differences in class prevalence, allowing direct comparison across subtypes. Each sample was then assigned to the subtype with the highest baseline-corrected score.
+
+```{r}
+# raw probabilities
+p_classical <- predict(model_classical, type = "response")
+p_follicular <- predict(model_follicular, type = "response")
+p_tall <- predict(model_tall_cell, type = "response")
+
+# avoid Inf values
+eps <- 1e-6
+logit <- function(p) log(pmax(pmin(p, 1 - eps), eps) /
+                         (1 - pmax(pmin(p, 1 - eps), eps)))
+
+# class prevalences
+prev_classical <- mean(is_classical == TRUE)
+prev_follicular <- mean(is_follicular == TRUE)
+prev_tall <- mean(is_tall_cell == TRUE)
+
+# baseline-corrected scores
+score_matrix <- cbind(
+  "Thyroid Papillary Carcinoma - Classical/usual" =
+    logit(p_classical) - logit(prev_classical),
+  "Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)" =
+    logit(p_follicular) - logit(prev_follicular),
+  "Thyroid Papillary Carcinoma - Tall Cell (>= 50% tall cell features)" =
+    logit(p_tall) - logit(prev_tall)
+)
+
+# final prediction
+pred_class <- colnames(score_matrix)[
+  max.col(score_matrix, ties.method = "first")
+]
+
+table(
+  Predicted = pred_class,
+  Actual = histological_types
+)
+
+mean(pred_class == histological_types)
+```
+
+
+```{r}
+# Function to calculate model performance metrics (AUC, optimal cutoff,
+# sensitivity, specificity) for a given binary classification model
+
+get_metrics <- function(model, truth) {
+
+  # ensure the true labels are logical (TRUE/FALSE)
+  truth <- as.logical(truth)
+
+  # predicted probabilities from the model
+  prob <- predict(model, type = "response")
+
+  # compute the ROC curve for this model
+  roc_obj <- roc(truth, prob)
+
+  # find the optimal probability cutoff using Youden's method
+  # (maximizes sensitivity + specificity - 1)
+  cutoff <- coords(
+    roc_obj,
+    "best",
+    ret = "threshold",
+    best.method = "youden"
+  )
+
+  # classify samples using the optimal cutoff
+  pred <- prob > as.numeric(cutoff)
+
+  # count true positives, true negatives, false positives, false negatives
+  TP <- sum(pred & truth)
+  TN <- sum(!pred & !truth)
+  FP <- sum(pred & !truth)
+  FN <- sum(!pred & truth)
+
+  # return summary metrics for this model
+  data.frame(
+    AUC = round(as.numeric(auc(roc_obj)), 3),
+    Cutoff = round(as.numeric(cutoff), 3),
+    Sensitivity = round(TP / (TP + FN), 3), # proportion of true subtype samples correctly identified
+    Specificity = round(TN / (TN + FP), 3)  # proportion of non-subtype samples correctly identified
+  )
+}
+
+# apply the function to all three subtype models and combine results into one table
+metrics_table <- rbind(
+  Classical = get_metrics(model_classical, is_classical),
+  Follicular = get_metrics(model_follicular, is_follicular),
+  Tall_Cell = get_metrics(model_tall_cell, is_tall_cell)
+)
+
+metrics_table
+```
+
+```{r}
+# Confusion matrix for the Classical model using its optimal cutoff (from metrics_table)
+table(
+  Predicted = predict(model_classical, type = "response") > 0.663,
+  Actual = is_classical
+)
+```
+
+```{r}
+# Confusion matrix for the Follicular model using its optimal cutoff (from metrics_table)
+table(
+  Predicted = predict(model_follicular, type = "response") > 0.194,
+  Actual = is_follicular
+)
+```
+
+```{r}
+# Confusion matrix for the Tall Cell model using its optimal cutoff (from metrics_table)
+table(
+  Predicted = predict(model_tall_cell, type = "response") > 0.066,
+  Actual = is_tall_cell
+)
+```
+
+Across all three subtype-specific models, classification performance varied considerably. While Tall Cell achieved the highest AUC (0.892) and sensitivity (0.889), its confusion matrix revealed a high number of false positives (109) relative to true positives (32), reflecting the low prevalence of this subtype in the cohort and resulting in limited precision despite strong discriminative ability. Follicular showed the most balanced performance, with both sensitivity (0.822) and specificity (0.842) above 0.8. Classical, despite the lowest AUC (0.717), benefited from being the majority class, yielding a comparatively balanced confusion matrix. These results highlight that AUC and sensitivity alone do not fully capture practical classification performance for imbalanced subtypes such as Tall Cell, where the rarity of the subtype substantially affects the reliability of positive predictions.
