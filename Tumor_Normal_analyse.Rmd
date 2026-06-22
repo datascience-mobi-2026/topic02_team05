@@ -1005,65 +1005,80 @@ pheatmap(
 )
 ```
 
-# Logistic regression
+## Logistic regression
 
 To test whether selected pathway activities can distinguish tumor from normal samples, a logistic regression model was prepared. For this analysis, pathway scores were used as predictor variables, and the tumor/normal status was used as binary response variable.
 
-## Preparation of the model data
-```{r}
-#Prüfen wie die Matrix aussieht
-# Wie ist THCA_pathway_scores aufgebaut?
-dim(THCA_pathway_scores)
-THCA_pathway_scores[1:5, 1:5]
-
-# Zeilen = Pathways, Spalten = Samples? Dann:
-# rownames = Pathways → wir brauchen Samples als Zeilen!
-```
-
+### Preparation of the model data
+To check whether tumor and normal samples were available from the same patients, patient IDs were extracted from the TCGA sample identifiers. TCGA sample names contain patient-level information in the first 12 characters. This step was important because matched tumor-normal samples should not be split across training and test sets in the later model evaluation.
 
 ```{r}
-# Patient-IDs getrennt für Tumor und Normal extrahieren
-tumor_ids  <- substr(rownames(model_data)[model_data$Group == "Tumor"],  1, 12)
-normal_ids <- substr(rownames(model_data)[model_data$Group == "Normal"], 1, 12)
+# Ziel:
+# Wir wollen pruefen, welche Patienten sowohl eine Tumorprobe
+# als auch eine Normalprobe im Datensatz haben.
+# Das ist wichtig, weil wir spaeter beim Train-Test-Split
+# alle Proben desselben Patienten zusammenhalten muessen.
 
-# Anzahl Tumor-Patienten mit passendem Normal-Sample
-sum(tumor_ids %in% normal_ids)
+# TCGA-Sample-IDs enthalten die Patient-ID in den ersten 12 Zeichen.
+# Beispiel:
+# TCGA-BJ-A28W-01 = Tumorprobe desselben Patienten
+# TCGA-BJ-A28W-11 = Normalprobe desselben Patienten
+# Die Patient-ID ist in beiden Faellen: TCGA-BJ-A28W
 
-# Gemeinsame Patient-IDs anzeigen
-intersect(tumor_ids, normal_ids)
-```
-Patient IDs were extracted from the TCGA sample identifiers to determine whether tumor samples had corresponding normal samples from the same patient. A total of 59 tumor samples had a matching normal sample from the same patient. These matched tumor-normal pairs provide a valuable resource for comparative analyses, as inter-individual variability is reduced when samples originate from the same patient.
-
-
-```{r}
-## Logistic regression with cross-validation
-
-library(caret)
-
-# Patient-ID erstellen
-model_data$Patient_ID <- substr(rownames(model_data), 1, 12)
-
-# Outcome als Faktor erstellen
-# caret braucht für Klassifikation Faktor-Labels
-model_data$outcome <- factor(
-  ifelse(model_data$Tumor_Status == 1, "Tumor", "Normal"),
-  levels = c("Normal", "Tumor")
+# Zuerst werden alle Sample-Namen der Tumorproben genommen.
+# Aus diesen Sample-Namen werden die ersten 12 Zeichen extrahiert.
+# Dadurch erhalten wir die Patient-IDs aller Tumorproben.
+tumor_ids <- substr(
+  rownames(model_data)[model_data$Group == "Tumor"],
+  1,
+  12
 )
 
-# Kontrolle
-table(model_data$outcome)
-length(unique(model_data$Patient_ID))
+# Dasselbe machen wir fuer die Normalproben.
+# Auch hier extrahieren wir aus den Sample-Namen die Patient-IDs.
+normal_ids <- substr(
+  rownames(model_data)[model_data$Group == "Normal"],
+  1,
+  12
+)
+
+# Kontrolle:
+# Hier pruefen wir fuer jede Tumor-Patient-ID,
+# ob sie auch in der Liste der Normal-Patient-IDs vorkommt.
+# TRUE bedeutet: Dieser Patient hat auch eine Normalprobe.
+matched_check <- tumor_ids %in% normal_ids
+
+# Anzahl der Tumorpatienten mit passender Normalprobe
+sum(matched_check)
+
+# Die Patient-IDs ausgeben, die sowohl Tumor- als auch Normaldaten besitzen
+intersect(tumor_ids, normal_ids)
+
 ```
+Patient IDs were extracted from the TCGA sample identifiers to identify matched tumor-normal pairs. In total, 59 tumor samples had a corresponding normal sample from the same patient. These matched samples are important because they reduce inter-individual variability in tumor-normal comparisons. For the regression analysis, this information was also used to avoid data leakage: samples from the same patient should not be split between training and test data.
 
-## Monte Carlo Cross-Validation (Patient-Level)
+### Monte Carlo cross-validation with logistic regression
+After preparing the model input data, we evaluated whether the selected pathway activity scores could classify samples as tumor or normal. We used logistic regression because the response variable was binary. To obtain a more robust estimate of model performance, the analysis was repeated using 100 Monte Carlo cross-validation iterations.
+
+In each iteration, patients were randomly split into 70% training patients and 30% test patients. Importantly, the split was performed at the patient level. This means that all samples from the same patient were kept either in the training set or in the test set. This avoids data leakage between matched tumor and normal samples from the same patient.
+
+The model was trained on the training set and evaluated on unseen test patients. For each iteration, we calculated AUC, accuracy, sensitivity, and specificity. In addition, all test-set predictions were stored for later error analysis.
+
 ```{r}
-#  AUC-Berechnung
-library(pROC)
+# ------------------------------------------------------------
+# Monte Carlo Cross-Validation auf Patientenebene
+# ------------------------------------------------------------
 
-# Anzahl Wiederholungen
+# Anzahl der zufälligen Wiederholungen
+# In jeder Wiederholung wird ein neuer 70/30 Train-Test-Split erzeugt
 n_reps <- 100
 
-# Leere Tabelle für die Ergebnisse jeder Wiederholung
+# Leere Ergebnistabelle vorbereiten
+# Jede Zeile entspricht einer Monte-Carlo-Iteration
+# AUC: Trennleistung über alle möglichen Schwellenwerte
+# Accuracy: Anteil korrekt klassifizierter Proben bei Schwellenwert 0.5
+# Sensitivity: Anteil korrekt erkannter Tumorproben
+# Specificity: Anteil korrekt erkannter Normalproben
 mc_results <- data.frame(
   rep         = 1:n_reps,
   AUC         = NA,
@@ -1072,38 +1087,68 @@ mc_results <- data.frame(
   Specificity = NA
 )
 
-#Tabelle für alle Test-Vorhersagen aus allen Iterationen
+# Tabelle fuer alle einzelnen Test-Vorhersagen aus allen Iterationen
+# Diese Tabelle wird spaeter fuer die Fehleranalyse verwendet
 all_predictions <- data.frame()
 
-# Alle eindeutigen Patienten
+# Alle eindeutigen Patienten bestimmen
+# Aus dieser Liste werden in jeder Iteration Trainingspatienten gezogen
 patients <- unique(model_data$Patient_ID)
 
+# Monte-Carlo-Schleife
 for (i in 1:n_reps) {
 
-  set.seed(i)  # jede Wiederholung bekommt einen eigenen, reproduzierbaren Seed
+  # Seed setzen, damit jede Iteration reproduzierbar ist
+  # Durch set.seed(i) bekommt jede Wiederholung einen anderen, aber reproduzierbaren Split
+  set.seed(i)
 
-  # Patient-Level Split (70% Training / 30% Test)
-  train_patients_mc <- sample(patients, size = round(0.7 * length(patients)))
-  train_mc <- model_data[model_data$Patient_ID %in% train_patients_mc, ]
-  test_mc  <- model_data[!model_data$Patient_ID %in% train_patients_mc, ]
+  # 70% der Patienten zufällig fuer das Training auswählen
+  train_patients_mc <- sample(
+    patients,
+    size = round(0.7 * length(patients))
+  )
 
-  # Modell fitten (einfaches glm, kein inneres CV)
+  # Trainingsdaten: alle Samples der ausgewählten Trainingspatienten
+  train_mc <- model_data[
+    model_data$Patient_ID %in% train_patients_mc,
+  ]
+
+  # Testdaten: alle Samples der übrigen Patienten
+  test_mc <- model_data[
+    !model_data$Patient_ID %in% train_patients_mc,
+  ]
+
+  # Logistisches Regressionsmodell trainieren
+  # Zielvariable: outcome, also Normal vs. Tumor
+  # Prädiktoren: drei ausgewählte Pathway-Aktivitätsscores
+  # family = binomial, weil die Zielvariable binär ist
   fit_mc <- glm(
     outcome ~ WP_FATTY_ACID_OMEGAOXIDATION +
-              REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES +
-              HALLMARK_P53_PATHWAY,
-    data   = train_mc,
+      REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES +
+      HALLMARK_P53_PATHWAY,
+    data = train_mc,
     family = binomial
   )
 
-  # Vorhersage auf Testdaten
-  pred_prob_mc  <- predict(fit_mc, newdata = test_mc, type = "response")
+  # Vorhersage der Tumor-Wahrscheinlichkeit fuer die Testdaten
+  # type = "response" gibt Wahrscheinlichkeiten zwischen 0 und 1 zurück
+  pred_prob_mc <- predict(
+    fit_mc,
+    newdata = test_mc,
+    type = "response"
+  )
+
+  # Wahrscheinlichkeiten in Klassen umwandeln
+  # Schwellenwert 0.5:
+  # > 0.5  = Tumor
+  # <= 0.5 = Normal
   pred_class_mc <- factor(
     ifelse(pred_prob_mc > 0.5, "Tumor", "Normal"),
     levels = c("Normal", "Tumor")
   )
-  
-  #Vorhersagen dieser Iteration speichern
+
+  # Alle Vorhersagen dieser Iteration speichern
+  # Das erlaubt spaeter zu untersuchen, welche Samples wiederholt falsch klassifiziert wurden
   tmp_predictions <- data.frame(
     rep = i,
     Sample_ID = rownames(test_mc),
@@ -1113,119 +1158,258 @@ for (i in 1:n_reps) {
     predicted_prob = pred_prob_mc,
     correct = pred_class_mc == test_mc$outcome
   )
-  
-  all_predictions <- rbind(all_predictions, tmp_predictions)
 
-  # AUC berechnen
-  roc_mc <- roc(test_mc$outcome, pred_prob_mc, levels = c("Normal", "Tumor"), quiet = TRUE)
-  mc_results$AUC[i] <- as.numeric(auc(roc_mc))
+  all_predictions <- rbind(
+    all_predictions,
+    tmp_predictions
+  )
 
-  # Confusion Matrix für Accuracy, Sensitivity, Specificity
-  cm <- table(Predicted = pred_class_mc, True = test_mc$outcome)
+  # ROC-Kurve und AUC berechnen
+  # AUC bewertet, wie gut die vorhergesagten Wahrscheinlichkeiten
+  # Normal- und Tumorproben voneinander trennen
+  roc_mc <- roc(
+    test_mc$outcome,
+    pred_prob_mc,
+    levels = c("Normal", "Tumor"),
+    quiet = TRUE
+  )
 
-  # Falls eine Klasse mal komplett fehlt, robust abfangen
-  TP <- ifelse("Tumor" %in% rownames(cm) && "Tumor" %in% colnames(cm), cm["Tumor", "Tumor"], 0)
-  TN <- ifelse("Normal" %in% rownames(cm) && "Normal" %in% colnames(cm), cm["Normal", "Normal"], 0)
-  FP <- ifelse("Tumor" %in% rownames(cm) && "Normal" %in% colnames(cm), cm["Tumor", "Normal"], 0)
-  FN <- ifelse("Normal" %in% rownames(cm) && "Tumor" %in% colnames(cm), cm["Normal", "Tumor"], 0)
+  mc_results$AUC[i] <- as.numeric(
+    auc(roc_mc)
+  )
 
-  mc_results$Accuracy[i]    <- (TP + TN) / (TP + TN + FP + FN)
-  mc_results$Sensitivity[i] <- TP / (TP + FN)   # Tumor korrekt erkannt
-  mc_results$Specificity[i] <- TN / (TN + FP)   # Normal korrekt erkannt
+  # Confusion Matrix fuer den festen Schwellenwert 0.5 erstellen
+  cm <- table(
+    Predicted = pred_class_mc,
+    True = test_mc$outcome
+  )
+
+  # Werte aus der Confusion Matrix extrahieren
+  # TP: Tumor korrekt als Tumor klassifiziert
+  # TN: Normal korrekt als Normal klassifiziert
+  # FP: Normal falsch als Tumor klassifiziert
+  # FN: Tumor falsch als Normal klassifiziert
+  #
+  # Die ifelse-Abfragen verhindern Fehler, falls in einem kleinen Testset
+  # eine Klasse zufaellig nicht in der Vorhersage vorkommt
+  TP <- ifelse(
+    "Tumor" %in% rownames(cm) && "Tumor" %in% colnames(cm),
+    cm["Tumor", "Tumor"],
+    0
+  )
+
+  TN <- ifelse(
+    "Normal" %in% rownames(cm) && "Normal" %in% colnames(cm),
+    cm["Normal", "Normal"],
+    0
+  )
+
+  FP <- ifelse(
+    "Tumor" %in% rownames(cm) && "Normal" %in% colnames(cm),
+    cm["Tumor", "Normal"],
+    0
+  )
+
+  FN <- ifelse(
+    "Normal" %in% rownames(cm) && "Tumor" %in% colnames(cm),
+    cm["Normal", "Tumor"],
+    0
+  )
+
+  # Performance-Metriken berechnen
+  mc_results$Accuracy[i] <- (TP + TN) / (TP + TN + FP + FN)
+
+  # Sensitivity = Anteil korrekt erkannter Tumorproben
+  # Wichtig fuer die Frage, wie viele Tumore erkannt werden
+  mc_results$Sensitivity[i] <- TP / (TP + FN)
+
+  # Specificity = Anteil korrekt erkannter Normalproben
+  # Wichtig fuer die Frage, wie viele Normalproben nicht faelschlich als Tumor klassifiziert werden
+  mc_results$Specificity[i] <- TN / (TN + FP)
 }
 
-# Übersicht der ersten Zeilen
+# Erste Zeilen der Ergebnistabelle anzeigen
 head(mc_results)
 ```
 
+Model performance was stored for each iteration, allowing us to summarize both the average performance and its variability across different patient-level splits.
+
+#### Representative ROC curve
+Monte Carlo cross-validation produces one ROC curve for each train-test split. Therefore, we selected one representative iteration for visualization. The representative iteration was defined as the split whose AUC was closest to the median AUC across all 100 Monte Carlo iterations. This avoids showing an overly optimistic or overly pessimistic split.
+
+The ROC curve visualizes the ability of the logistic regression model to separate tumor and normal samples across different classification thresholds. The AUC of the representative split was 0.951. In addition, the plot reports the median AUC across all 100 iterations and the empirical 95 percent interval based on the 2.5 percent and 97.5 percent quantiles.
+
 ```{r}
+# Repräsentative ROC-Kurve aus der Monte-Carlo-Analyse auswählen
+# Wir machen hier keine neue Analyseidee, sondern rekonstruieren nur den Split,
+# dessen AUC am nächsten an der Median-AUC aller 100 Iterationen liegt.
+
 library(pROC)
 
-# Repräsentative Iteration (nächste an Median-AUC)
+# Median-AUC aus allen 100 Monte-Carlo-Iterationen berechnen
 median_auc <- median(mc_results$AUC)
+
+# Iteration finden, deren AUC am nächsten an dieser Median-AUC liegt
 best_rep <- which.min(abs(mc_results$AUC - median_auc))
 
+# Split dieser Iteration reproduzieren
+# Das funktioniert, weil in der Monte-Carlo-Schleife set.seed(i) benutzt wurde
 set.seed(best_rep)
-train_patients_final <- sample(patients, size = round(0.7 * length(patients)))
-train_final <- model_data[model_data$Patient_ID %in% train_patients_final, ]
-test_final  <- model_data[!model_data$Patient_ID %in% train_patients_final, ]
 
+train_patients_final <- sample(
+  patients,
+  size = round(0.7 * length(patients))
+)
+
+train_final <- model_data[
+  model_data$Patient_ID %in% train_patients_final,
+]
+
+test_final <- model_data[
+  !model_data$Patient_ID %in% train_patients_final,
+]
+
+# Dasselbe logistische Regressionsmodell erneut für diesen einen Split fitten
+# Das ist nur nötig, damit wir für diesen repräsentativen Split die ROC-Kurve plotten können
 fit_final <- glm(
   outcome ~ WP_FATTY_ACID_OMEGAOXIDATION +
-            REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES +
-            HALLMARK_P53_PATHWAY,
-  data   = train_final,
+    REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES +
+    HALLMARK_P53_PATHWAY,
+  data = train_final,
   family = binomial
 )
 
-pred_prob_final <- predict(fit_final, newdata = test_final, type = "response")
+# Tumor-Wahrscheinlichkeiten für die Testdaten berechnen
+pred_prob_final <- predict(
+  fit_final,
+  newdata = test_final,
+  type = "response"
+)
 
-# ROC-Objekt erstellen
+# ROC-Objekt für diesen repräsentativen Testsplit erstellen
 roc_final <- roc(
   test_final$outcome,
   pred_prob_final,
-  levels    = c("Normal", "Tumor"),
+  levels = c("Normal", "Tumor"),
   direction = "<"
 )
 
-# AUC anzeigen
+# AUC dieser repräsentativen ROC-Kurve anzeigen
 auc(roc_final)
-ci.auc(roc_final)  # 95%-Konfidenzintervall via DeLong
 
+# DeLong-Konfidenzintervall für diese einzelne ROC-Kurve
+# Wichtig: Das ist nicht das Hauptintervall der Monte-Carlo-Analyse
+ci.auc(roc_final)
+```
+```{r}
+# ROC-Kurve der repräsentativen Iteration plotten
+plot(
+  roc_final,
+  main = paste0(
+    "ROC Curve (AUC = ",
+    round(auc(roc_final), 3),
+    ")"
+  ),
+  col = "steelblue",
+  lwd = 2
+)
+
+# Empirisches Intervall aus allen 100 Monte-Carlo-Iterationen berechnen
+auc_ci_low <- quantile(mc_results$AUC, 0.025)
+auc_ci_high <- quantile(mc_results$AUC, 0.975)
+
+# Legende mit Median-AUC und empirischem 95%-Intervall einfügen
+legend(
+  "bottomright",
+  legend = paste0(
+    "Median AUC (100 iterations) = ",
+    round(median_auc, 3),
+    "\n95% interval: [",
+    round(auc_ci_low, 3),
+    " - ",
+    round(auc_ci_high, 3),
+    "]"
+  ),
+  bty = "n",
+  cex = 0.9
+)
 ```
 
+#### Summary of Monte Carlo performance
+
+While the ROC curve shows one representative split, the overall model performance was summarized across all 100 Monte Carlo iterations. This allows us to assess not only the typical performance, but also how much the performance varied depending on the random patient-level train-test split.
 
 ```{r}
-# ROC-Kurve plotten
-plot(roc_final,
-     main = paste0("ROC Curve (AUC = ", round(auc(roc_final), 3), ")"),
-     col  = "steelblue",
-     lwd  = 2)
+# ------------------------------------------------------------
+# Zusammenfassung der Modellleistung ueber alle 100 Iterationen
+# ------------------------------------------------------------
 
-# Median + CI aus allen 100 Iterationen
-legend("bottomright",
-       legend = paste0("Median AUC (100 Iterationen) = ",
-                       round(median_auc, 3),
-                       "\n95% CI: [",
-                       round(quantile(mc_results$AUC, 0.025), 3), " – ",
-                       round(quantile(mc_results$AUC, 0.975), 3), "]"),
-       bty = "n", cex = 0.9)
+# Die Spalte "rep" enthaelt nur die Nummer der Iteration
+# Fuer die Zusammenfassung interessieren uns nur die Performance-Metriken
+performance_metrics <- mc_results[, c(
+  "AUC",
+  "Accuracy",
+  "Sensitivity",
+  "Specificity"
+)]
+
+# Klassische R-Zusammenfassung:
+# Minimum, 1. Quartil, Median, Mittelwert, 3. Quartil und Maximum
+summary(performance_metrics)
+
+# Median und empirisches 95%-Intervall berechnen
+# Das Intervall basiert auf den 2.5%- und 97.5%-Quantilen
+# und beschreibt die Streuung der Ergebnisse ueber die 100 Splits
+performance_summary <- apply(
+  performance_metrics,
+  2,
+  function(x) {
+    c(
+      Median = round(median(x), 3),
+      CI_low = round(quantile(x, 0.025), 3),
+      CI_high = round(quantile(x, 0.975), 3)
+    )
+  }
+)
+
+# Zusammenfassung anzeigen
+performance_summary
 ```
+Across the 100 patient-level Monte Carlo iterations, the logistic regression model showed strong and stable classification performance. The median AUC was 0.951, with an empirical 95% interval from 0.889 to 0.994. Median accuracy was 0.889, meaning that approximately 89% of test samples were correctly classified in a typical split. Median sensitivity and specificity were both 0.889, indicating that tumor and normal samples were classified with similar performance. Overall, these results suggest that the selected pathway activity scores contain strong information for separating THCA tumor and normal samples.
+
+
+
+### Error analysis across Monte Carlo iterations
+After evaluating the overall model performance, we investigated which samples were repeatedly misclassified across the 100 Monte Carlo iterations. This analysis helps to distinguish occasional classification errors from samples that were systematically difficult to classify. For each sample, we counted how often it appeared in a test set and how often it was incorrectly classified. The resulting misclassification rate describes the proportion of test occurrences in which the sample was assigned to the wrong class.
 
 ```{r}
-# Zusammenfassung der 100 Iterationen
-summary(mc_results[, -1])
+# ------------------------------------------------------------
+# Fehlklassifikationen ueber alle Monte-Carlo-Iterationen analysieren
+# ------------------------------------------------------------
 
-# Median und empirisches 95%-CI
-apply(mc_results[, -1], 2, function(x) {
-  c(Median = round(median(x), 3),
-    CI_low = round(quantile(x, 0.025), 3),
-    CI_high = round(quantile(x, 0.975), 3))
-})
-```
-
-
-Nach der Modellbewertung haben wir analysiert, welche Samples ueber die 100 Monte-Carlo-Testdurchlaeufe wiederholt falsch klassifiziert wurden. Dafuer haben wir gezaehlt, wie oft jedes Sample im Testset war und wie oft es dabei falsch vorhergesagt wurde. Einige Samples hatten eine Fehlklassifikationsrate von 1, das heisst, sie wurden jedes Mal falsch klassifiziert, wenn sie getestet wurden. Das zeigt, dass das Modell insgesamt gut trennt, aber einzelne Proben anhand der drei verwendeten Pathways eher der anderen Klasse aehneln.
-
-
-```{r}
-# Pro Sample zusammenfassen:
-# Wie oft war es im Testset?
-# Wie oft wurde es falsch klassifiziert?
+# Fuer jedes Sample zusammenfassen:
+# 1. Wie oft war das Sample im Testset?
+# 2. Wie oft wurde es falsch klassifiziert?
+# 3. Wie hoch war die Fehlklassifikationsrate?
+#
+# all_predictions enthaelt alle Test-Vorhersagen aus allen 100 Iterationen.
+# Die Spalte "correct" ist TRUE, wenn die Vorhersage richtig war,
+# und FALSE, wenn die Vorhersage falsch war.
 
 misclass_samples <- aggregate(
   correct ~ Sample_ID + Patient_ID + outcome,
   data = all_predictions,
   FUN = function(x) {
     c(
-      n_tested = length(x),
-      n_wrong = sum(!x),
-      misclass_rate = mean(!x)
+      n_tested = length(x),       # Anzahl der Test-Vorkommen
+      n_wrong = sum(!x),          # Anzahl falscher Vorhersagen
+      misclass_rate = mean(!x)    # Anteil falscher Vorhersagen
     )
   }
 )
 
-# Aggregate-Ausgabe in normale Tabelle umwandeln
+# Die aggregate-Ausgabe enthaelt mehrere Werte in einer Spalte.
+# Deshalb wird sie hier in eine normale, gut lesbare Tabelle umgewandelt.
 misclass_samples_clean <- data.frame(
   Sample_ID = misclass_samples$Sample_ID,
   Patient_ID = misclass_samples$Patient_ID,
@@ -1235,17 +1419,21 @@ misclass_samples_clean <- data.frame(
   misclass_rate = misclass_samples$correct[, "misclass_rate"]
 )
 
-# Nur Samples behalten, die mindestens einmal falsch klassifiziert wurden
+# Nur Samples behalten, die mindestens einmal falsch klassifiziert wurden.
+# Samples ohne Fehler sind fuer die Fehleranalyse nicht relevant.
 misclassified_only <- misclass_samples_clean[
   misclass_samples_clean$n_wrong > 0,
 ]
 
-# Nach Fehlklassifikationsrate sortieren
+# Nach Fehlklassifikationsrate sortieren.
+# Samples mit den haeufigsten Fehlern stehen dadurch oben.
 misclassified_only <- misclassified_only[
   order(-misclassified_only$misclass_rate),
 ]
 
-# Pathway-Werte der falsch klassifizierten Samples anhaengen
+# Die drei Pathway-Werte anhaengen, die im logistischen Modell verwendet wurden.
+# Dadurch koennen wir spaeter untersuchen, ob falsch klassifizierte Samples
+# auffaellige Pathway-Aktivitaeten zeigen.
 pathway_cols <- c(
   "WP_FATTY_ACID_OMEGAOXIDATION",
   "REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES",
@@ -1257,12 +1445,19 @@ misclassified_with_pathways <- cbind(
   model_data[misclassified_only$Sample_ID, pathway_cols]
 )
 
-# Nur diese finale Tabelle anzeigen
+# Finale Tabelle der falsch klassifizierten Samples anzeigen
 misclassified_with_pathways
 ```
 
+To visualize which samples were most frequently misclassified, we plotted the misclassification rate for all samples with at least one incorrect prediction. The color indicates the true class of each sample.
 
 ```{r}
+# ------------------------------------------------------------
+# Fehlklassifikationsrate pro Sample visualisieren
+# ------------------------------------------------------------
+
+library(ggplot2)
+
 ggplot(
   misclassified_with_pathways,
   aes(
@@ -1273,98 +1468,132 @@ ggplot(
 ) +
   geom_col(color = "black") +
   coord_flip() +
+  scale_fill_manual(
+    values = c(
+      "Normal" = "#e8825a",
+      "Tumor" = "#2e8b8a"
+    )
+  ) +
   labs(
     title = "Repeatedly misclassified samples",
     x = "Sample",
     y = "Misclassification rate",
     fill = "True class"
   ) +
-  theme_bw()
+  theme_bw() +
+  theme(
+    plot.title = element_text(face = "bold"),
+    axis.text.y = element_text(size = 9)
+  )
 ```
-
-Warum wurden sie falsch klassifiziert? Sehen ihre Pathway-Werte eher wie Tumor oder eher wie Normal aus?
-
-Idee
-
-Fuer jeden der drei Pathways schaut ihr:
-
-Wie sind die Werte in allen echten Normalproben?
-Wie sind die Werte in allen echten Tumorproben?
-Wo liegen die falsch klassifizierten Normalproben?
-Wo liegen die falsch klassifizierten Tumorproben?
+In total, 19 samples were misclassified at least once across the 100 Monte Carlo iterations. Several samples showed a misclassification rate close to or equal to 1.0, meaning that they were incorrectly classified every time they appeared in a test set. Both normal and tumor samples were among the repeatedly misclassified cases. Therefore, we investigated the two error directions separately: normal samples predicted as tumor and tumor samples predicted as normal.
 
 
+#### Error direction 1: Normal samples predicted as tumor
 
-Analyse 1: Warum werden Normalproben als Tumor vorhergesagt?
+We first investigated false-positive classifications, meaning true normal samples that were repeatedly predicted as tumor. These cases are interesting because they may show pathway activity profiles that are more tumor-like than typical normal samples.
 
+To focus on systematic rather than occasional errors, we selected normal samples with a misclassification rate of at least 0.8. This means that these samples were incorrectly classified in at least 80% of the Monte Carlo test iterations in which they appeared.
 
 ```{r}
+# Falsch klassifizierte Normalproben identifizieren
 library(ggplot2)
 library(tidyr)
 
+# Die drei Pathways, die im logistischen Regressionsmodell verwendet wurden
 pathway_cols <- c(
   "WP_FATTY_ACID_OMEGAOXIDATION",
   "REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES",
   "HALLMARK_P53_PATHWAY"
 )
 
-#Falsch klassifizierte Normalproben herausfiltern
+# Alle falsch klassifizierten Normalproben herausfiltern
+# outcome == "Normal" bedeutet:
+# Die echte Klasse ist Normal.
+# Wenn diese Samples falsch klassifiziert wurden,
+# wurden sie vom Modell als Tumor vorhergesagt.
 misclassified_normals <- misclassified_with_pathways[
   misclassified_with_pathways$outcome == "Normal",
 ]
 
 misclassified_normals
 
-# Nur Normalproben, die oft falsch als Tumor klassifiziert wurden
+# Stark falsch klassifizierte Normalproben auswählen
+# misclass_rate >= 0.8 bedeutet:
+# Diese Normalproben wurden in mindestens 80% ihrer Test-Vorkommen
+# falsch als Tumor klassifiziert.
 strong_misclassified_normals <- misclassified_with_pathways[
   misclassified_with_pathways$outcome == "Normal" &
     misclassified_with_pathways$misclass_rate >= 0.8,
 ]
 
-strong_misclassified_normals #normal samples repeatedly predicted as tumor
-
-
-
+# Diese Tabelle zeigt die Normalproben,
+# die wiederholt als Tumor vorhergesagt wurden.
+strong_misclassified_normals
 ```
 
-outcome = normak heisst, dass es echte Normals sind -> werden als tumor gesehen
+The column `outcome` represents the true class of a sample. Therefore, samples with `outcome = Normal` are true normal samples. Since these samples were selected from the misclassified cases, they were incorrectly predicted as tumor. These false-positive samples were inspected further.
 
 ```{r}
-#Mittelwerte und Mediane von Normal und Tumor vergleichen
+# Mittelwerte der drei Modell-Pathways fuer Normal- und Tumorproben berechnen
 class_summary_mean <- aggregate(
   model_data[, pathway_cols],
   by = list(outcome = model_data$outcome),
   FUN = mean
 )
 
+# Mediane der drei Modell-Pathways fuer Normal- und Tumorproben berechnen
+# Der Median ist robuster gegen Ausreisser als der Mittelwert.
 class_summary_median <- aggregate(
   model_data[, pathway_cols],
   by = list(outcome = model_data$outcome),
   FUN = median
 )
 
+# Mittelwerte anzeigen
 class_summary_mean
+
+# Mediane anzeigen
 class_summary_median
 ```
 
-zuerst schauen wir uns alle falsch klassifizierten normal an und dann nur die 5 die am oefftesten falsch klassifiziert wurden
+Mean and median pathway activities were calculated for all normal and tumor samples to provide a reference for interpreting the misclassified normal samples. This helps determine whether repeatedly misclassified normal samples are shifted toward the tumor distribution in one or more model pathways.
+
+
 ```{r}
-#Plot Daten und Violin Plot mit allen missclassified normal
+# ------------------------------------------------------------
+# Pathway-Profile der stark falsch klassifizierten Normalproben visualisieren
+# ------------------------------------------------------------
+
+# Plot-Datensatz erstellen:
+# outcome und die drei Modell-Pathways werden aus model_data übernommen.
 plot_data <- model_data[, c("outcome", pathway_cols)]
+
+# Sample-IDs als eigene Spalte speichern,
+# damit die stark falsch klassifizierten Normalproben markiert werden können.
 plot_data$Sample_ID <- rownames(model_data)
 
-# Neue Gruppe erstellen
+# Neue Gruppe fuer den Plot erstellen.
+# Zuerst entspricht die Gruppe der echten Klasse:
+# Normal oder Tumor.
 plot_data$Group <- as.character(plot_data$outcome)
 
+# Die stark falsch klassifizierten Normalproben bekommen eine eigene Gruppe.
+# Dadurch koennen sie direkt mit den restlichen Normalproben
+# und den Tumorproben verglichen werden.
 plot_data$Group[
   plot_data$Sample_ID %in% strong_misclassified_normals$Sample_ID
 ] <- "Misclassified normal"
 
+# Reihenfolge der Gruppen im Plot festlegen
 plot_data$Group <- factor(
   plot_data$Group,
   levels = c("Normal", "Misclassified normal", "Tumor")
 )
 
+# Daten ins Long-Format bringen:
+# Eine Zeile pro Sample und Pathway.
+# Dieses Format wird fuer ggplot mit facet_wrap benötigt.
 plot_data_long <- pivot_longer(
   plot_data,
   cols = all_of(pathway_cols),
@@ -1376,8 +1605,8 @@ plot_data_long$Pathway <- factor(
   plot_data_long$Pathway,
   levels = pathway_cols,
   labels = c(
-    "Fatty acid omega oxidation",
-    "Amino acid metabolism",
+    "FA oxidation",
+    "Amino acid metab.",
     "P53 pathway"
   )
 )
@@ -1405,9 +1634,16 @@ ggplot(
     size = 0.7
   ) +
   facet_wrap(~ Pathway, scales = "free_y") +
+  scale_fill_manual(
+    values = c(
+      "Normal" = "#e8825a",
+      "Misclassified normal" = "#7ececa",
+      "Tumor" = "#2e8b8a"
+    )
+  ) +
   labs(
     title = "Pathway activity of repeatedly misclassified normal samples",
-    subtitle = "Comparison with correctly classified normal samples and tumor samples",
+    subtitle = "Comparison with remaining normal samples and tumor samples",
     x = "",
     y = "Pathway activity score",
     fill = "Sample group"
@@ -1415,9 +1651,21 @@ ggplot(
   theme_bw() +
   theme(
     axis.text.x = element_text(angle = 30, hjust = 1),
-    strip.text = element_text(size = 10)
+    strip.text = element_text(size = 9),
+    plot.title = element_text(face = "bold")
   )
 ```
+
+The repeatedly misclassified normal samples showed pathway activity patterns that were not fully typical for the remaining normal samples. This was most visible for fatty acid omega oxidation, where the misclassified normal samples were shifted toward lower values and therefore closer to the tumor distribution. For amino acid metabolism and the P53 pathway, the separation was less clear and the distributions overlapped more strongly. Overall, this suggests that the false-positive normal samples may have partially tumor-like pathway activity profiles, especially in fatty acid omega oxidation.
+
+
+##### Contribution of fatty acid omega oxidation to model performance
+
+
+
+
+
+
 
 To assess the contribution of the fatty acid omega oxidation pathway, the logistic regression model was repeated without this predictor. Removing this pathway reduced the median AUC from 0.951 to 0.802 and the median accuracy from 0.889 to 0.750 across 100 patient-level Monte Carlo iterations. Sensitivity also decreased from 0.889 to 0.722, indicating that more tumor samples were misclassified as normal when this pathway was excluded. This suggests that fatty acid omega oxidation strongly contributes to the separation between tumor and normal samples in the full model.
 
@@ -1715,6 +1963,166 @@ problem_patient
 tcga_tumor_norm <- readRDS(file.choose())
 ```
 
+```{r}
+problem_patient <- "TCGA-BJ-A28W"
+
+# Patient suchen
+patient_info <- thca_clinical[
+  as.character(thca_clinical$PATIENT) == problem_patient,
+]
+
+t(patient_info)
+```
+For patient TCGA-BJ-A28W, the clinical metadata did not indicate an obvious outlier status. The patient was annotated as a 32-year-old female with stage I classical/usual papillary thyroid carcinoma and tumor-free status at follow-up. However, both matched samples from this patient were difficult for the model: the normal sample was consistently predicted as tumor, while the tumor sample was also frequently misclassified. This suggests that the three selected pathway activities may not capture the tumor-normal distinction well for this individual patient.
+
+Analyse der anderen strong misclassified patients
+```{r}
+strong_normal_patients <- strong_misclassified_normals$Patient_ID
+
+strong_normal_patients
+
+clinical_strong_normals <- thca_clinical[
+  as.character(thca_clinical$PATIENT) %in% strong_normal_patients,
+]
+
+important_cols <- c(
+  "sample",
+  "PATIENT",
+  "age_at_initial_pathologic_diagnosis",
+  "gender",
+  "race",
+  "ajcc_pathologic_tumor_stage",
+  "histological_type",
+  "vital_status",
+  "tumor_status",
+  "sample_type",
+  "primary_disease"
+)
+
+clinical_strong_normals[, important_cols]
+
+strong_normals_small <- strong_misclassified_normals[, c(
+  "Sample_ID",
+  "Patient_ID",
+  "outcome",
+  "n_tested",
+  "n_wrong",
+  "misclass_rate"
+)]
+
+clinical_small <- clinical_strong_normals[, important_cols]
+
+combined_strong_normals <- merge(
+  strong_normals_small,
+  clinical_small,
+  by.x = "Patient_ID",
+  by.y = "PATIENT",
+  all.x = TRUE
+)
+
+combined_strong_normals
+```
+Mehrere Dinge sind sehr aehnlich:
+gender: FEMALE
+ajcc_pathologic_tumor_stage: Stage I
+vital_status: Alive
+tumor_status: TUMOR FREE
+sample_type: Primary Tumor
+primary_disease: thyroid carcinoma
+
+Clinical metadata were inspected for the five normal samples that were repeatedly predicted as tumor. The corresponding patients were mostly annotated as stage I thyroid carcinoma, alive, and tumor-free at follow-up. Most cases were classified as classical/usual papillary thyroid carcinoma, with one follicular subtype. Therefore, the metadata did not reveal a clear clinical outlier pattern that could explain the repeated false-positive classification. This suggests that the misclassifications are more likely related to atypical pathway activity profiles in the selected model features.
+
+
+
+
+
+ANALYSE 2: Tumordaten, die als normal gesehen werden
+
+```{r}
+strong_misclassified_tumors <- misclassified_with_pathways[
+  misclassified_with_pathways$outcome == "Tumor" &
+    misclassified_with_pathways$misclass_rate >= 0.8,
+]
+
+strong_misclassified_tumors
+```
+
+
+```{r}
+strong_tumor_ids <- strong_misclassified_tumors$Sample_ID
+
+plot_long$highlight_tumor <- ifelse(
+  plot_long$Sample_ID %in% strong_tumor_ids,
+  "Misclassified tumor",
+  "Other"
+)
+
+plot_long_background_tumor <- plot_long[
+  plot_long$highlight_tumor == "Other",
+]
+
+plot_long_black_tumor <- plot_long[
+  plot_long$highlight_tumor == "Misclassified tumor",
+]
+
+ggplot(plot_long, aes(x = outcome, y = Pathway_score, fill = outcome)) +
+  geom_boxplot(
+    width = 0.45,
+    outlier.shape = NA,
+    alpha = 0.6
+  ) +
+  geom_jitter(
+    data = plot_long_background_tumor,
+    aes(color = outcome),
+    width = 0.12,
+    size = 1.2,
+    alpha = 0.35
+  ) +
+  geom_point(
+    data = plot_long_black_tumor,
+    color = "black",
+    size = 3
+  ) +
+  facet_wrap(~ Pathway, scales = "free_y") +
+  labs(
+    title = "Repeatedly misclassified tumor samples",
+    subtitle = "Black points show tumor samples repeatedly predicted as normal",
+    x = "True class",
+    y = "Pathway activity score"
+  ) +
+  theme_bw() +
+  theme(
+    legend.position = "none",
+    axis.text.x = element_text(angle = 30, hjust = 1),
+    plot.title = element_text(face = "bold")
+  )
+```
+Repeatedly misclassified tumor samples were analyzed separately, because these false-negative cases represent tumor samples that were predicted as normal. Six tumor samples showed a misclassification rate of 1.0 across Monte Carlo test iterations. In the pathway activity plots, some of these samples showed relatively normal-like values for fatty acid omega oxidation, which may partly explain their classification as normal. However, the pattern was heterogeneous across the three pathways, and no single pathway fully explained all false-negative classifications. This suggests that these tumor samples may have atypical combined pathway activity profiles that are not well captured by the selected three-pathway model.
+
+
+```{r}
+strong_tumor_patients <- strong_misclassified_tumors$Patient_ID
+
+clinical_strong_tumors <- thca_clinical[
+  as.character(thca_clinical$PATIENT) %in% strong_tumor_patients,
+]
+
+clinical_strong_tumors[, important_cols]
+```
+
+Was zeigen die Metadaten der 6 False-Negative-Tumorproben?
+
+Die klinischen Daten sind gemischter als bei den False Positives:
+
+viele sind Stage I
+eine Probe ist Stage II
+eine Probe ist Dead und WITH TUMOR
+eine Probe hat follikulaeren Subtyp
+die meisten sind trotzdem klassische papillaere THCA-Faelle
+
+Das heisst: Es gibt einzelne klinisch auffaellige Faelle, aber kein komplett einheitliches Muster, das alle False Negatives erklaert.
+
+The false-negative cases are particularly relevant, because these represent tumor samples that were repeatedly predicted as normal. In a diagnostic setting, this type of error would be more critical than false-positive classifications. Six tumor samples showed a misclassification rate of 1.0. Their clinical metadata did not reveal one uniform explanation for the repeated misclassification, although some cases showed more advanced or unfavorable clinical annotations, such as stage II or tumor-positive status. Overall, these results indicate a limitation of the current three-pathway model. If the goal were to minimize missed tumor samples, the classification threshold could be adjusted to increase sensitivity, or additional pathway features could be included.
 
 
 
@@ -1819,6 +2227,31 @@ strong_misclassified_normals <- misclassified_with_pathways[
 
 strong_misclassified_normals
 ```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
