@@ -1055,6 +1055,241 @@ table(model_data$outcome)
 length(unique(model_data$Patient_ID))
 ```
 
+## Monte Carlo Cross-Validation (Patient-Level)
+```{r}
+#  AUC-Berechnung
+library(pROC)
+
+# Anzahl Wiederholungen
+n_reps <- 100
+
+# Leere Tabelle für die Ergebnisse jeder Wiederholung
+mc_results <- data.frame(
+  rep         = 1:n_reps,
+  AUC         = NA,
+  Accuracy    = NA,
+  Sensitivity = NA,
+  Specificity = NA
+)
+
+# Alle eindeutigen Patienten
+patients <- unique(model_data$Patient_ID)
+
+for (i in 1:n_reps) {
+
+  set.seed(i)  # jede Wiederholung bekommt einen eigenen, reproduzierbaren Seed
+
+  # Patient-Level Split (70% Training / 30% Test)
+  train_patients_mc <- sample(patients, size = round(0.7 * length(patients)))
+  train_mc <- model_data[model_data$Patient_ID %in% train_patients_mc, ]
+  test_mc  <- model_data[!model_data$Patient_ID %in% train_patients_mc, ]
+
+  # Modell fitten (einfaches glm, kein inneres CV)
+  fit_mc <- glm(
+    outcome ~ WP_FATTY_ACID_OMEGAOXIDATION +
+              REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES +
+              HALLMARK_P53_PATHWAY,
+    data   = train_mc,
+    family = binomial
+  )
+
+  # Vorhersage auf Testdaten
+  pred_prob_mc  <- predict(fit_mc, newdata = test_mc, type = "response")
+  pred_class_mc <- factor(
+    ifelse(pred_prob_mc > 0.5, "Tumor", "Normal"),
+    levels = c("Normal", "Tumor")
+  )
+
+  # AUC berechnen
+  roc_mc <- roc(test_mc$outcome, pred_prob_mc, levels = c("Normal", "Tumor"), quiet = TRUE)
+  mc_results$AUC[i] <- as.numeric(auc(roc_mc))
+
+  # Confusion Matrix für Accuracy, Sensitivity, Specificity
+  cm <- table(Predicted = pred_class_mc, True = test_mc$outcome)
+
+  # Falls eine Klasse mal komplett fehlt, robust abfangen
+  TP <- ifelse("Tumor" %in% rownames(cm) && "Tumor" %in% colnames(cm), cm["Tumor", "Tumor"], 0)
+  TN <- ifelse("Normal" %in% rownames(cm) && "Normal" %in% colnames(cm), cm["Normal", "Normal"], 0)
+  FP <- ifelse("Tumor" %in% rownames(cm) && "Normal" %in% colnames(cm), cm["Tumor", "Normal"], 0)
+  FN <- ifelse("Normal" %in% rownames(cm) && "Tumor" %in% colnames(cm), cm["Normal", "Tumor"], 0)
+
+  mc_results$Accuracy[i]    <- (TP + TN) / (TP + TN + FP + FN)
+  mc_results$Sensitivity[i] <- TP / (TP + FN)   # Tumor korrekt erkannt
+  mc_results$Specificity[i] <- TN / (TN + FP)   # Normal korrekt erkannt
+}
+
+# Übersicht der ersten Zeilen
+head(mc_results)
+```
+
+```{r}
+library(pROC)
+
+# Repräsentative Iteration (nächste an Median-AUC)
+median_auc <- median(mc_results$AUC)
+best_rep <- which.min(abs(mc_results$AUC - median_auc))
+
+set.seed(best_rep)
+train_patients_final <- sample(patients, size = round(0.7 * length(patients)))
+train_final <- model_data[model_data$Patient_ID %in% train_patients_final, ]
+test_final  <- model_data[!model_data$Patient_ID %in% train_patients_final, ]
+
+fit_final <- glm(
+  outcome ~ WP_FATTY_ACID_OMEGAOXIDATION +
+            REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES +
+            HALLMARK_P53_PATHWAY,
+  data   = train_final,
+  family = binomial
+)
+
+pred_prob_final <- predict(fit_final, newdata = test_final, type = "response")
+
+# ROC-Objekt erstellen
+roc_final <- roc(
+  test_final$outcome,
+  pred_prob_final,
+  levels    = c("Normal", "Tumor"),
+  direction = "<"
+)
+
+# AUC anzeigen
+auc(roc_final)
+ci.auc(roc_final)  # 95%-Konfidenzintervall via DeLong
+
+```
+
+
+```{r}
+# ROC-Kurve plotten
+plot(roc_final,
+     main = paste0("ROC Curve (AUC = ", round(auc(roc_final), 3), ")"),
+     col  = "steelblue",
+     lwd  = 2)
+
+# Median + CI aus allen 100 Iterationen
+legend("bottomright",
+       legend = paste0("Median AUC (100 Iterationen) = ",
+                       round(median_auc, 3),
+                       "\n95% CI: [",
+                       round(quantile(mc_results$AUC, 0.025), 3), " – ",
+                       round(quantile(mc_results$AUC, 0.975), 3), "]"),
+       bty = "n", cex = 0.9)
+```
+
+```{r}
+# Zusammenfassung der 100 Iterationen
+summary(mc_results[, -1])
+
+# Median und empirisches 95%-CI
+apply(mc_results[, -1], 2, function(x) {
+  c(Median = round(median(x), 3),
+    CI_low = round(quantile(x, 0.025), 3),
+    CI_high = round(quantile(x, 0.975), 3))
+})
+```
+
+```{r}
+# ── Falsch klassifizierte Samples ─────────────────────────────────
+
+# Repräsentative Iteration verwenden (median AUC)
+set.seed(best_rep)
+train_patients_final <- sample(patients, size = round(0.7 * length(patients)))
+train_final <- model_data[model_data$Patient_ID %in% train_patients_final, ]
+test_final  <- model_data[!model_data$Patient_ID %in% train_patients_final, ]
+
+fit_final <- glm(
+  outcome ~ WP_FATTY_ACID_OMEGAOXIDATION +
+            REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES +
+            HALLMARK_P53_PATHWAY,
+  data   = train_final,
+  family = binomial
+)
+
+pred_prob_final  <- predict(fit_final, newdata = test_final, type = "response")
+pred_class_final <- factor(
+  ifelse(pred_prob_final > 0.5, "Tumor", "Normal"),
+  levels = c("Normal", "Tumor")
+)
+
+# Ergebnisse zusammenführen
+test_final$predicted_prob  <- pred_prob_final
+test_final$predicted_class <- pred_class_final
+test_final$near_boundary   <- abs(pred_prob_final - 0.5) < 0.2  # nahe der Grenze
+
+# Falsch klassifizierte anzeigen
+falsch <- test_final[test_final$predicted_class != test_final$outcome, ]
+
+cat("=== Falsch klassifizierte Samples ===\n")
+falsch[, c("Patient_ID", "outcome", "predicted_class",
+           "predicted_prob", "near_boundary",
+           "WP_FATTY_ACID_OMEGAOXIDATION",
+           "REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES",
+           "HALLMARK_P53_PATHWAY")]
+```
+
+```{r}
+# ── Fehler über alle 100 Iterationen aggregieren ──────────────────
+
+fehler_count <- data.frame(
+  Patient_ID = unique(model_data$Patient_ID),
+  n_tested   = 0,
+  n_falsch   = 0
+)
+
+for (i in 1:n_reps) {
+  set.seed(i)
+  
+  train_patients_mc <- sample(patients, size = round(0.7 * length(patients)))
+  train_mc <- model_data[model_data$Patient_ID %in% train_patients_mc, ]
+  test_mc  <- model_data[!model_data$Patient_ID %in% train_patients_mc, ]
+  
+  fit_mc <- glm(
+    outcome ~ WP_FATTY_ACID_OMEGAOXIDATION +
+              REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES +
+              HALLMARK_P53_PATHWAY,
+    data   = train_mc,
+    family = binomial
+  )
+  
+  pred_prob_mc  <- predict(fit_mc, newdata = test_mc, type = "response")
+  pred_class_mc <- factor(
+    ifelse(pred_prob_mc > 0.5, "Tumor", "Normal"),
+    levels = c("Normal", "Tumor")
+  )
+  
+  for (p in unique(test_mc$Patient_ID)) {
+    idx  <- which(fehler_count$Patient_ID == p)
+    idx_test <- which(test_mc$Patient_ID == p)
+    
+    fehler_count$n_tested[idx] <- fehler_count$n_tested[idx] + 1
+    fehler_count$n_falsch[idx] <- fehler_count$n_falsch[idx] +
+      as.integer(pred_class_mc[idx_test[1]] != test_mc$outcome[idx_test[1]])
+  }
+}
+
+fehler_count$fehler_rate <- fehler_count$n_falsch / fehler_count$n_tested
+
+# Nur Patienten die mindestens einmal falsch klassifiziert wurden
+fehler_count <- merge(fehler_count,
+                      unique(model_data[, c("Patient_ID", "outcome")]),
+                      by = "Patient_ID")
+
+cat("=== Patienten die systematisch falsch klassifiziert werden ===\n")
+systematisch <- fehler_count[fehler_count$n_falsch > 0, ]
+systematisch <- systematisch[order(-systematisch$fehler_rate), ]
+print(systematisch[, c("Patient_ID", "outcome", "n_tested", "n_falsch", "fehler_rate")])
+```
+Systematisch falsch (fehler_rate = 1.0) — immer 100% falsch:
+
+TCGA-BJ-A2N7, TCGA-BJ-A2N8, TCGA-BJ-A2N9, TCGA-EL-A3H2, TCGA-H2-A2K9, TCGA-KS-A41L — diese 6 Patienten werden jedes Mal wenn sie im Testset landen komplett falsch klassifiziert. Das sind echte Ausreißer mit atypischen Pathway-Mustern.
+Auffällig: Jeder Patient taucht doppelt auf (Normal + Tumor) mit identischer fehler_rate — das liegt daran, dass beide Proben desselben Patienten immer zusammen im Testset landen und immer beide falsch klassifiziert werden.
+Teilweise falsch:
+
+TCGA-BJ-A28W: 60% Fehlerrate — instabiler Patient, manchmal richtig manchmal falsch
+TCGA-EL-A3T2: nur 10% — fast immer korrekt, seltene Ausnahme
+TCGA-KS-A41I: nur 7% — sehr selten falsch
+
+
 ## Patient-level train-test split for cross-validation
 ```{r}
 # Patient-level Split:
@@ -1337,105 +1572,4 @@ The first sample was a tumor sample that was classified as normal. Its predicted
 The second sample was a normal sample that was classified as tumor. In this case, the predicted tumor probability was clearly above 0.5, suggesting that this normal sample had pathway activity patterns that resembled tumor samples.
 
 
-## Monte Carlo Cross-Validation (Patient-Level)
-```{r}
-# Pakete für AUC-Berechnung
-library(pROC)
-
-# Anzahl Wiederholungen
-n_reps <- 100
-
-# Leere Tabelle für die Ergebnisse jeder Wiederholung
-mc_results <- data.frame(
-  rep         = 1:n_reps,
-  AUC         = NA,
-  Accuracy    = NA,
-  Sensitivity = NA,
-  Specificity = NA
-)
-
-# Alle eindeutigen Patienten
-patients <- unique(model_data$Patient_ID)
-
-for (i in 1:n_reps) {
-
-  set.seed(i)  # jede Wiederholung bekommt einen eigenen, reproduzierbaren Seed
-
-  # Patient-Level Split (70% Training / 30% Test)
-  train_patients_mc <- sample(patients, size = round(0.7 * length(patients)))
-  train_mc <- model_data[model_data$Patient_ID %in% train_patients_mc, ]
-  test_mc  <- model_data[!model_data$Patient_ID %in% train_patients_mc, ]
-
-  # Modell fitten (einfaches glm, kein inneres CV)
-  fit_mc <- glm(
-    outcome ~ WP_FATTY_ACID_OMEGAOXIDATION +
-              REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES +
-              HALLMARK_P53_PATHWAY,
-    data   = train_mc,
-    family = binomial
-  )
-
-  # Vorhersage auf Testdaten
-  pred_prob_mc  <- predict(fit_mc, newdata = test_mc, type = "response")
-  pred_class_mc <- factor(
-    ifelse(pred_prob_mc > 0.5, "Tumor", "Normal"),
-    levels = c("Normal", "Tumor")
-  )
-
-  # AUC berechnen
-  roc_mc <- roc(test_mc$outcome, pred_prob_mc, levels = c("Normal", "Tumor"), quiet = TRUE)
-  mc_results$AUC[i] <- as.numeric(auc(roc_mc))
-
-  # Confusion Matrix für Accuracy, Sensitivity, Specificity
-  cm <- table(Predicted = pred_class_mc, True = test_mc$outcome)
-
-  # Falls eine Klasse mal komplett fehlt, robust abfangen
-  TP <- ifelse("Tumor" %in% rownames(cm) && "Tumor" %in% colnames(cm), cm["Tumor", "Tumor"], 0)
-  TN <- ifelse("Normal" %in% rownames(cm) && "Normal" %in% colnames(cm), cm["Normal", "Normal"], 0)
-  FP <- ifelse("Tumor" %in% rownames(cm) && "Normal" %in% colnames(cm), cm["Tumor", "Normal"], 0)
-  FN <- ifelse("Normal" %in% rownames(cm) && "Tumor" %in% colnames(cm), cm["Normal", "Tumor"], 0)
-
-  mc_results$Accuracy[i]    <- (TP + TN) / (TP + TN + FP + FN)
-  mc_results$Sensitivity[i] <- TP / (TP + FN)   # Tumor korrekt erkannt
-  mc_results$Specificity[i] <- TN / (TN + FP)   # Normal korrekt erkannt
-}
-
-# Übersicht der ersten Zeilen
-head(mc_results)
-```
-```{r}
-library(pROC)
-
-# ROC-Objekt erstellen (Wahrscheinlichkeiten für "Tumor" als positive Klasse)
-roc_final <- roc(
-  test_data_cv$outcome,
-  pred_prob_cv,
-  levels = c("Normal", "Tumor"),
-  direction = "<"
-)
-
-# AUC anzeigen
-auc(roc_final)
-ci.auc(roc_final)  # 95%-Konfidenzintervall für die AUC
-```
-```{r}
-# ROC-Kurve plotten
-plot(
-  roc_final,
-  col       = "#2c7fb8",
-  lwd       = 2,
-  legacy.axes = TRUE,
-  main      = "ROC-Kurve (finales Modell, Testdaten)",
-  print.auc = TRUE,
-  print.auc.x = 0.6,
-  print.auc.y = 0.2
-```
-
-
-```{r}
-dim(test_data_cv)
-table(test_data_cv$outcome)
-model_data
-
-```
 
