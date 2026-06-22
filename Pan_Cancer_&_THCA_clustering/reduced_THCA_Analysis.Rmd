@@ -19,6 +19,7 @@ library(dplyr)
 library(stringr)
 library(pROC)
 library(kableExtra)
+library(caret)
 ```
 
 
@@ -1194,3 +1195,836 @@ volcano_plot_thca_cluster3
 ```
 
 Clusters 2 and 3 showed near-opposite pathway activity patterns: nearly all tested pathways were significantly reduced in Cluster 2 (negative logFC) but significantly elevated in Cluster 3 (positive logFC) relative to the remaining samples. This mirrors the broadly opposite pathway activity profiles observed between the two major clusters in the k = 2 solution, suggesting that Clusters 2 and 3 represent the most extreme ends of the same underlying global activity gradient identified at k = 2.
+
+### Pathway analyis across histological thca subtypes
+
+```{r}
+get_PC_loadings <- function(PC) {
+
+  loadings <- data.frame(
+    Pathway = rownames(thca_pca$rotation),
+    Loading = thca_pca$rotation[, PC]
+  )
+
+  loadings <- loadings[
+    order(abs(loadings$Loading),
+          decreasing = TRUE),
+  ]
+
+  return(loadings)
+}
+```
+
+```{r}
+create_pathways_data <- function(thca_subtype) {
+
+  # define group
+  group <- factor(
+    ifelse(
+      histological_types == thca_subtype,
+      thca_subtype,
+      "Other"
+    )
+  )
+
+  # test every pathway
+  results <- data.frame()
+
+  for (pathway in colnames(pathway_scores_thca)) {
+
+    model <- lm(pathway_scores_thca[, pathway] ~ group)
+    a <- anova(model)
+
+    results <- rbind(
+      results,
+      data.frame(
+        Pathway = pathway,
+        logFC =
+          mean(pathway_scores_thca[group == thca_subtype, pathway]) -
+          mean(pathway_scores_thca[group == "Other", pathway]),
+        p_value = a[1, "Pr(>F)"]
+      )
+    )
+  }
+
+  # FDR correction
+  results$FDR <- p.adjust(
+    results$p_value,
+    method = "BH"
+  )
+
+  # order by FDR
+  results <- results[order(results$FDR), ]
+
+  return(results)
+}
+```
+
+```{r}
+get_pathways_data <- function() {
+# significant pathways with meaningful effect size
+candidate_pathways <- head(
+  results[
+    order(abs(results$logFC), decreasing = TRUE),
+    c("Pathway", "logFC", "p_value")
+  ][results$p_value[order(abs(results$logFC), decreasing = TRUE)] < 0.05, ],
+  50
+)
+
+# sort by effect size
+candidate_pathways <- candidate_pathways[
+  order(abs(candidate_pathways$logFC),
+        decreasing = TRUE),
+]
+
+return(candidate_pathways)
+}
+```
+
+```{r}
+get_vulcano_plot <- function(thca_subtype, PC){
+
+# top 25 positive and negative loadings
+pc_loadings <- get_PC_loadings(PC)
+highlight_pathways <- c(
+  head(pc_loadings$Pathway[order(pc_loadings$Loading,
+                                 decreasing = TRUE)], 10),
+  head(pc_loadings$Pathway[order(pc_loadings$Loading)], 10)
+)
+
+# mark for plot
+results$Highlight <- results$Pathway %in% highlight_pathways
+  
+results$Direction <- ifelse(
+  results$p_value < 0.05 & results$logFC > 0,
+  "Up",
+  ifelse(
+    results$p_value < 0.05 & results$logFC < 0,
+    "Down",
+    "NS"
+  )
+)
+
+# vulcano plot
+plot <- ggplot(
+  results,
+  aes(
+    x = logFC,
+    y = -log10(p_value)
+  )
+) +
+
+  # normale Volcano-Färbung
+  geom_point(
+  aes(color = Direction),
+  alpha = 1
+)+
+
+  # PCA-Pathways mit schwarzem Rand markieren
+  geom_point(
+    data = subset(results, Highlight),
+    shape = 21,
+    fill = NA,
+    color = "black",
+    stroke = 1.2,
+    size = 3
+  ) +
+
+ scale_color_manual(
+  name = "Differential activity",
+  values = c(
+    "Up" = "#b2182b",
+    "Down" = "#2166ac",
+    "NS" = "grey70"
+  )
+) +
+
+  theme_minimal() +
+
+  labs(
+    x = "Effect size",
+    y = "-log10(p-value)",
+    title = paste(thca_subtype, "vs Rest pathway analysis")
+  ) +
+
+  geom_vline(
+    xintercept = 0,
+    linetype = 2
+  ) +
+
+  geom_hline(
+    yintercept = -log10(0.05),
+    linetype = 2
+  )
+return(plot)
+}
+```
+
+```{r}
+candidate_pathways <- list()
+
+for (i in levels(histological_types)) {
+  results <- create_pathways_data(i)
+  #plot <- get_vulcano_plot(i)
+  #print(plot)
+  candidate_pathways[[i]] <- get_pathways_data()
+}
+```
+
+```{r}
+get_top_pathway_table <- function(thca_subtype) {
+  df <- candidate_pathways[[thca_subtype]]
+  top_pathway_table <- data.frame(
+    Positive_Pathway =
+      df$Pathway[order(df$logFC, decreasing = TRUE)][1:10],
+
+    Positive_Effect_Size =
+      round(
+        df$logFC[order(df$logFC, decreasing = TRUE)][1:10],
+        3
+      ),
+
+    Positive_p_value =
+      signif(
+        df$p_value[order(df$logFC, decreasing = TRUE)][1:10],
+        3
+      ),
+
+    Negative_Pathway =
+      df$Pathway[order(df$logFC)][1:10],
+
+    Negative_Effect_Size =
+      round(
+        df$logFC[order(df$logFC)][1:10],
+        3
+      ),
+
+    Negative_p_value =
+      signif(
+        df$p_value[order(df$logFC)][1:10],
+        3
+      )
+  )
+
+  return(top_pathway_table)
+}
+```
+
+```{r}
+get_pathway_intersection <- function(thca_subtype, PC) {
+
+  # Volcano pathways
+  volcano_all <- c(
+    head(
+      candidate_pathways[[thca_subtype]]$Pathway[
+        order(
+          candidate_pathways[[thca_subtype]]$logFC,
+          decreasing = TRUE
+        )
+      ],
+      25
+    ),
+    head(
+      candidate_pathways[[thca_subtype]]$Pathway[
+        order(
+          candidate_pathways[[thca_subtype]]$logFC
+        )
+      ],
+      25
+    )
+  )
+
+  # PC loading pathways
+  pc_loadings <- get_PC_loadings(PC)
+
+  pc_all <- c(
+    head(
+      pc_loadings$Pathway[
+        order(
+          pc_loadings$Loading,
+          decreasing = TRUE
+        )
+      ],
+      25
+    ),
+    head(
+      pc_loadings$Pathway[
+        order(
+          pc_loadings$Loading
+        )
+      ],
+      25
+    )
+  )
+
+  # Intersection
+  intersection <- intersect(
+    volcano_all,
+    pc_all
+  )
+
+  return(intersection)
+}
+```
+
+Now we performed the analysis on the three histological subtypes of THCA, beginning with the Classical or usual one.
+
+```{r}
+results <- create_pathways_data("Thyroid Papillary Carcinoma - Classical/usual")
+get_vulcano_plot("Thyroid Papillary Carcinoma - Classical/usual", 2)
+get_top_pathway_table("Thyroid Papillary Carcinoma - Classical/usual")
+length(get_pathway_intersection("Thyroid Papillary Carcinoma - Classical/usual", 2))
+```
+
+Next we testet for the Follicular subtype
+
+```{r}
+results <- create_pathways_data("Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)")
+get_vulcano_plot("Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)", 2)
+get_top_pathway_table("Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)")
+length(get_pathway_intersection("Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)", 2))
+```
+
+At last for the Tall Cell subtypes
+
+```{r}
+results <- create_pathways_data("Thyroid Papillary Carcinoma - Tall Cell (>= 50% tall cell features)")
+get_vulcano_plot("Thyroid Papillary Carcinoma - Tall Cell (>= 50% tall cell features)", 9)
+get_top_pathway_table("Thyroid Papillary Carcinoma - Tall Cell (>= 50% tall cell features)")
+length(get_pathway_intersection("Thyroid Papillary Carcinoma - Tall Cell (>= 50% tall cell features)", 9))
+```
+Principal components associated with histological subtype were driven by pathways that were independently identified in differential pathway analysis.
+
+### Logistic Regression Model predicting Cancer Type
+
+#### preparing data for predictors
+
+data split
+```{r}
+split_data <- function(object) {
+  train_idx <- createDataPartition(object, p = 0.8, list = FALSE)
+  
+  training_pathway_scores <<- pathway_scores_thca[train_idx, ]
+  testing_pathway_scores  <<- pathway_scores_thca[-train_idx, ]
+  
+  training_outcome <<- object[train_idx]
+  testing_outcome  <<- object[-train_idx]
+}
+```
+
+First we extracted the top pathways for the three THCA histologigal types.
+```{r}
+X_THCA_subtype <- function(thca_subtype) {
+  df <- candidate_pathways[[thca_subtype]]
+  paths <- df$Pathway
+  return(training_pathway_scores[,paths])
+}
+```
+
+To avoid regression coefficients correlating to each other created othogonal coefficients by peforming PCA on the top 50 pathways differentating for each THCA subtype vs others.
+```{r}
+get_model_PCA <- function(thca_subtype) {
+  return(prcomp(X_THCA_subtype(thca_subtype), scale. = TRUE))
+}
+```
+
+Following function applies the PCA rotation based on the training data at the testing pathway scrores.
+```{r}
+fit_testing_scores <- function(pca_model) {
+  
+  test_pcs <- predict(
+    pca_model,
+    newdata = testing_pathway_scores
+  )
+  
+  return(test_pcs)
+}
+```
+
+```{r}
+evaluate_model <- function(
+    model,
+    truth,
+    cutoff
+) {
+  pred <- predict(
+    model,
+    newdata = test_df,
+    type = "response"
+  )
+
+  table(
+    Predicted = pred > cutoff,
+    Actual = truth
+  )
+}
+```
+
+#### models for THCA histological types
+
+Classical:
+```{r}
+# create model
+# binary response
+is_Classical <- factor(
+  histological_types == "Thyroid Papillary Carcinoma - Classical/usual"
+)
+
+preds_Classical <- list()
+truths_Classical <- list()
+confusion_matrix_list <- list()
+
+set.seed(123)
+
+for (i in 1:100) {
+  split_data(is_Classical)
+  pca_model_Classical <- get_model_PCA("Thyroid Papillary Carcinoma - Classical/usual")
+  test_pcs_Classical <- fit_testing_scores(pca_model_Classical)
+
+  test_df <- data.frame(
+    PC1 = test_pcs_Classical[,1],
+    PC2 = test_pcs_Classical[,2],
+    PC3 = test_pcs_Classical[,3],
+    PC4 = test_pcs_Classical[,4],
+    PC5 = test_pcs_Classical[,5])
+
+  # logistic regression
+  train_df <- data.frame(
+  outcome = training_outcome,
+  PC1 = pca_model_Classical$x[,1],
+  PC2 = pca_model_Classical$x[,2],
+  PC3 = pca_model_Classical$x[,3],
+  PC4 = pca_model_Classical$x[,4],
+  PC5 = pca_model_Classical$x[,5]
+)
+
+model_Classical <- glm(
+  outcome ~ PC1 + PC2 + PC3 + PC4 + PC5,
+  data = train_df,
+  family = binomial
+)
+  
+  preds_Classical[[i]] <- predict(model_Classical,newdata = test_df,type = "response")
+  truths_Classical[[i]] <- testing_outcome
+  confusion_matrix_list[[i]] <- evaluate_model(model_Classical,testing_outcome, 0.71)
+  }
+
+extract_metrics <- function(cm) {
+  
+  cm <- as.matrix(cm)
+  
+  full_cm <- matrix(
+    0,
+    nrow = 2,
+    ncol = 2,
+    dimnames = list(
+      Predicted = c("FALSE", "TRUE"),
+      Actual = c("FALSE", "TRUE")
+    )
+  )
+  
+  full_cm[rownames(cm), colnames(cm)] <- cm
+  
+  c(
+    TN = full_cm["FALSE", "FALSE"],
+    FP = full_cm["TRUE",  "FALSE"],
+    FN = full_cm["FALSE", "TRUE"],
+    TP = full_cm["TRUE",  "TRUE"]
+  )
+}
+
+metrics <- t(sapply(confusion_matrix_list, extract_metrics))
+metrics <- as.data.frame(metrics)
+
+matrix(
+  colMeans(metrics)[c("TN", "FN", "FP", "TP")],
+  nrow = 2,
+  ncol = 2,
+  byrow = TRUE,
+  dimnames = list(
+    Predicted = c("FALSE", "TRUE"),
+    Actual    = c("FALSE", "TRUE")
+  )
+)
+```
+
+Follicular:
+```{r}
+# create model
+# binary response
+is_Follicular <- factor(
+  histological_types == "Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)"
+)
+
+preds_Follicular <- list()
+truths_Follicular <- list()
+confusion_matrix_list <- list()
+
+set.seed(123)
+
+for (i in 1:100) {
+  split_data(is_Follicular)
+  pca_model_Follicular <- get_model_PCA("Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)")
+  test_pcs_Follicular <- fit_testing_scores(pca_model_Follicular)
+
+  test_df <- data.frame(
+    PC1 = test_pcs_Follicular[,1],
+    PC2 = test_pcs_Follicular[,2],
+    PC3 = test_pcs_Follicular[,3],
+    PC4 = test_pcs_Follicular[,4],
+    PC5 = test_pcs_Follicular[,5])
+
+  # logistic regression
+  train_df <- data.frame(
+  outcome = training_outcome,
+  PC1 = pca_model_Follicular$x[,1],
+  PC2 = pca_model_Follicular$x[,2],
+  PC3 = pca_model_Follicular$x[,3],
+  PC4 = pca_model_Follicular$x[,4],
+  PC5 = pca_model_Follicular$x[,5]
+)
+
+model_Follicular <- glm(
+  outcome ~ PC1 + PC2 + PC3 + PC4 + PC5,
+  data = train_df,
+  family = binomial
+)
+  
+  preds_Follicular[[i]] <- predict(model_Follicular,newdata = test_df,type = "response")
+  truths_Follicular[[i]] <- testing_outcome
+  confusion_matrix_list[[i]] <- evaluate_model(model_Follicular,testing_outcome, 0.195)
+  }
+
+extract_metrics <- function(cm) {
+  
+  cm <- as.matrix(cm)
+  
+  full_cm <- matrix(
+    0,
+    nrow = 2,
+    ncol = 2,
+    dimnames = list(
+      Predicted = c("FALSE", "TRUE"),
+      Actual = c("FALSE", "TRUE")
+    )
+  )
+  
+  full_cm[rownames(cm), colnames(cm)] <- cm
+  
+  c(
+    TN = full_cm["FALSE", "FALSE"],
+    FP = full_cm["TRUE",  "FALSE"],
+    FN = full_cm["FALSE", "TRUE"],
+    TP = full_cm["TRUE",  "TRUE"]
+  )
+}
+
+metrics <- t(sapply(confusion_matrix_list, extract_metrics))
+metrics <- as.data.frame(metrics)
+
+matrix(
+  colMeans(metrics)[c("TN", "FN", "FP", "TP")],
+  nrow = 2,
+  ncol = 2,
+  byrow = TRUE,
+  dimnames = list(
+    Predicted = c("FALSE", "TRUE"),
+    Actual    = c("FALSE", "TRUE")
+  )
+)
+```
+
+Tall Cell:
+```{r}
+# create model
+# binary response
+is_Tall_cell <- factor(
+  histological_types == "Thyroid Papillary Carcinoma - Tall Cell (>= 50% tall cell features)"
+)
+
+preds_Tall_cell <- list()
+truths_Tall_cell <- list()
+confusion_matrix_list <- list()
+
+set.seed(123)
+
+for (i in 1:100) {
+  split_data(is_Tall_cell)
+  pca_model_Tall_cell <- get_model_PCA("Thyroid Papillary Carcinoma - Tall Cell (>= 50% tall cell features)")
+  test_pcs_Tall_cell <- fit_testing_scores(pca_model_Tall_cell)
+
+  test_df <- data.frame(
+    PC1 = test_pcs_Tall_cell[,1],
+    PC2 = test_pcs_Tall_cell[,2],
+    PC3 = test_pcs_Tall_cell[,3],
+    PC4 = test_pcs_Tall_cell[,4],
+    PC5 = test_pcs_Tall_cell[,5])
+
+  # logistic regression
+  train_df <- data.frame(
+  outcome = training_outcome,
+  PC1 = pca_model_Tall_cell$x[,1],
+  PC2 = pca_model_Tall_cell$x[,2],
+  PC3 = pca_model_Tall_cell$x[,3],
+  PC4 = pca_model_Tall_cell$x[,4],
+  PC5 = pca_model_Tall_cell$x[,5]
+)
+
+model_Tall_cell <- glm(
+  outcome ~ PC1 + PC2 + PC3 + PC4 + PC5,
+  data = train_df,
+  family = binomial
+)
+  
+  preds_Tall_cell[[i]] <- predict(model_Tall_cell,newdata = test_df,type = "response")
+  truths_Tall_cell[[i]] <- testing_outcome
+  confusion_matrix_list[[i]] <- evaluate_model(model_Tall_cell,testing_outcome, 0.075)
+  }
+
+extract_metrics <- function(cm) {
+  
+  cm <- as.matrix(cm)
+  
+  full_cm <- matrix(
+    0,
+    nrow = 2,
+    ncol = 2,
+    dimnames = list(
+      Predicted = c("FALSE", "TRUE"),
+      Actual = c("FALSE", "TRUE")
+    )
+  )
+  
+  full_cm[rownames(cm), colnames(cm)] <- cm
+  
+  c(
+    TN = full_cm["FALSE", "FALSE"],
+    FP = full_cm["TRUE",  "FALSE"],
+    FN = full_cm["FALSE", "TRUE"],
+    TP = full_cm["TRUE",  "TRUE"]
+  )
+}
+
+metrics <- t(sapply(confusion_matrix_list, extract_metrics))
+metrics <- as.data.frame(metrics)
+
+matrix(
+  colMeans(metrics)[c("TN", "FN", "FP", "TP")],
+  nrow = 2,
+  ncol = 2,
+  byrow = TRUE,
+  dimnames = list(
+    Predicted = c("FALSE", "TRUE"),
+    Actual    = c("FALSE", "TRUE")
+  )
+)
+```
+
+ROC curve plot
+
+```{r}
+plot_rocs <- function(thca_subtypes_vect) {
+  
+  roc_list <- list()
+  
+  for (subtype in thca_subtypes_vect) {
+    
+    preds  <- get(paste0("preds_", subtype))
+    truths <- get(paste0("truths_", subtype))
+    
+    iter_rocs <- list()
+    
+    for (i in seq_along(preds)) {
+      
+      truth <- droplevels(truths[[i]])
+      pred  <- preds[[i]]
+      
+      if (nlevels(truth) < 2) {
+        warning(paste("Skipping", subtype, "iteration", i, "- only one truth level"))
+        next
+      }
+      
+      iter_rocs[[length(iter_rocs) + 1]] <- roc(
+        truth,
+        pred,
+        quiet = TRUE
+      )
+    }
+    
+    roc_list[[subtype]] <- iter_rocs
+  }
+  
+  cols <- seq_along(roc_list)
+  first <- TRUE
+  
+  for (i in seq_along(roc_list)) {
+    for (j in seq_along(roc_list[[i]])) {
+      plot(
+        roc_list[[i]][[j]],
+        col = cols[i],
+        lwd = 1,
+        add = !first,
+        main = "ROC curves"
+      )
+      first <- FALSE
+    }
+  }
+  
+  mean_aucs <- sapply(
+    roc_list,
+    function(rocs) mean(sapply(rocs, auc))
+  )
+  
+  legend(
+    "bottomright",
+    legend = paste(names(roc_list), round(mean_aucs, 3)),
+    col = cols,
+    lwd = 2
+  )
+}
+plot_mean_rocs <- function(thca_subtypes_vect) {
+  
+  cols <- c(
+  Classical  = col_dark_teal,
+  Follicular = col_dark_red,
+  Tall_cell  = col_salmon
+)
+  
+  spec_grid <- seq(0, 1, length.out = 200)
+  
+  plot(
+    NA,
+    xlim = c(1, 0),
+    ylim = c(0, 1),
+    xlab = "Specificity",
+    ylab = "Sensitivity",
+    main = "Mean ROC curves"
+  )
+  
+  abline(a = 1, b = -1, col = "grey70")
+  
+  mean_auc <- c()
+  sd_auc <- c()
+  
+  for (subtype in thca_subtypes_vect) {
+    
+    preds <- get(paste0("preds_", subtype))
+    truths <- get(paste0("truths_", subtype))
+    
+    rocs <- lapply(seq_along(preds), function(i) {
+      roc(
+        droplevels(truths[[i]]),
+        preds[[i]],
+        quiet = TRUE
+      )
+    })
+    
+    sens_mat <- sapply(rocs, function(r) {
+      coords(
+        r,
+        x = spec_grid,
+        input = "specificity",
+        ret = "sensitivity",
+        transpose = FALSE
+      )$sensitivity
+    })
+    
+    mean_sens <- rowMeans(sens_mat, na.rm = TRUE)
+    sd_sens <- apply(sens_mat, 1, sd, na.rm = TRUE)
+    
+    polygon(
+    c(spec_grid, rev(spec_grid)),
+    c(
+      pmax(mean_sens - sd_sens, 0),
+     rev(pmin(mean_sens + sd_sens, 1))
+     ),
+     col = adjustcolor(cols[subtype], alpha.f = 0.2),
+     border = NA
+     )
+    
+    lines(
+      spec_grid,
+      mean_sens,
+      col = cols[subtype],
+      lwd = 2
+    )
+    
+    aucs <- sapply(rocs, auc)
+    mean_auc[subtype] <- mean(aucs)
+    sd_auc[subtype] <- sd(aucs)
+  }
+  
+  legend(
+    "bottomright",
+    legend = paste0(
+      thca_subtypes_vect,
+      " AUC ",
+      round(mean_auc[thca_subtypes_vect], 3),
+      " ± ",
+      round(sd_auc[thca_subtypes_vect], 3)
+    ),
+    col = cols[thca_subtypes_vect],
+    lwd = 2
+  )
+}
+```
+
+```{r fig.width=10, fig.height=6}
+#plot_rocs(c("Classical", "Follicular", "Tall_cell"))
+plot_mean_rocs(c("Classical", "Follicular", "Tall_cell"))
+```
+Logistic-regression models based on the first five PCA components showed robust discrimination of Follicular and Tall-cell variants (mean AUC 0.871 and 0.843, respectively), whereas performance for the Classical subtype was substantially lower (mean AUC 0.708). Repeated random train-test splitting (100 iterations) demonstrated moderate variability across runs, with standard deviations ranging from 0.042 to 0.052.
+
+optimal cutoffs
+```{r}
+get_optimal_cutoff <- function(preds, truths) {
+
+  res <- t(sapply(seq_along(preds), function(i) {
+
+    roc_obj <- roc(
+      truths[[i]],
+      preds[[i]],
+      quiet = TRUE
+    )
+
+    as.numeric(
+      coords(
+        roc_obj,
+        "best",
+        best.method = "youden",
+        ret = c(
+          "threshold",
+          "sensitivity",
+          "specificity"
+        )
+      )
+    )
+  }))
+
+  data.frame(
+    Cutoff = mean(res[,1]),
+    Sensitivity = mean(res[,2]),
+    Specificity = mean(res[,3]),
+    Cutoff_SD = sd(res[,1])
+  )
+}
+```
+
+```{r}
+rbind(
+  Classical = get_optimal_cutoff(
+    preds_Classical,
+    truths_Classical
+  ),
+  
+  Follicular = get_optimal_cutoff(
+    preds_Follicular,
+    truths_Follicular
+  ),
+  
+  Tall_cell = get_optimal_cutoff(
+    preds_Tall_cell,
+    truths_Tall_cell
+  )
+)
+```

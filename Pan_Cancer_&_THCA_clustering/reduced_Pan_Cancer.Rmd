@@ -2377,7 +2377,7 @@ evaluate_model <- function(model, truth, cutoff = 0.5) {
 #### proof of concept
 Further we showed that using those top PCs performed better than only one single cancer type specific pathway as well as using only the PC from general PCA earlier found in variance decomposition. To proof the concept we testet only on one cancer type. We selected LGG, to have disctinctness but also overlap between samples.
 
-```{r }
+```{r}
 plot_pathway_violin <- function(
   pathway,
   cancer_type
@@ -2498,6 +2498,13 @@ evaluate_model(model_LGG, is_LGG)
 3. Top PC after orthogonalization of top 50 pathways
 For testing the top five PCs were used, not only the showed one.
 ```{r fig.width=10, fig.height=7}
+
+# undo split only for violine plot
+training_pathway_scores <- pathway_scores
+
+pca_model_LGG <- get_model_PCA("LGG")
+
+
 plot_df <- data.frame(
   Group = ifelse(tumor_types == "LGG", "LGG", "Other"),
   PC = pca_model_LGG$x[, 2]
@@ -2536,19 +2543,23 @@ is_LGG <- factor(
   tumor_types == "LGG"
 )
 
+set.seed(123)
+
+split_data(is_LGG)
+pca_model_LGG <- get_model_PCA("LGG")
+  
 # logistic regression
 model_LGG <- glm(
-  is_LGG ~
-    pca_model_LGG$x[,1] +
-    pca_model_LGG$x[,2] +
-    pca_model_LGG$x[,3] +
-    pca_model_LGG$x[,4] +
-    pca_model_LGG$x[,5],
-  family = binomial
+training_outcome ~
+  pca_model_LGG$x[,1] +
+  pca_model_LGG$x[,2] +
+  pca_model_LGG$x[,3] +
+  pca_model_LGG$x[,4] +
+  pca_model_LGG$x[,5],
+family = binomial
 )
-
-# print confusion matrix
-evaluate_model(model_LGG, is_LGG)
+  
+evaluate_model(model_LGG, training_outcome)
 ```
 
 Following ROC curve summarizes the compared predictors.
@@ -2566,7 +2577,7 @@ roc_pc3 <- roc(
 )
 
 roc_model_pcs <- roc(
-  is_LGG,
+  training_outcome,
   predict(model_LGG, type = "response"),
   quiet = TRUE
 )
@@ -3023,7 +3034,7 @@ plot_rocs <- function(tumor_types_vec) {
 }
 ```
 
-```{r}
+```{r fig.width=10, fig.height=7}
 #plot_rocs(c("LAML", "LIHC", "UVM", "LGG", "ESCA", "GBM", "OV", "THCA"))
 plot_rocs(c("LAML","LIHC", "UVM", "LGG", "ESCA", "THCA", "CHOL"))
 ```
