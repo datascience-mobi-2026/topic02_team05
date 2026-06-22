@@ -1072,6 +1072,9 @@ mc_results <- data.frame(
   Specificity = NA
 )
 
+#Tabelle für alle Test-Vorhersagen aus allen Iterationen
+all_predictions <- data.frame()
+
 # Alle eindeutigen Patienten
 patients <- unique(model_data$Patient_ID)
 
@@ -1099,6 +1102,19 @@ for (i in 1:n_reps) {
     ifelse(pred_prob_mc > 0.5, "Tumor", "Normal"),
     levels = c("Normal", "Tumor")
   )
+  
+  #Vorhersagen dieser Iteration speichern
+  tmp_predictions <- data.frame(
+    rep = i,
+    Sample_ID = rownames(test_mc),
+    Patient_ID = test_mc$Patient_ID,
+    outcome = test_mc$outcome,
+    predicted_class = pred_class_mc,
+    predicted_prob = pred_prob_mc,
+    correct = pred_class_mc == test_mc$outcome
+  )
+  
+  all_predictions <- rbind(all_predictions, tmp_predictions)
 
   # AUC berechnen
   roc_mc <- roc(test_mc$outcome, pred_prob_mc, levels = c("Normal", "Tumor"), quiet = TRUE)
@@ -1188,44 +1204,623 @@ apply(mc_results[, -1], 2, function(x) {
 })
 ```
 
+
+Nach der Modellbewertung haben wir analysiert, welche Samples ueber die 100 Monte-Carlo-Testdurchlaeufe wiederholt falsch klassifiziert wurden. Dafuer haben wir gezaehlt, wie oft jedes Sample im Testset war und wie oft es dabei falsch vorhergesagt wurde. Einige Samples hatten eine Fehlklassifikationsrate von 1, das heisst, sie wurden jedes Mal falsch klassifiziert, wenn sie getestet wurden. Das zeigt, dass das Modell insgesamt gut trennt, aber einzelne Proben anhand der drei verwendeten Pathways eher der anderen Klasse aehneln.
+
+
 ```{r}
-# ── Falsch klassifizierte Samples ─────────────────────────────────
+# Pro Sample zusammenfassen:
+# Wie oft war es im Testset?
+# Wie oft wurde es falsch klassifiziert?
 
-# Repräsentative Iteration verwenden (median AUC)
-set.seed(best_rep)
-train_patients_final <- sample(patients, size = round(0.7 * length(patients)))
-train_final <- model_data[model_data$Patient_ID %in% train_patients_final, ]
-test_final  <- model_data[!model_data$Patient_ID %in% train_patients_final, ]
-
-fit_final <- glm(
-  outcome ~ WP_FATTY_ACID_OMEGAOXIDATION +
-            REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES +
-            HALLMARK_P53_PATHWAY,
-  data   = train_final,
-  family = binomial
+misclass_samples <- aggregate(
+  correct ~ Sample_ID + Patient_ID + outcome,
+  data = all_predictions,
+  FUN = function(x) {
+    c(
+      n_tested = length(x),
+      n_wrong = sum(!x),
+      misclass_rate = mean(!x)
+    )
+  }
 )
 
-pred_prob_final  <- predict(fit_final, newdata = test_final, type = "response")
-pred_class_final <- factor(
-  ifelse(pred_prob_final > 0.5, "Tumor", "Normal"),
-  levels = c("Normal", "Tumor")
+# Aggregate-Ausgabe in normale Tabelle umwandeln
+misclass_samples_clean <- data.frame(
+  Sample_ID = misclass_samples$Sample_ID,
+  Patient_ID = misclass_samples$Patient_ID,
+  outcome = misclass_samples$outcome,
+  n_tested = misclass_samples$correct[, "n_tested"],
+  n_wrong = misclass_samples$correct[, "n_wrong"],
+  misclass_rate = misclass_samples$correct[, "misclass_rate"]
 )
 
-# Ergebnisse zusammenführen
-test_final$predicted_prob  <- pred_prob_final
-test_final$predicted_class <- pred_class_final
-test_final$near_boundary   <- abs(pred_prob_final - 0.5) < 0.2  # nahe der Grenze
+# Nur Samples behalten, die mindestens einmal falsch klassifiziert wurden
+misclassified_only <- misclass_samples_clean[
+  misclass_samples_clean$n_wrong > 0,
+]
 
-# Falsch klassifizierte anzeigen
-falsch <- test_final[test_final$predicted_class != test_final$outcome, ]
+# Nach Fehlklassifikationsrate sortieren
+misclassified_only <- misclassified_only[
+  order(-misclassified_only$misclass_rate),
+]
 
-cat("=== Falsch klassifizierte Samples ===\n")
-falsch[, c("Patient_ID", "outcome", "predicted_class",
-           "predicted_prob", "near_boundary",
-           "WP_FATTY_ACID_OMEGAOXIDATION",
-           "REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES",
-           "HALLMARK_P53_PATHWAY")]
+# Pathway-Werte der falsch klassifizierten Samples anhaengen
+pathway_cols <- c(
+  "WP_FATTY_ACID_OMEGAOXIDATION",
+  "REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES",
+  "HALLMARK_P53_PATHWAY"
+)
+
+misclassified_with_pathways <- cbind(
+  misclassified_only,
+  model_data[misclassified_only$Sample_ID, pathway_cols]
+)
+
+# Nur diese finale Tabelle anzeigen
+misclassified_with_pathways
 ```
+
+
+```{r}
+ggplot(
+  misclassified_with_pathways,
+  aes(
+    x = reorder(Sample_ID, misclass_rate),
+    y = misclass_rate,
+    fill = outcome
+  )
+) +
+  geom_col(color = "black") +
+  coord_flip() +
+  labs(
+    title = "Repeatedly misclassified samples",
+    x = "Sample",
+    y = "Misclassification rate",
+    fill = "True class"
+  ) +
+  theme_bw()
+```
+
+Warum wurden sie falsch klassifiziert? Sehen ihre Pathway-Werte eher wie Tumor oder eher wie Normal aus?
+
+Idee
+
+Fuer jeden der drei Pathways schaut ihr:
+
+Wie sind die Werte in allen echten Normalproben?
+Wie sind die Werte in allen echten Tumorproben?
+Wo liegen die falsch klassifizierten Normalproben?
+Wo liegen die falsch klassifizierten Tumorproben?
+
+
+
+Analyse 1: Warum werden Normalproben als Tumor vorhergesagt?
+
+
+```{r}
+library(ggplot2)
+library(tidyr)
+
+pathway_cols <- c(
+  "WP_FATTY_ACID_OMEGAOXIDATION",
+  "REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES",
+  "HALLMARK_P53_PATHWAY"
+)
+
+#Falsch klassifizierte Normalproben herausfiltern
+misclassified_normals <- misclassified_with_pathways[
+  misclassified_with_pathways$outcome == "Normal",
+]
+
+misclassified_normals
+
+# Nur Normalproben, die oft falsch als Tumor klassifiziert wurden
+strong_misclassified_normals <- misclassified_with_pathways[
+  misclassified_with_pathways$outcome == "Normal" &
+    misclassified_with_pathways$misclass_rate >= 0.8,
+]
+
+strong_misclassified_normals #normal samples repeatedly predicted as tumor
+
+
+
+```
+
+outcome = normak heisst, dass es echte Normals sind -> werden als tumor gesehen
+
+```{r}
+#Mittelwerte und Mediane von Normal und Tumor vergleichen
+class_summary_mean <- aggregate(
+  model_data[, pathway_cols],
+  by = list(outcome = model_data$outcome),
+  FUN = mean
+)
+
+class_summary_median <- aggregate(
+  model_data[, pathway_cols],
+  by = list(outcome = model_data$outcome),
+  FUN = median
+)
+
+class_summary_mean
+class_summary_median
+```
+
+zuerst schauen wir uns alle falsch klassifizierten normal an und dann nur die 5 die am oefftesten falsch klassifiziert wurden
+```{r}
+#Plot Daten und Violin Plot mit allen missclassified normal
+plot_data <- model_data[, c("outcome", pathway_cols)]
+plot_data$Sample_ID <- rownames(model_data)
+
+# Neue Gruppe erstellen
+plot_data$Group <- as.character(plot_data$outcome)
+
+plot_data$Group[
+  plot_data$Sample_ID %in% strong_misclassified_normals$Sample_ID
+] <- "Misclassified normal"
+
+plot_data$Group <- factor(
+  plot_data$Group,
+  levels = c("Normal", "Misclassified normal", "Tumor")
+)
+
+plot_data_long <- pivot_longer(
+  plot_data,
+  cols = all_of(pathway_cols),
+  names_to = "Pathway",
+  values_to = "Pathway_score"
+)
+
+plot_data_long$Pathway <- factor(
+  plot_data_long$Pathway,
+  levels = pathway_cols,
+  labels = c(
+    "Fatty acid omega oxidation",
+    "Amino acid metabolism",
+    "P53 pathway"
+  )
+)
+
+ggplot(
+  plot_data_long,
+  aes(
+    x = Group,
+    y = Pathway_score,
+    fill = Group
+  )
+) +
+  geom_violin(
+    trim = FALSE,
+    alpha = 0.5
+  ) +
+  geom_boxplot(
+    width = 0.15,
+    outlier.shape = NA,
+    alpha = 0.8
+  ) +
+  geom_jitter(
+    width = 0.05,
+    alpha = 0.2,
+    size = 0.7
+  ) +
+  facet_wrap(~ Pathway, scales = "free_y") +
+  labs(
+    title = "Pathway activity of repeatedly misclassified normal samples",
+    subtitle = "Comparison with correctly classified normal samples and tumor samples",
+    x = "",
+    y = "Pathway activity score",
+    fill = "Sample group"
+  ) +
+  theme_bw() +
+  theme(
+    axis.text.x = element_text(angle = 30, hjust = 1),
+    strip.text = element_text(size = 10)
+  )
+```
+
+To assess the contribution of the fatty acid omega oxidation pathway, the logistic regression model was repeated without this predictor. Removing this pathway reduced the median AUC from 0.951 to 0.802 and the median accuracy from 0.889 to 0.750 across 100 patient-level Monte Carlo iterations. Sensitivity also decreased from 0.889 to 0.722, indicating that more tumor samples were misclassified as normal when this pathway was excluded. This suggests that fatty acid omega oxidation strongly contributes to the separation between tumor and normal samples in the full model.
+
+```{r}
+strong_misclassified_normals[
+  order(strong_misclassified_normals$WP_FATTY_ACID_OMEGAOXIDATION),
+]
+```
+
+
+Die falsch klassifizierten Normalproben sehen in den 3 Pathways nicht eindeutig wie normale Proben aus, sondern liegen teilweise naeher an Tumor oder zwischen Normal und Tumor.
+
+Fatty acid omega oxidation
+
+Hier ist es am deutlichsten.
+
+Die normalen Proben liegen eher hoeher, also positiver.
+
+Die Tumorproben liegen eher niedriger, also negativer.
+
+Die falsch klassifizierten Normalproben liegen zwischen Normal und Tumor, teilweise sogar naeher an Tumor.
+
+Das erklaert gut, warum das Modell sie falsch als Tumor einordnet.
+
+Interpretation:
+
+Diese Normalproben haben fuer diesen Pathway kein typisch normales Muster, sondern ein eher tumor-aehnliches oder intermediäres Muster.
+
+Amino acid metabolism
+
+Hier ist die Trennung nicht so klar.
+
+Die drei Gruppen ueberlappen stark.
+
+Die falsch klassifizierten Normalproben liegen nicht komplett bei Tumor, sondern eher im Zwischenbereich.
+
+Interpretation:
+
+Dieser Pathway traegt wahrscheinlich weniger eindeutig zur Fehlklassifikation bei als Fatty acid omega oxidation.
+
+
+P53 pathway
+
+Auch hier gibt es starke Ueberlappung.
+
+Die falsch klassifizierten Normalproben haben teilweise hoehere Werte, teilweise niedrigere Werte.
+
+Das Muster ist nicht eindeutig.
+
+Interpretation:
+
+Der P53-Pathway allein erklaert die Fehlklassifikation nicht klar, aber in Kombination mit den anderen Pathways kann er trotzdem zur Modellentscheidung beitragen.
+
+ich probiere es mir nur 2 oathways aber schlechte idee:
+```{r}
+mc_results_no_fatty <- data.frame(
+  rep = 1:n_reps,
+  AUC = NA,
+  Accuracy = NA,
+  Sensitivity = NA,
+  Specificity = NA
+)
+
+for (i in 1:n_reps) {
+  
+  set.seed(i)
+  
+  train_patients_mc <- sample(patients, size = round(0.7 * length(patients)))
+  train_mc <- model_data[model_data$Patient_ID %in% train_patients_mc, ]
+  test_mc  <- model_data[!model_data$Patient_ID %in% train_patients_mc, ]
+  
+  fit_mc <- glm(
+    outcome ~ REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES +
+      HALLMARK_P53_PATHWAY,
+    data = train_mc,
+    family = binomial
+  )
+  
+  pred_prob_mc <- predict(fit_mc, newdata = test_mc, type = "response")
+  
+  pred_class_mc <- factor(
+    ifelse(pred_prob_mc > 0.5, "Tumor", "Normal"),
+    levels = c("Normal", "Tumor")
+  )
+  
+  roc_mc <- roc(
+    test_mc$outcome,
+    pred_prob_mc,
+    levels = c("Normal", "Tumor"),
+    quiet = TRUE
+  )
+  
+  mc_results_no_fatty$AUC[i] <- as.numeric(auc(roc_mc))
+  
+  cm <- table(Predicted = pred_class_mc, True = test_mc$outcome)
+  
+  TP <- ifelse("Tumor" %in% rownames(cm) && "Tumor" %in% colnames(cm), cm["Tumor", "Tumor"], 0)
+  TN <- ifelse("Normal" %in% rownames(cm) && "Normal" %in% colnames(cm), cm["Normal", "Normal"], 0)
+  FP <- ifelse("Tumor" %in% rownames(cm) && "Normal" %in% colnames(cm), cm["Tumor", "Normal"], 0)
+  FN <- ifelse("Normal" %in% rownames(cm) && "Tumor" %in% colnames(cm), cm["Normal", "Tumor"], 0)
+  
+  mc_results_no_fatty$Accuracy[i]    <- (TP + TN) / (TP + TN + FP + FN)
+  mc_results_no_fatty$Sensitivity[i] <- TP / (TP + FN)
+  mc_results_no_fatty$Specificity[i] <- TN / (TN + FP)
+}
+
+apply(mc_results_no_fatty[, -1], 2, function(x) {
+  c(
+    Median = round(median(x), 3),
+    CI_low = round(quantile(x, 0.025), 3),
+    CI_high = round(quantile(x, 0.975), 3)
+  )
+})
+```
+
+
+
+jetzt analysieren ich die 5 normalproben die fast immer falsch klassifiziert werden
+
+```{r}
+#Violinplot mit 5 strong misclassified normal
+library(ggplot2)
+library(tidyr)
+library(dplyr)
+
+pathway_cols <- c(
+  "WP_FATTY_ACID_OMEGAOXIDATION",
+  "REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES",
+  "HALLMARK_P53_PATHWAY"
+)
+
+strong_misclassified_normals <- misclassified_with_pathways[
+  misclassified_with_pathways$outcome == "Normal" &
+    misclassified_with_pathways$misclass_rate >= 0.8,
+]
+
+strong_normal_ids <- strong_misclassified_normals$Sample_ID
+
+plot_data <- model_data[, c("outcome", pathway_cols)]
+plot_data$Sample_ID <- rownames(model_data)
+
+plot_long <- pivot_longer(
+  plot_data,
+  cols = all_of(pathway_cols),
+  names_to = "Pathway",
+  values_to = "Pathway_score"
+)
+
+plot_long$highlight <- ifelse(
+  plot_long$Sample_ID %in% strong_normal_ids,
+  "Misclassified normal",
+  "Other samples"
+)
+
+plot_long$Pathway <- factor(
+  plot_long$Pathway,
+  levels = pathway_cols,
+  labels = c(
+    "Fatty acid omega oxidation",
+    "Amino acid metabolism",
+    "P53 pathway"
+  )
+)
+
+ggplot(plot_long, aes(x = outcome, y = Pathway_score, fill = outcome)) +
+  geom_violin(trim = FALSE, alpha = 0.45) +
+  geom_boxplot(width = 0.15, outlier.shape = NA, alpha = 0.7) +
+  geom_point(
+    data = plot_long[plot_long$highlight == "Misclassified normal", ],
+    aes(x = outcome, y = Pathway_score),
+    color = "black",
+    size = 2.8,
+    position = position_jitter(width = 0.08, height = 0)
+  ) +
+  facet_wrap(~ Pathway, scales = "free_y") +
+  labs(
+    title = "Repeatedly misclassified normal samples",
+    subtitle = "Black points show normal samples repeatedly predicted as tumor",
+    x = "True class",
+    y = "Pathway activity score",
+    fill = "True class"
+  ) +
+  theme_bw() +
+  theme(
+    axis.text.x = element_text(angle = 30, hjust = 1),
+    plot.title = element_text(face = "bold")
+  )
+```
+
+
+
+```{r}
+#als boxplot
+# Markieren, welche Samples die 5 stark falsch klassifizierten Normalproben sind
+plot_long$highlight <- ifelse(
+  plot_long$Sample_ID %in% strong_normal_ids,
+  "Misclassified normal",
+  "Other"
+)
+
+# Hintergrundpunkte ohne die 5 misclassified normals
+plot_long_background <- plot_long[
+  plot_long$highlight == "Other",
+]
+
+# Nur die 5 schwarzen Punkte
+plot_long_black <- plot_long[
+  plot_long$highlight == "Misclassified normal",
+]
+
+ggplot(plot_long, aes(x = outcome, y = Pathway_score, fill = outcome)) +
+  geom_boxplot(
+    width = 0.45,
+    outlier.shape = NA,
+    alpha = 0.6
+  ) +
+  geom_jitter(
+    data = plot_long_background,
+    aes(color = outcome),
+    width = 0.12,
+    size = 1.2,
+    alpha = 0.35
+  ) +
+  geom_point(
+    data = plot_long_black,
+    color = "black",
+    size = 3
+  ) +
+  facet_wrap(~ Pathway, scales = "free_y") +
+  labs(
+    title = "Repeatedly misclassified normal samples",
+    subtitle = "Black points show normal samples repeatedly predicted as tumor",
+    x = "True class",
+    y = "Pathway activity score"
+  ) +
+  theme_bw() +
+  theme(
+    legend.position = "none",
+    axis.text.x = element_text(angle = 30, hjust = 1),
+    plot.title = element_text(face = "bold")
+  )
+```
+The black points indicate the five normal samples that were repeatedly predicted as tumor. Other normal samples may also show tumor-like values in single pathways, but the logistic regression model classifies samples based on the combined pattern across all three pathways. The highlighted samples are therefore not necessarily extreme in every single pathway, but their combined pathway profile leads to repeated false-positive classification.
+
+
+
+
+
+ANALYSE der Proben
+
+
+TCGA-BJ-A28W-11 is the most prominent false-positive sample, because it was always misclassified and shows atypical pathway activity values across all three model pathways.
+
+Die anderen 4
+
+Die anderen 4 sind auch oft/immer falsch klassifiziert, aber ihre Werte sind nicht in allen drei Pathways so extrem. Zum Beispiel:
+
+Einige haben Fatty acid omega oxidation nicht so niedrig.
+Einige haben P53 sogar eher positive Werte.
+Deshalb sieht TCGA-BJ-A28W-11 am klarsten wie ein "problematischer" Fall aus.
+
+
+
+
+
+Patient TCGA-BJ-A28W
+
+TCGA-BJ-A28W-11  (normal wird als tumor gesehen)
+Fatty acid omega oxidation: -1.246
+Amino acid metabolism:      -0.738
+P53 pathway:                -1.064
+
+
+Tumorprobe TCGA-BJ-A28W-01: (tumor wird als normal gesehen)
+Fatty acid omega oxidation = -0.586
+Amino acid metabolism      = -0.365
+P53 pathway                = -0.979
+
+
+TCGA-BJ-A28W-11   Normal   n_tested = 33   n_wrong = 33   misclass_rate = 1.000
+TCGA-BJ-A28W-01   Tumor    n_tested = 33   n_wrong = 20   misclass_rate = 0.606
+
+Bei diesem Patienten kann das Modell Tumor und Normal anhand dieser drei Pathways nicht gut auseinanderhalten.
+
+
+Patient TCGA-BJ-A28W appears to be a particularly difficult case for the model. Both the normal and tumor sample show atypical pathway activity profiles, and both are frequently misclassified across Monte Carlo test iterations. This suggests that the three selected pathways may not be sufficient to reliably distinguish tumor and normal tissue for this patient.
+
+metadaten analysieren:
+```{r}
+problem_sample <- "TCGA-BJ-A28W-11"
+problem_patient <- substr(problem_sample, 1, 12)
+problem_patient
+```
+```{r}
+tcga_tumor_norm <- readRDS(file.choose())
+```
+
+
+
+
+
+```{r}
+# Plot-Datensatz bauen
+plot_data <- model_data[, c("outcome", pathway_cols)]
+plot_data$Sample_ID <- rownames(model_data)
+
+# Neue Gruppe erstellen
+plot_data$Group <- as.character(plot_data$outcome)
+
+plot_data$Group[
+  plot_data$Sample_ID %in% strong_misclassified_normals$Sample_ID
+] <- "Misclassified normal"
+
+plot_data$Group <- factor(
+  plot_data$Group,
+  levels = c("Normal", "Misclassified normal", "Tumor")
+)
+
+# Lange Pathway-Namen kuerzer machen
+plot_data_long <- pivot_longer(
+  plot_data,
+  cols = all_of(pathway_cols),
+  names_to = "Pathway",
+  values_to = "Pathway_score"
+)
+
+plot_data_long$Pathway <- factor(
+  plot_data_long$Pathway,
+  levels = pathway_cols,
+  labels = c(
+    "Fatty acid omega oxidation",
+    "Amino acid metabolism",
+    "P53 pathway"
+  )
+)
+
+# Plot
+ggplot(
+  plot_data_long,
+  aes(
+    x = Group,
+    y = Pathway_score,
+    fill = Group
+  )
+) +
+  geom_violin(
+    trim = FALSE,
+    alpha = 0.5
+  ) +
+  geom_boxplot(
+    width = 0.15,
+    outlier.shape = NA,
+    alpha = 0.8
+  ) +
+  geom_jitter(
+  width = 0.05,
+  alpha = 0.2,
+  size = 0.7
+) +
+  facet_wrap(~ Pathway, scales = "free_y") +
+  labs(
+    title = "Pathway activity of repeatedly misclassified normal samples",
+    subtitle = "Comparison with correctly classified normal samples and tumor samples",
+    x = "",
+    y = "Pathway activity score",
+    fill = "Sample group"
+  ) +
+  theme_bw() +
+  theme(
+    axis.text.x = element_text(angle = 30, hjust = 1),
+    strip.text = element_text(size = 10)
+  )
+```
+
+```{r}
+#Mittelwerte von Normal und Tumor vergleichen
+class_summary_mean <- aggregate(
+  model_data[, pathway_cols],
+  by = list(outcome = model_data$outcome),
+  FUN = mean
+)
+
+class_summary_median <- aggregate(
+  model_data[, pathway_cols],
+  by = list(outcome = model_data$outcome),
+  FUN = median
+)
+
+class_summary_mean
+class_summary_median
+```
+
+```{r}
+#Nur die stark falsch klassifizierten Normalproben anschauen
+strong_misclassified_normals <- misclassified_with_pathways[
+  misclassified_with_pathways$outcome == "Normal" &
+    misclassified_with_pathways$misclass_rate >= 0.8,
+]
+
+strong_misclassified_normals
+```
+
+
 
 ```{r}
 # ── Fehler über alle 100 Iterationen aggregieren ──────────────────
