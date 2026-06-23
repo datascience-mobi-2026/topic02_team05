@@ -25,6 +25,7 @@ library(stringr)
 library(pROC)
 library(kableExtra)
 library(caret)
+library(ggrepel)
 ```
 
 
@@ -178,6 +179,11 @@ To highlight relative differences in pathway activity within the THCA cohort, th
 
 ```{r fig.width=10, fig.height=7}
 # Generate heatmap of THCA pathway scores with sample annotations
+
+# define color breaks: cap the color scale at -2 and +2 (after column-wise z-scoring)
+# values outside this range are shown in the most extreme colors (dark teal / salmon)
+breaks <- seq(-2, 2, length.out = length(heatmap_colors) + 1)
+
 pheatmap(
   thca_heatmap,
   annotation_row = annotation_df,        # add histological type & tumor stage as row annotations
@@ -188,6 +194,7 @@ pheatmap(
   show_rownames = FALSE,                 # hide sample IDs
   show_colnames = FALSE,                 # hide pathway names
   color = heatmap_colors,                # dark teal -> white -> salmon
+  breaks = breaks,                       # cap color scale at -2/+2 for stronger colors
   main = "THCA samples (rows) clustered by pathway activity (columns)"
 )
 ```
@@ -723,78 +730,27 @@ For k=2:
 As in the pan-cancer analysis, pathways differentiating the K-means clusters were identified by comparing mean pathway activity between clusters and testing for statistical significance using a Wilcoxon rank-sum test with Benjamini-Hochberg correction. For the k = 2 solution, results were visualized using a volcano plot, and the pathways with the largest significant differences in mean pathway score between Cluster 1 and Cluster 2 were listed in a summary table.
 
 ```{r, fig.width=10, fig.height=6}
-# Volcano plot for THCA k = 2 (Cluster 2 vs Cluster 1)
-
-# combine pathway score matrix with k=2 cluster assignment per sample
-cluster_scores_k2_thca <- as.data.frame(thca_kmeans_data)
-cluster_scores_k2_thca$cluster <- factor(kmeans_thca_2$cluster)
-
-# get all pathway column names, excluding the "cluster" column
-pathway_names_thca <- colnames(cluster_scores_k2_thca)[
-  colnames(cluster_scores_k2_thca) != "cluster"
-]
-
-# empty table to collect logFC and p-value per pathway
-volcano_k2_thca <- data.frame()
-
-# loop through each pathway and test for cluster differences
-for (pathway in pathway_names_thca) {
-
-  # extract this pathway's scores for all samples
-  values <- cluster_scores_k2_thca[[pathway]]
-
-  # split scores by cluster membership
-  values_cluster1 <- values[cluster_scores_k2_thca$cluster == "1"]
-  values_cluster2 <- values[cluster_scores_k2_thca$cluster == "2"]
-
-  # compute mean pathway score per cluster
-  mean_cluster1 <- mean(values_cluster1, na.rm = TRUE)
-  mean_cluster2 <- mean(values_cluster2, na.rm = TRUE)
-
-  # logFC: direction and magnitude of difference (positive = higher in Cluster 2)
-  logFC <- mean_cluster2 - mean_cluster1
-
-  # Wilcoxon rank-sum test: non-parametric test for difference between clusters
-  p_val <- wilcox.test(
-    values_cluster2,
-    values_cluster1
-  )$p.value
-
-  # append results for this pathway to the results table
-  volcano_k2_thca <- rbind(
-    volcano_k2_thca,
-    data.frame(
-      pathway = pathway,
-      logFC = logFC,
-      p_value = p_val
-    )
-  )
-}
-
-# correct p-values for multiple testing (one test per pathway) using Benjamini-Hochberg
-volcano_k2_thca$adj_p_value <- p.adjust(
-  volcano_k2_thca$p_value,
-  method = "BH"
+# Volcano plot for THCA k-means clustering (Cluster 2 vs Cluster 1)
+# manually selected pathways
+label_pathways <- c(
+  # BRAF-consistent: MAPK activation (Higher in Cluster 1)
+  "REACTOME_NEGATIVE_FEEDBACK_REGULATION_OF_MAPK_PATHWAY",
+  # BRAF-inconsistent: TCA/metabolism (Higher in Cluster 1, unexpected for BRAF-like)
+  "REACTOME_PDH_COMPLEX_SYNTHESIZES_ACETYL_COA_FROM_PYR",
+  # RAS-consistent: OXPHOS (Higher in Cluster 2)
+  "WP_OXIDATIVE_PHOSPHORYLATION"
 )
 
-# add columns needed for plotting
+# add label column: short pathway name for labeled pathways, empty for the rest
 volcano_k2_thca <- volcano_k2_thca %>%
   mutate(
-    # transform p-value: smaller p-value -> larger value -> higher on y-axis
-    neg_log10_adj_p = -log10(adj_p_value),
-
-    # cap extremely small p-values (e.g. p = 0) so the y-axis stays readable
-    neg_log10_adj_p_capped = pmin(neg_log10_adj_p, 100),
-
-    # classify each pathway by significance and direction of difference
-    pathway_direction = case_when(
-      adj_p_value >= 0.05 ~ "Not significant",
-      logFC > 0 ~ "Higher in Cluster 2",
-      logFC < 0 ~ "Higher in Cluster 1"
-    )
+    # shorten pathway names for readability (remove common prefixes)
+    pathway_short = str_remove(pathway, "REACTOME_|WP_"),
+    # only label the manually selected pathways
+    label = ifelse(pathway %in% label_pathways, pathway_short, "")
   )
 
-# build the volcano plot
+# build the volcano plot with pathway labels
 volcano_plot_k2_thca <- ggplot(
   volcano_k2_thca,
   aes(
@@ -803,11 +759,35 @@ volcano_plot_k2_thca <- ggplot(
     color = pathway_direction
   )
 ) +
-
   # one point per pathway
   geom_point(alpha = 1, size = 2) +
-
-  # color points by direction/significance (same colors as pan-cancer plot)
+  # highlight labeled pathways with larger outlined points on top
+  geom_point(
+    data = subset(volcano_k2_thca, label != ""),
+    size = 4,
+    shape = 21,
+    color = "black",
+    fill = NA,
+    stroke = 1.2
+  ) +
+  # add non-overlapping pathway labels for selected pathways
+  geom_text_repel(
+    aes(label = label),
+    size = 3,
+    max.overlaps = Inf,
+    force = 3,
+    color = "black",
+    fontface = "bold",        # bold for legibility
+    nudge_y = 3,              # move all labels up by 3
+    box.padding = 0.6,
+    point.padding = 0.8,
+    segment.color = "grey30", # darker lines
+    segment.size = 0.4,
+    min.segment.length = 0,   # always shows line
+    bg.color = "white",       # white label background
+    bg.r = 0.15               # size of white background
+  ) +
+  # color points by direction/significance
   scale_color_manual(
     values = c(
       "Higher in Cluster 1" = "#2166ac",
@@ -815,27 +795,25 @@ volcano_plot_k2_thca <- ggplot(
       "Not significant" = "grey70"
     )
   ) +
-
-  # reference line: no difference between clusters (logFC = 0)
   geom_vline(xintercept = 0, linetype = "dashed") +
-
-  # reference line: significance threshold (adj. p-value = 0.05)
   geom_hline(yintercept = -log10(0.05), linetype = 2) +
-
   theme_bw() +
-
   labs(
     title = "Volcano plot: THCA k = 2 clusters",
     x = "Mean pathway activity difference (Cluster 2 - Cluster 1)",
     y = "-log10 adjusted p-value (capped at 100)",
     color = "Pathway activity"
   ) +
-
-  # center the plot title
   theme(plot.title = element_text(hjust = 0.5))
 
 volcano_plot_k2_thca
 ```
+
+```{r}
+# check current labels
+table(volcano_k2_thca$label)
+```
+
 
 ```{r}
 # check how many pathways fall into each category
@@ -1580,28 +1558,16 @@ volcano_leiden_thca <- data.frame()
 
 # loop through each pathway and test for cluster differences
 for (pathway in pathway_names_thca_leiden) {
-
-  # extract this pathway's scores for all samples
   values <- cluster_scores_leiden_thca[[pathway]]
-
-  # split scores by cluster membership
   values_cluster1 <- values[cluster_scores_leiden_thca$cluster == "1"]
   values_cluster2 <- values[cluster_scores_leiden_thca$cluster == "2"]
-
-  # compute mean pathway score per cluster
   mean_cluster1 <- mean(values_cluster1, na.rm = TRUE)
   mean_cluster2 <- mean(values_cluster2, na.rm = TRUE)
-
-  # logFC: direction and magnitude of difference (positive = higher in Cluster 2)
   logFC <- mean_cluster2 - mean_cluster1
-
-  # Wilcoxon rank-sum test: non-parametric test for difference between clusters
   p_val <- wilcox.test(
     values_cluster2,
     values_cluster1
   )$p.value
-
-  # append results for this pathway to the results table
   volcano_leiden_thca <- rbind(
     volcano_leiden_thca,
     data.frame(
@@ -1612,7 +1578,7 @@ for (pathway in pathway_names_thca_leiden) {
   )
 }
 
-# correct p-values for multiple testing (one test per pathway) using Benjamini-Hochberg
+# correct p-values for multiple testing using Benjamini-Hochberg
 volcano_leiden_thca$adj_p_value <- p.adjust(
   volcano_leiden_thca$p_value,
   method = "BH"
@@ -1621,11 +1587,8 @@ volcano_leiden_thca$adj_p_value <- p.adjust(
 # add columns needed for plotting
 volcano_leiden_thca <- volcano_leiden_thca %>%
   mutate(
-    # transform p-value: smaller p-value -> larger value -> higher on y-axis
     neg_log10_adj_p = -log10(adj_p_value),
-    # cap extremely small p-values (e.g. p = 0) so the y-axis stays readable
     neg_log10_adj_p_capped = pmin(neg_log10_adj_p, 100),
-    # classify each pathway by significance and direction of difference
     pathway_direction = case_when(
       adj_p_value >= 0.05 ~ "Not significant",
       logFC > 0 ~ "Higher in Cluster 2",
@@ -1633,7 +1596,25 @@ volcano_leiden_thca <- volcano_leiden_thca %>%
     )
   )
 
-# build the volcano plot
+# manually selected label pathways for Leiden volcano plot
+# (same biological story as k=2: MAPK-consistent, TCA-inconsistent, OXPHOS-RAS-consistent)
+label_pathways_leiden <- c(
+  # BRAF-consistent: MAPK activation (Higher in Cluster 1)
+  "REACTOME_MAP3K8_TPL2_DEPENDENT_MAPK1_3_ACTIVATION",
+  # BRAF-inconsistent: TCA/metabolism (Higher in Cluster 1, unexpected for BRAF-like)
+  "REACTOME_PDH_COMPLEX_SYNTHESIZES_ACETYL_COA_FROM_PYR",
+  # RAS-consistent: OXPHOS (Higher in Cluster 2)
+  "WP_OXIDATIVE_PHOSPHORYLATION"
+)
+
+# add label column
+volcano_leiden_thca <- volcano_leiden_thca %>%
+  mutate(
+    pathway_short = str_remove(pathway, "REACTOME_|WP_"),
+    label = ifelse(pathway %in% label_pathways_leiden, pathway_short, "")
+  )
+
+# build the volcano plot with pathway labels
 volcano_plot_leiden_thca <- ggplot(
   volcano_leiden_thca,
   aes(
@@ -1642,9 +1623,34 @@ volcano_plot_leiden_thca <- ggplot(
     color = pathway_direction
   )
 ) +
-  # one point per pathway
   geom_point(alpha = 1, size = 2) +
-  # color points by direction/significance (same colors as pan-cancer plot)
+  # highlight labeled pathways with larger outlined points
+  geom_point(
+    data = subset(volcano_leiden_thca, label != ""),
+    size = 4,
+    shape = 21,
+    color = "black",
+    fill = NA,
+    stroke = 1.2
+  ) +
+  # add pathway labels
+  geom_text_repel(
+    data = subset(volcano_leiden_thca, label != ""),
+    aes(label = label),
+    size = 3,
+    max.overlaps = Inf,
+    force = 5,
+    color = "black",
+    fontface = "bold",
+    nudge_y = 3,
+    box.padding = 0.6,
+    point.padding = 0.8,
+    segment.color = "grey30",
+    segment.size = 0.4,
+    min.segment.length = 0,
+    bg.color = "white",
+    bg.r = 0.15
+  ) +
   scale_color_manual(
     values = c(
       "Higher in Cluster 1" = "#2166ac",
@@ -1652,9 +1658,7 @@ volcano_plot_leiden_thca <- ggplot(
       "Not significant" = "grey70"
     )
   ) +
-  # reference line: no difference between clusters (logFC = 0)
   geom_vline(xintercept = 0, linetype = "dashed") +
-  # reference line: significance threshold (adj. p-value = 0.05)
   geom_hline(yintercept = -log10(0.05), linetype = 2) +
   theme_bw() +
   labs(
@@ -1663,7 +1667,6 @@ volcano_plot_leiden_thca <- ggplot(
     y = "-log10 adjusted p-value (capped at 100)",
     color = "Pathway activity"
   ) +
-  # center the plot title
   theme(plot.title = element_text(hjust = 0.5))
 
 volcano_plot_leiden_thca
@@ -1719,17 +1722,22 @@ To summarize the overall clustering structure, a final heatmap of pathway activi
 
 ```{r fig.width=15, fig.height=10}
 # Build summary annotation data frame with all clustering solutions + histological type
-
 summary_annotation_df <- data.frame(
-  Histological_Type = histological_types,    # original histological subtype
-  KMeans_k2 = factor(kmeans_thca_2$cluster),  # K-means k=2 cluster assignment
-  KMeans_k3 = factor(kmeans_thca_3$cluster),  # K-means k=3 cluster assignment
-  KMeans_k4 = factor(kmeans_thca_4$cluster),  # K-means k=4 cluster assignment
-  Leiden = factor(thca_leiden$membership)     # Leiden cluster assignment
+  Histological_Type = histological_types,
+  KMeans_k2 = factor(kmeans_thca_2$cluster),
+  KMeans_k3 = factor(kmeans_thca_3$cluster),
+  KMeans_k4 = factor(kmeans_thca_4$cluster),
+  Leiden = factor(thca_leiden$membership)
 )
 
 # set rownames to match sample IDs (required for heatmap annotation)
 rownames(summary_annotation_df) <- rownames(thca_heatmap)
+
+# define color breaks: cap the color scale at -2 and +2 (after column-wise z-scoring)
+# values outside this range are shown in the most extreme colors (dark teal / salmon)
+# this compresses the color gradient into a biologically meaningful range,
+# making subtle but consistent differences more visible
+breaks <- seq(-2, 2, length.out = length(heatmap_colors) + 1)
 
 # Generate summary heatmap with all clustering solutions as row annotations
 pheatmap(
@@ -1742,6 +1750,7 @@ pheatmap(
   show_rownames = FALSE,                  # hide sample IDs
   show_colnames = FALSE,                  # hide pathway names
   color = heatmap_colors,                 # dark teal -> white -> salmon gradient
+  breaks = breaks,                        # cap color scale at -2/+2 for stronger colors
   main = "THCA samples clustered by pathway activity, annotated with all clustering solutions"
 )
 ```
@@ -2062,6 +2071,7 @@ Principal components associated with histological subtype were driven by pathway
 To further investigate whether the histological subtypes can be distinguished based on pathway activity, a logistic regression model was built to classify samples as Classical/usual, Follicular as well as Tall Cell versus the other histological subtypes, using PCs as predictors based on a specific PCA for top pathways differentiated before.
 
 #### Preparing Data as Predictors and Testing Data
+
 For each THCA histological subtype the top 50 pathways by effect size were extracted for all THCA samples.
 
 ```{r}
@@ -2087,6 +2097,7 @@ split_data <- function(object) {
 ```
 
 To reduce multicollinearity among the regression predictors, principal component analysis (PCA) was performed on the 50 pathways that most strongly differentiated each THCA histological subtype from the remaining samples. The resulting orthogonal principal components were then used as predictors in the logistic regression models.
+
 ```{r}
 get_model_PCA <- function(thca_subtype) {
   return(prcomp(X_THCA_subtype(thca_subtype), scale. = TRUE))
