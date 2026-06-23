@@ -24,6 +24,7 @@ library(dplyr)
 library(stringr)
 library(pROC)
 library(kableExtra)
+library(caret)
 ```
 
 
@@ -34,6 +35,7 @@ tcga_annot <- readRDS("Data Cleaning/tcga_annot_clean_final.rds")
 pathway_scores <- readRDS("Pan_Cancer_&_THCA_clustering/tcga_exp_pathway_scores.rds")
 pathway_scores_thca <- readRDS("Pan_Cancer_&_THCA_clustering/thca_pathway_scores.rds")
 ```
+
 ```{r}
 # Load color scheme
 # Project color scheme
@@ -2055,474 +2057,543 @@ length(get_pathway_intersection("Thyroid Papillary Carcinoma - Tall Cell (>= 50%
 
 Principal components associated with histological subtype were driven by pathways that were independently identified in differential pathway analysis. Although histological subtype was not clearly associated with the unsupervised clustering solutions, direct comparison of histological subtypes against the rest of the cohort revealed pathway activity differences, most strongly for the follicular variant, which showed the largest and most significant effect sizes among the three subtypes tested.
 
-### Logistic Regression: Model classifing THCA Histological Subtypes
+### Logistic Regression Model predicting Cancer Type
 
-To further investigate whether the histological subtypes can be distinguished based on pathway activity, a logistic regression model was built to classify samples as Classical/usual versus all other histological subtypes, using PC2 and PC9 as predictors, the two principal components previously identified as most strongly associated with histological subtype.
+To further investigate whether the histological subtypes can be distinguished based on pathway activity, a logistic regression model was built to classify samples as Classical/usual, Follicular as well as Tall Cell versus the other histological subtypes, using PCs as predictors based on a specific PCA for top pathways differentiated before.
 
-#### Model for Classical vs other subtypes using PC2 and PC9
-
-```{r}
-# Model creation
-
-# binary response: TRUE if sample is Classical/usual subtype, FALSE otherwise
-is_classical <- factor(
-  histological_types == "Thyroid Papillary Carcinoma - Classical/usual"
-)
-
-# logistic regression: predict classical subtype membership from PC2 and PC9 scores
-model <- glm(
-  is_classical ~ thca_pca$x[,2] + thca_pca$x[,9],
-  family = binomial
-)
-
-# view model coefficients, significance, and fit statistics
-summary(model)
-```
+#### Preparing Data as Predictors and Testing Data
+For each THCA histological subtype the top 50 pathways by effect size were extracted for all THCA samples.
 
 ```{r}
-# Perform Model prediction
-
-# predict probability of belonging to the classical subtype for each sample
-pred_prob <- predict(
-  model,
-  type = "response"
-)
-
-# convert predicted probabilities into class labels using a 0.5 cutoff
-pred_class <- pred_prob > 0.5
-
-# preview predicted probabilities for the first few samples
-head(pred_prob)
+X_THCA_subtype <- function(thca_subtype) {
+  df <- candidate_pathways[[thca_subtype]]
+  paths <- df$Pathway
+  return(training_pathway_scores[,paths])
+}
 ```
+
+Then, the samples were randomly divided into training and test sets using an 80/20 split. Stratified sampling was applied to ensure that the proportions of the different sample groups remained similar in both sets during each iteration of logistic regression model training.
 
 ```{r}
-# Table of predicted vs actual classes
-table(
-  Predicted = pred_class,
-  Actual = is_classical
-)
+split_data <- function(object) {
+  train_idx <- createDataPartition(object, p = 0.8, list = FALSE)
+  
+  training_pathway_scores <<- pathway_scores_thca[train_idx, ]
+  testing_pathway_scores  <<- pathway_scores_thca[-train_idx, ]
+  
+  training_outcome <<- object[train_idx]
+  testing_outcome  <<- object[-train_idx]
+}
 ```
 
-```{r fig.width=10, fig.height=4}
-# Calculate AUC
-
-roc_obj <- roc(
-  is_classical,
-  pred_prob
-)
-
-auc(roc_obj)
-
-plot(roc_obj)
-```
-
-
-```{r fig.width=10, fig.height=6}
-# Wald test (like the t test for coefficients for linear regression models)
-
-# observed z statistic for the PC2 coefficient (from the model summary)
-z_obs <- -1.583
-
-# generate a sequence of x values to plot the standard normal distribution
-x <- seq(-4, 4, length.out = 1000)
-
-# plot the standard normal density curve, representing the distribution under H0
-plot(
-  x,
-  dnorm(x),
-  type = "l",
-  lwd = 2,
-  xlab = "z statistic",
-  ylab = "Density",
-  main = "Wald test under H0"
-)
-
-# mark the observed z statistic (and its mirror, for the two-sided test) in red
-abline(v = z_obs, col = "#b2182b", lwd = 2)
-abline(v = -z_obs, col = "#b2182b", lwd = 2)
-
-# add legend showing the observed z value
-legend(
-  "topright",
-  legend = paste("Observed z =", round(z_obs, 2)),
-  col = "#b2182b",
-  lwd = 2
-)
-```
-
-The logistic regression model using PC2 and PC9 showed limited ability to distinguish Classical/usual from other histological subtypes. The Wald test for the PC2 coefficient was not statistically significant (z = -1.58, p ≈ 0.11), and the ROC curve indicated only modest discriminative performance, only slightly better than random classification. The confusion matrix further revealed that the model predicted the majority class (Classical/usual) for most samples, achieving an accuracy only marginally above the baseline rate expected from class imbalance alone (366/512 ≈ 71.5% Classical/usual samples). These results suggest that PC2 and PC9 alone are insufficient to reliably classify histological subtype, consistent with the earlier observation that the unsupervised clustering structure was not strongly driven by histological classification.
-
-#### Models for histological subtypes using most differentiating pathways by effect size
-
+To reduce multicollinearity among the regression predictors, principal component analysis (PCA) was performed on the 50 pathways that most strongly differentiated each THCA histological subtype from the remaining samples. The resulting orthogonal principal components were then used as predictors in the logistic regression models.
 ```{r}
-# Extract top differential pathways for each THCA histological subtype
-
-# retrieve the candidate pathway results computed earlier for each subtype
-classical_df <- candidate_pathways[["Thyroid Papillary Carcinoma - Classical/usual"]]
-follicular_df <- candidate_pathways[["Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)"]]
-tall_cell_df <- candidate_pathways[["Thyroid Papillary Carcinoma - Tall Cell (>= 50% tall cell features)"]]
-
-# get pathway names for Classical/usual and subset the corresponding pathway scores
-classical_paths <- classical_df$Pathway
-X_classical <- pathway_scores_thca[,classical_paths]
-
-# get pathway names for Follicular and subset the corresponding pathway scores
-follicular_paths <- follicular_df$Pathway
-X_follicular <- pathway_scores_thca[,follicular_paths]
-
-# get pathway names for Tall Cell and subset the corresponding pathway scores
-tall_cell_paths <- tall_cell_df$Pathway
-X_tall_cell <- pathway_scores_thca[,tall_cell_paths]
-```
-
-To get orthogonal coefficients for the logistic regression model, PCA was performed on the top 50 pathways differentiating classical vs others.
-
-```{r}
-# Run PCA separately on the top differential pathways for each histological subtype
-# (using only the subtype-specific pathway subsets, not the full pathway matrix)
-
-# PCA on top Classical/usual-associated pathways
-pca_model_classical <- prcomp(
-  X_classical,
-  scale. = TRUE
-)
-
-# PCA on top Follicular-associated pathways
-pca_model_follicular <- prcomp(
-  X_follicular,
-  scale. = TRUE
-)
-
-# PCA on top Tall Cell-associated pathways
-pca_model_tall_cell <- prcomp(
-  X_tall_cell,
-  scale. = TRUE
-)
-```
-
-```{r}
-# Function to plot explained variance for the top 10 PCs of a given PCA model,
-# with the PCA object's variable name automatically used as the plot title
-
-get_exp_var <- function(pca_object) {
-
-  # get the variable name of the PCA object passed in, for labeling the plot
-  pca_name <- deparse(substitute(pca_object))
-
-  # calculate proportion of variance explained per PC (eigenvalues / total variance)
-  explained_var_model <- (pca_object$sdev^2) / sum(pca_object$sdev^2)
-
-  # barplot of explained variance for PC1-PC10, with extra y-axis space for labels
-  bp <- barplot(
-    explained_var_model[1:10],
-    names.arg = paste0("PC", 1:10),
-    ylab = "Proportion of Variance Explained",
-    xlab = "Principal Components",
-    main = paste("Explained Variance of First 10 PCs\n", pca_name),
-    ylim = c(0, max(explained_var_model[1:10]) * 1.2)
-  )
-
-  # add percentage labels above each bar
-  text(
-    x = bp,
-    y = explained_var_model[1:10],
-    labels = paste0(round(explained_var_model[1:10] * 100, 1), "%"),
-    pos = 3,
-    cex = 0.8
-  )
+get_model_PCA <- function(thca_subtype) {
+  return(prcomp(X_THCA_subtype(thca_subtype), scale. = TRUE))
 }
 ```
 
 ```{r}
-# Function to plot cumulative explained variance for the first 20 PCs of a PCA model,
-# with reference lines at 80% and 90% to help decide how many PCs to retain
+#The following function applies the PCA transformation derived from the training data to the pathway scores of the test set
 
-get_cum_var_exp <- function(pca_object) {
-
-  # get the variable name of the PCA object passed in, for labeling the plot
-  pca_name <- deparse(substitute(pca_object))
-
-  # calculate proportion of variance explained per PC
-  explained_var_model <- (pca_object$sdev^2) / sum(pca_object$sdev^2)
-
-  # calculate cumulative variance explained as more PCs are added
-  cum_var <- cumsum(explained_var_model)
-
-  # plot cumulative variance for the first 20 PCs
-  plot(
-    cum_var[1:20],
-    type = "b",
-    pch = 19,
-    col = col_light_teal,
-    xlab = "Number of PCs",
-    ylab = "Cumulative variance explained",
-    main = paste("Cumulative explained variance\n", pca_name)
+fit_testing_scores <- function(pca_model) {
+  
+  test_pcs <- predict(
+    pca_model,
+    newdata = testing_pathway_scores
   )
-
-  # add reference lines at 80% and 90% cumulative variance explained
-  abline(h = 0.8, lty = 2)
-  abline(h = 0.9, lty = 2)
+  
+  return(test_pcs)
 }
 ```
 
-```{r fig.width=10, fig.height=6}
-# Cumulative explained variance for each subtype-specific PCA model
-get_cum_var_exp(pca_model_classical)
-get_cum_var_exp(pca_model_follicular)
-get_cum_var_exp(pca_model_tall_cell)
+```{r}
+evaluate_model <- function(
+    model,
+    truth,
+    cutoff
+) {
+  pred <- predict(
+    model,
+    newdata = test_df,
+    type = "response"
+  )
+
+  table(
+    Predicted = pred > cutoff,
+    Actual = truth
+  )
+}
 ```
 
-To determine how many principal components to retain for each subtype-specific model, cumulative explained variance was examined. Based on this, the top 3 PCs were selected for the classical subtype, the top 5 for follicular, and the top 6 for tall cell, each accounting for approximately 90% of the total variance within their respective pathway subsets.
+#### Logistic Regression Models for each THCA Histological Subtype
+Using the principal components retained for each subtype-specific PCA, separate logistic regression models were built to classify each histological subtype against all remaining samples. This approach allows direct comparison of how well subtype membership can be predicted.
 
-Using the principal components retained for each subtype-specific PCA (based on the ~90% cumulative variance threshold), separate logistic regression models were built to classify each histological subtype against all remaining samples. This approach allows direct comparison of how well subtype membership can be predicted using PCA performed on the pathways most strongly associated with that specific subtype, in contrast to the earlier model based on PC2 and PC9 from the full pathway set.
-
+Classical:
 ```{r}
-# Model creation for classical
+# create model
 # binary response
-is_classical <- factor(
+is_Classical <- factor(
   histological_types == "Thyroid Papillary Carcinoma - Classical/usual"
 )
 
-# logistic regression
-model_classical <- glm(
-  is_classical ~
-    pca_model_classical$x[,1] +
-    pca_model_classical$x[,3],
-  family = binomial
+preds_Classical <- list()
+truths_Classical <- list()
+confusion_matrix_list <- list()
+
+set.seed(123)
+
+for (i in 1:100) {
+  split_data(is_Classical)
+  pca_model_Classical <- get_model_PCA("Thyroid Papillary Carcinoma - Classical/usual")
+  test_pcs_Classical <- fit_testing_scores(pca_model_Classical)
+
+  test_df <- data.frame(
+    PC1 = test_pcs_Classical[,1],
+    PC2 = test_pcs_Classical[,2],
+    PC3 = test_pcs_Classical[,3],
+    PC4 = test_pcs_Classical[,4],
+    PC5 = test_pcs_Classical[,5])
+
+  # logistic regression
+  train_df <- data.frame(
+  outcome = training_outcome,
+  PC1 = pca_model_Classical$x[,1],
+  PC2 = pca_model_Classical$x[,2],
+  PC3 = pca_model_Classical$x[,3],
+  PC4 = pca_model_Classical$x[,4],
+  PC5 = pca_model_Classical$x[,5]
 )
 
-summary(model_classical)
+model_Classical <- glm(
+  outcome ~ PC1 + PC2 + PC3 + PC4 + PC5,
+  data = train_df,
+  family = binomial
+)
+  
+  preds_Classical[[i]] <- predict(model_Classical,newdata = test_df,type = "response")
+  truths_Classical[[i]] <- testing_outcome
+  confusion_matrix_list[[i]] <- evaluate_model(model_Classical,testing_outcome, 0.71)
+  }
+
+extract_metrics <- function(cm) {
+  
+  cm <- as.matrix(cm)
+  
+  full_cm <- matrix(
+    0,
+    nrow = 2,
+    ncol = 2,
+    dimnames = list(
+      Predicted = c("FALSE", "TRUE"),
+      Actual = c("FALSE", "TRUE")
+    )
+  )
+  
+  full_cm[rownames(cm), colnames(cm)] <- cm
+  
+  c(
+    TN = full_cm["FALSE", "FALSE"],
+    FP = full_cm["TRUE",  "FALSE"],
+    FN = full_cm["FALSE", "TRUE"],
+    TP = full_cm["TRUE",  "TRUE"]
+  )
+}
+
+metrics <- t(sapply(confusion_matrix_list, extract_metrics))
+metrics <- as.data.frame(metrics)
+
+matrix(
+  colMeans(metrics)[c("TN", "FN", "FP", "TP")],
+  nrow = 2,
+  ncol = 2,
+  byrow = TRUE,
+  dimnames = list(
+    Predicted = c("FALSE", "TRUE"),
+    Actual    = c("FALSE", "TRUE")
+  )
+)
 ```
 
+Follicular:
 ```{r}
-# Model creation for follicular
+# create model
 # binary response
-is_follicular <- factor(
+is_Follicular <- factor(
   histological_types == "Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)"
 )
 
-# logistic regression
-model_follicular <- glm(
-  is_follicular ~
-    pca_model_follicular$x[,1] +
-    pca_model_follicular$x[,2] +
-    pca_model_follicular$x[,3] +
-    pca_model_follicular$x[,4] +
-    pca_model_follicular$x[,5],
+preds_Follicular <- list()
+truths_Follicular <- list()
+confusion_matrix_list <- list()
+
+set.seed(123)
+
+for (i in 1:100) {
+  split_data(is_Follicular)
+  pca_model_Follicular <- get_model_PCA("Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)")
+  test_pcs_Follicular <- fit_testing_scores(pca_model_Follicular)
+
+  test_df <- data.frame(
+    PC1 = test_pcs_Follicular[,1],
+    PC2 = test_pcs_Follicular[,2],
+    PC3 = test_pcs_Follicular[,3],
+    PC4 = test_pcs_Follicular[,4],
+    PC5 = test_pcs_Follicular[,5])
+
+  # logistic regression
+  train_df <- data.frame(
+  outcome = training_outcome,
+  PC1 = pca_model_Follicular$x[,1],
+  PC2 = pca_model_Follicular$x[,2],
+  PC3 = pca_model_Follicular$x[,3],
+  PC4 = pca_model_Follicular$x[,4],
+  PC5 = pca_model_Follicular$x[,5]
+)
+
+model_Follicular <- glm(
+  outcome ~ PC1 + PC2 + PC3 + PC4 + PC5,
+  data = train_df,
   family = binomial
 )
+  
+  preds_Follicular[[i]] <- predict(model_Follicular,newdata = test_df,type = "response")
+  truths_Follicular[[i]] <- testing_outcome
+  confusion_matrix_list[[i]] <- evaluate_model(model_Follicular,testing_outcome, 0.195)
+  }
 
-summary(model_follicular)
-```
-
-```{r}
-# Model creation for tall cell
-# binary response
-is_tall_cell <- factor(
-  histological_types == "Thyroid Papillary Carcinoma - Tall Cell (>= 50% tall cell features)"
-)
-
-# logistic regression
-model_tall_cell <- glm(
-  is_tall_cell ~
-    pca_model_tall_cell$x[,1] +
-    pca_model_tall_cell$x[,2] +
-    pca_model_tall_cell$x[,3] +
-    pca_model_tall_cell$x[,4] +
-    pca_model_tall_cell$x[,5] +
-    pca_model_tall_cell$x[,6],
-  family = binomial
-)
-
-summary(model_tall_cell)
-```
-
-```{r}
-# Calculate AUC (area under the ROC curve) for each subtype-specific model
-# to quantify how well each model discriminates that subtype from the rest
-
-# AUC for the Classical/usual model
-auc(roc(
-  is_classical,
-  predict(model_classical, type = "response")
-))
-
-# AUC for the Follicular model
-auc(roc(
-  is_follicular,
-  predict(model_follicular, type = "response")
-))
-
-# AUC for the Tall Cell model
-auc(roc(
-  is_tall_cell,
-  predict(model_tall_cell, type = "response")
-))
-```
-
-```{r}
-# Compute ROC curve objects for each subtype-specific model, to be used for plotting
-
-# ROC curve for the Classical/usual model
-roc_classical <- roc(
-  is_classical,
-  predict(model_classical, type = "response")
-)
-
-# ROC curve for the Follicular model
-roc_follicular <- roc(
-  is_follicular,
-  predict(model_follicular, type = "response")
-)
-
-# ROC curve for the Tall Cell model
-roc_tall <- roc(
-  is_tall_cell,
-  predict(model_tall_cell, type = "response")
-)
-```
-
-```{r}
-# colors for the three histological subtypes, matching earlier histological-type plots
-histo_colors <- c(col_light_teal, col_dark_teal, col_dark_red)
-
-# plot ROC curves
-plot(roc_classical, col = histo_colors[1])
-plot(roc_follicular, col = histo_colors[2], add = TRUE)
-plot(roc_tall, col = histo_colors[3], add = TRUE)
-
-legend(
-  "bottomright",
-  legend = c(
-    paste("Classical", round(auc(roc_classical), 3)),
-    paste("Follicular", round(auc(roc_follicular), 3)),
-    paste("Tall Cell", round(auc(roc_tall), 3))
-  ),
-  col = histo_colors,
-  lwd = 2
-)
-```
-
-Using subtype-specific PCA on the most differentially active pathways substantially improved classification performance compared to the earlier PC2/PC9-based model, with AUC values of 0.717 for Classical/usual, 0.877 for Follicular, and 0.892 for Tall Cell. This confirms that pathway selection tailored to each subtype provides considerably more discriminative information than the two PCs most strongly associated with histological subtype overall. Notably, despite showing the strongest individual pathway effect sizes in the earlier differential analysis, the follicular subtype was not the best-classified group; Tall Cell achieved the highest AUC, suggesting that classification performance depends not only on the magnitude of individual pathway differences but also on how effectively the selected principal components capture this information jointly.
-
-#### Combining subtype-specific models into a multi-class classifier
-
-To combine the three separate binary models into a single multi-class prediction, predicted probabilities were converted to logit scores and corrected for differences in class prevalence, allowing direct comparison across subtypes. Each sample was then assigned to the subtype with the highest baseline-corrected score.
-
-```{r}
-# raw probabilities
-p_classical <- predict(model_classical, type = "response")
-p_follicular <- predict(model_follicular, type = "response")
-p_tall <- predict(model_tall_cell, type = "response")
-
-# avoid Inf values
-eps <- 1e-6
-logit <- function(p) log(pmax(pmin(p, 1 - eps), eps) /
-                         (1 - pmax(pmin(p, 1 - eps), eps)))
-
-# class prevalences
-prev_classical <- mean(is_classical == TRUE)
-prev_follicular <- mean(is_follicular == TRUE)
-prev_tall <- mean(is_tall_cell == TRUE)
-
-# baseline-corrected scores
-score_matrix <- cbind(
-  "Thyroid Papillary Carcinoma - Classical/usual" =
-    logit(p_classical) - logit(prev_classical),
-  "Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)" =
-    logit(p_follicular) - logit(prev_follicular),
-  "Thyroid Papillary Carcinoma - Tall Cell (>= 50% tall cell features)" =
-    logit(p_tall) - logit(prev_tall)
-)
-
-# final prediction
-pred_class <- colnames(score_matrix)[
-  max.col(score_matrix, ties.method = "first")
-]
-
-table(
-  Predicted = pred_class,
-  Actual = histological_types
-)
-
-mean(pred_class == histological_types)
-```
-
-
-```{r}
-# Function to calculate model performance metrics (AUC, optimal cutoff,
-# sensitivity, specificity) for a given binary classification model
-
-get_metrics <- function(model, truth) {
-
-  # ensure the true labels are logical (TRUE/FALSE)
-  truth <- as.logical(truth)
-
-  # predicted probabilities from the model
-  prob <- predict(model, type = "response")
-
-  # compute the ROC curve for this model
-  roc_obj <- roc(truth, prob)
-
-  # find the optimal probability cutoff using Youden's method
-  # (maximizes sensitivity + specificity - 1)
-  cutoff <- coords(
-    roc_obj,
-    "best",
-    ret = "threshold",
-    best.method = "youden"
+extract_metrics <- function(cm) {
+  
+  cm <- as.matrix(cm)
+  
+  full_cm <- matrix(
+    0,
+    nrow = 2,
+    ncol = 2,
+    dimnames = list(
+      Predicted = c("FALSE", "TRUE"),
+      Actual = c("FALSE", "TRUE")
+    )
   )
-
-  # classify samples using the optimal cutoff
-  pred <- prob > as.numeric(cutoff)
-
-  # count true positives, true negatives, false positives, false negatives
-  TP <- sum(pred & truth)
-  TN <- sum(!pred & !truth)
-  FP <- sum(pred & !truth)
-  FN <- sum(!pred & truth)
-
-  # return summary metrics for this model
-  data.frame(
-    AUC = round(as.numeric(auc(roc_obj)), 3),
-    Cutoff = round(as.numeric(cutoff), 3),
-    Sensitivity = round(TP / (TP + FN), 3), # proportion of true subtype samples correctly identified
-    Specificity = round(TN / (TN + FP), 3)  # proportion of non-subtype samples correctly identified
+  
+  full_cm[rownames(cm), colnames(cm)] <- cm
+  
+  c(
+    TN = full_cm["FALSE", "FALSE"],
+    FP = full_cm["TRUE",  "FALSE"],
+    FN = full_cm["FALSE", "TRUE"],
+    TP = full_cm["TRUE",  "TRUE"]
   )
 }
 
-# apply the function to all three subtype models and combine results into one table
-metrics_table <- rbind(
-  Classical = get_metrics(model_classical, is_classical),
-  Follicular = get_metrics(model_follicular, is_follicular),
-  Tall_Cell = get_metrics(model_tall_cell, is_tall_cell)
+metrics <- t(sapply(confusion_matrix_list, extract_metrics))
+metrics <- as.data.frame(metrics)
+
+matrix(
+  colMeans(metrics)[c("TN", "FN", "FP", "TP")],
+  nrow = 2,
+  ncol = 2,
+  byrow = TRUE,
+  dimnames = list(
+    Predicted = c("FALSE", "TRUE"),
+    Actual    = c("FALSE", "TRUE")
+  )
+)
+```
+
+Tall Cell:
+```{r}
+# create model
+# binary response
+is_Tall_cell <- factor(
+  histological_types == "Thyroid Papillary Carcinoma - Tall Cell (>= 50% tall cell features)"
 )
 
-metrics_table
+preds_Tall_cell <- list()
+truths_Tall_cell <- list()
+confusion_matrix_list <- list()
+
+set.seed(123)
+
+for (i in 1:100) {
+  split_data(is_Tall_cell)
+  pca_model_Tall_cell <- get_model_PCA("Thyroid Papillary Carcinoma - Tall Cell (>= 50% tall cell features)")
+  test_pcs_Tall_cell <- fit_testing_scores(pca_model_Tall_cell)
+
+  test_df <- data.frame(
+    PC1 = test_pcs_Tall_cell[,1],
+    PC2 = test_pcs_Tall_cell[,2],
+    PC3 = test_pcs_Tall_cell[,3],
+    PC4 = test_pcs_Tall_cell[,4],
+    PC5 = test_pcs_Tall_cell[,5])
+
+  # logistic regression
+  train_df <- data.frame(
+  outcome = training_outcome,
+  PC1 = pca_model_Tall_cell$x[,1],
+  PC2 = pca_model_Tall_cell$x[,2],
+  PC3 = pca_model_Tall_cell$x[,3],
+  PC4 = pca_model_Tall_cell$x[,4],
+  PC5 = pca_model_Tall_cell$x[,5]
+)
+
+model_Tall_cell <- glm(
+  outcome ~ PC1 + PC2 + PC3 + PC4 + PC5,
+  data = train_df,
+  family = binomial
+)
+  
+  preds_Tall_cell[[i]] <- predict(model_Tall_cell,newdata = test_df,type = "response")
+  truths_Tall_cell[[i]] <- testing_outcome
+  confusion_matrix_list[[i]] <- evaluate_model(model_Tall_cell,testing_outcome, 0.075)
+  }
+
+extract_metrics <- function(cm) {
+  
+  cm <- as.matrix(cm)
+  
+  full_cm <- matrix(
+    0,
+    nrow = 2,
+    ncol = 2,
+    dimnames = list(
+      Predicted = c("FALSE", "TRUE"),
+      Actual = c("FALSE", "TRUE")
+    )
+  )
+  
+  full_cm[rownames(cm), colnames(cm)] <- cm
+  
+  c(
+    TN = full_cm["FALSE", "FALSE"],
+    FP = full_cm["TRUE",  "FALSE"],
+    FN = full_cm["FALSE", "TRUE"],
+    TP = full_cm["TRUE",  "TRUE"]
+  )
+}
+
+metrics <- t(sapply(confusion_matrix_list, extract_metrics))
+metrics <- as.data.frame(metrics)
+
+matrix(
+  colMeans(metrics)[c("TN", "FN", "FP", "TP")],
+  nrow = 2,
+  ncol = 2,
+  byrow = TRUE,
+  dimnames = list(
+    Predicted = c("FALSE", "TRUE"),
+    Actual    = c("FALSE", "TRUE")
+  )
+)
+```
+
+ROC curve plot
+
+```{r}
+plot_rocs <- function(thca_subtypes_vect) {
+  
+  roc_list <- list()
+  
+  for (subtype in thca_subtypes_vect) {
+    
+    preds  <- get(paste0("preds_", subtype))
+    truths <- get(paste0("truths_", subtype))
+    
+    iter_rocs <- list()
+    
+    for (i in seq_along(preds)) {
+      
+      truth <- droplevels(truths[[i]])
+      pred  <- preds[[i]]
+      
+      if (nlevels(truth) < 2) {
+        warning(paste("Skipping", subtype, "iteration", i, "- only one truth level"))
+        next
+      }
+      
+      iter_rocs[[length(iter_rocs) + 1]] <- roc(
+        truth,
+        pred,
+        quiet = TRUE
+      )
+    }
+    
+    roc_list[[subtype]] <- iter_rocs
+  }
+  
+  cols <- seq_along(roc_list)
+  first <- TRUE
+  
+  for (i in seq_along(roc_list)) {
+    for (j in seq_along(roc_list[[i]])) {
+      plot(
+        roc_list[[i]][[j]],
+        col = cols[i],
+        lwd = 1,
+        add = !first,
+        main = "ROC curves"
+      )
+      first <- FALSE
+    }
+  }
+  
+  mean_aucs <- sapply(
+    roc_list,
+    function(rocs) mean(sapply(rocs, auc))
+  )
+  
+  legend(
+    "bottomright",
+    legend = paste(names(roc_list), round(mean_aucs, 3)),
+    col = cols,
+    lwd = 2
+  )
+}
+plot_mean_rocs <- function(thca_subtypes_vect) {
+  
+  cols <- c(
+  Classical  = col_dark_teal,
+  Follicular = col_dark_red,
+  Tall_cell  = col_salmon
+)
+  
+  spec_grid <- seq(0, 1, length.out = 200)
+  
+  plot(
+    NA,
+    xlim = c(1, 0),
+    ylim = c(0, 1),
+    xlab = "Specificity",
+    ylab = "Sensitivity",
+    main = "Mean ROC curves"
+  )
+  
+  abline(a = 1, b = -1, col = "grey70")
+  
+  mean_auc <- c()
+  sd_auc <- c()
+  
+  for (subtype in thca_subtypes_vect) {
+    
+    preds <- get(paste0("preds_", subtype))
+    truths <- get(paste0("truths_", subtype))
+    
+    rocs <- lapply(seq_along(preds), function(i) {
+      roc(
+        droplevels(truths[[i]]),
+        preds[[i]],
+        quiet = TRUE
+      )
+    })
+    
+    sens_mat <- sapply(rocs, function(r) {
+      coords(
+        r,
+        x = spec_grid,
+        input = "specificity",
+        ret = "sensitivity",
+        transpose = FALSE
+      )$sensitivity
+    })
+    
+    mean_sens <- rowMeans(sens_mat, na.rm = TRUE)
+    sd_sens <- apply(sens_mat, 1, sd, na.rm = TRUE)
+    
+    polygon(
+    c(spec_grid, rev(spec_grid)),
+    c(
+      pmax(mean_sens - sd_sens, 0),
+     rev(pmin(mean_sens + sd_sens, 1))
+     ),
+     col = adjustcolor(cols[subtype], alpha.f = 0.2),
+     border = NA
+     )
+    
+    lines(
+      spec_grid,
+      mean_sens,
+      col = cols[subtype],
+      lwd = 2
+    )
+    
+    aucs <- sapply(rocs, auc)
+    mean_auc[subtype] <- mean(aucs)
+    sd_auc[subtype] <- sd(aucs)
+  }
+  
+  legend(
+    "bottomright",
+    legend = paste0(
+      thca_subtypes_vect,
+      " AUC ",
+      round(mean_auc[thca_subtypes_vect], 3),
+      " ± ",
+      round(sd_auc[thca_subtypes_vect], 3)
+    ),
+    col = cols[thca_subtypes_vect],
+    lwd = 2
+  )
+}
+```
+
+```{r fig.width=10, fig.height=6}
+#plot_rocs(c("Classical", "Follicular", "Tall_cell"))
+plot_mean_rocs(c("Classical", "Follicular", "Tall_cell"))
+```
+Logistic-regression models based on the first five PCA components showed robust discrimination of Follicular and Tall-cell variants (mean AUC 0.871 and 0.843, respectively), whereas performance for the Classical subtype was substantially lower (mean AUC 0.708). Repeated random train-test splitting (100 iterations) demonstrated moderate variability across runs, with standard deviations ranging from 0.042 to 0.052.
+
+The ROC analysis suggested following optimal cutoffs, used earlier to evaluate each model.
+```{r}
+get_optimal_cutoff <- function(preds, truths) {
+
+  res <- t(sapply(seq_along(preds), function(i) {
+
+    roc_obj <- roc(
+      truths[[i]],
+      preds[[i]],
+      quiet = TRUE
+    )
+
+    as.numeric(
+      coords(
+        roc_obj,
+        "best",
+        best.method = "youden",
+        ret = c(
+          "threshold",
+          "sensitivity",
+          "specificity"
+        )
+      )
+    )
+  }))
+
+  data.frame(
+    Cutoff = mean(res[,1]),
+    Sensitivity = mean(res[,2]),
+    Specificity = mean(res[,3]),
+    Cutoff_SD = sd(res[,1])
+  )
+}
 ```
 
 ```{r}
-# Confusion matrix for the Classical model using its optimal cutoff (from metrics_table)
-table(
-  Predicted = predict(model_classical, type = "response") > 0.663,
-  Actual = is_classical
+rbind(
+  Classical = get_optimal_cutoff(
+    preds_Classical,
+    truths_Classical
+  ),
+  
+  Follicular = get_optimal_cutoff(
+    preds_Follicular,
+    truths_Follicular
+  ),
+  
+  Tall_cell = get_optimal_cutoff(
+    preds_Tall_cell,
+    truths_Tall_cell
+  )
 )
 ```
 
-```{r}
-# Confusion matrix for the Follicular model using its optimal cutoff (from metrics_table)
-table(
-  Predicted = predict(model_follicular, type = "response") > 0.194,
-  Actual = is_follicular
-)
-```
 
-```{r}
-# Confusion matrix for the Tall Cell model using its optimal cutoff (from metrics_table)
-table(
-  Predicted = predict(model_tall_cell, type = "response") > 0.066,
-  Actual = is_tall_cell
-)
-```
-
-Across all three subtype-specific models, classification performance varied considerably. While Tall Cell achieved the highest AUC (0.892) and sensitivity (0.889), its confusion matrix revealed a high number of false positives (109) relative to true positives (32), reflecting the low prevalence of this subtype in the cohort and resulting in limited precision despite strong discriminative ability. Follicular showed the most balanced performance, with both sensitivity (0.822) and specificity (0.842) above 0.8. Classical, despite the lowest AUC (0.717), benefited from being the majority class, yielding a comparatively balanced confusion matrix. These results highlight that AUC and sensitivity alone do not fully capture practical classification performance for imbalanced subtypes such as Tall Cell, where the rarity of the subtype substantially affects the reliability of positive predictions.
