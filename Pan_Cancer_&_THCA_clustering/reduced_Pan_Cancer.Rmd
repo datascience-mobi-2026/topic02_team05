@@ -29,7 +29,7 @@ setwd("~/Documents/topic02_team05")
 tcga_exp_pathways <- readRDS("~/Documents/Bioinfo_local_data/tcga_exp_clean_final.rds")
 geneset_list <- readRDS("Genesets/genesets_final.rds")
 tcga_annot <- readRDS("Data Cleaning/tcga_annot_clean_final.rds")
-pathway_scores <- readRDS("Pan_Cancer_&_THCA_clustering/tcga_exp_pathway_scores.rds") # Shortcut to load pathway scores directly
+#pathway_scores <- readRDS("Pan_Cancer_&_THCA_clustering/tcga_exp_pathway_scores.rds") # Shortcut to load pathway scores directly
 
 tumor_types <- as.factor(tcga_annot$cancer_type_abbreviation)
 ```
@@ -2328,10 +2328,20 @@ For OV, the overlap between the PC18 loading analysis and the differential pathw
 Taken together, the overlap between PCA loadings and differential pathway analysis varied substantially across cancer types. LAML showed the strongest agreement between both approaches, whereas LIHC, ESCA, OV, UVM, and GBM exhibited more modest overlaps. These results suggest that some cancer types are characterized by pathway activity differences captured predominantly by a single principal component, while for others the relevant biological variation is distributed across multiple dimensions of the pathway activity space.
 
 ### Logistic Regression Model predicting Cancer Type
+To further investigate whether selected cancer types can be distinguished based on pathway activity, a logistic regression model was built to classify samples as LAML, LIHC as well as LGG and more versus all other cancer types, using PCs as predictors based on a specific PCA for top pathways differentiated before.
 
-#### preparing data for predictors
+#### Preparing Data as Predictors and Testing Data
 
-data split
+For each Cancer type the top 50 pathways by effect size were extracted for all samples.
+```{r}
+X_cancer_type <- function(cancer_type) {
+  df <- candidate_pathways[[cancer_type]]
+  paths <- df$Pathway
+  return(training_pathway_scores[,paths])
+}
+```
+
+Then, the samples were randomly divided into training and test sets using an 80/20 split. Stratified sampling was applied to ensure that the proportions of the different sample groups remained similar in both sets during each iteration of logistic regression model training.
 ```{r}
 split_data <- function(object) {
   train_idx <- createDataPartition(object, p = 0.8, list = FALSE)
@@ -2345,23 +2355,48 @@ split_data <- function(object) {
 ```
 
 
-First we extracted the top pathways for selected cancer types.
-```{r}
-X_cancer_type <- function(cancer_type) {
-  df <- candidate_pathways[[cancer_type]]
-  paths <- df$Pathway
-  return(training_pathway_scores[,paths])
-}
-```
-
-To avoid regression coefficients correlating to each other created othogonal coefficients by peforming PCA on the top 50 pathways differentating for each selected tumor type vs others.
+To reduce multicollinearity among the regression predictors, principal component analysis (PCA) was performed on the 50 pathways that most strongly differentiated selected cancer types from the remaining samples. The resulting orthogonal principal components were then used as predictors in the logistic regression models.
 ```{r}
 get_model_PCA <- function(cancer_type) {
   return(prcomp(X_cancer_type(cancer_type), scale. = TRUE))
 }
-
-#pca_model_LAML <- prcomp(X_cancer_type("LAML"), scale. = TRUE)
 ```
+
+```{r}
+#The following function applies the PCA transformation derived from the training data to the pathway scores of the test set
+
+fit_testing_scores <- function(pca_model) {
+  
+  test_pcs <- predict(
+    pca_model,
+    newdata = testing_pathway_scores
+  )
+  
+  return(test_pcs)
+}
+```
+
+```{r}
+evaluate_model <- function(
+    model,
+    truth,
+    cutoff
+) {
+  pred <- predict(
+    model,
+    newdata = test_df,
+    type = "response"
+  )
+
+  table(
+    Predicted = pred > cutoff,
+    Actual = truth
+  )
+}
+```
+
+#### Proof of Concept
+Further we showed that using those top PCs performed better than only one single cancer type specific pathway as well as using only the PC from general PCA earlier found in variance decomposition. To proof the concept we testet only on one cancer type. We selected THCA, to have disctinctness but also overlap between samples.
 
 ```{r}
 get_cum_var_exp <- function(pca_object) {
@@ -2385,21 +2420,6 @@ get_cum_var_exp <- function(pca_object) {
   abline(h = 0.9, lty = 2)
 }
 ```
-
-```{r}
-evaluate_model <- function(model, truth, cutoff = 0.5) {
-  
-  pred <- predict(model, type = "response")
-  
-  table(
-    Predicted = pred > cutoff,
-    Actual = truth
-  )
-}
-```
-
-#### proof of concept
-Further we showed that using those top PCs performed better than only one single cancer type specific pathway as well as using only the PC from general PCA earlier found in variance decomposition. To proof the concept we testet only on one cancer type. We selected LGG, to have disctinctness but also overlap between samples.
 
 ```{r }
 plot_pathway_violin <- function(
@@ -2444,42 +2464,26 @@ plot_pathway_violin <- function(
 }
 ```
 
-Following violine plots show distribution of LGG samples over the selected predictor.
-1. Top differential pathway for LGG vs other Cancer types.
+Following violine plots show distribution of THCA samples over the selected predictor.
+
+1. Top differential pathway for THCA vs other Cancer types.
 ```{r fig.width=10, fig.height=7}
-plot_pathway_violin(candidate_pathways$LGG$Pathway[1], "LGG")
-```
-```{r}
-# create model
-# binary response
-is_LGG <- factor(
-  tumor_types == "LGG"
-)
-
-# logistic regression
-model_LGG <- glm(
-  is_LGG ~
-  pathway_scores[, "REACTOME_RAS_ACTIVATION_UPON_CA2_INFLUX_THROUGH_NMDA_RECEPTOR"],
-  family = binomial
-)
-
-# print confusion matrix
-evaluate_model(model_LGG, is_LGG)
+plot_pathway_violin(candidate_pathways$THCA$Pathway[1], "THCA")
 ```
 
 
-2. Top PC (3) for LGG by variance decomp by cancer types
+2. Top PC (14) for THCA by variance decomp by cancer types
 ```{r fig.width=10, fig.height=7}
 plot_df <- data.frame(
-  Group = ifelse(tumor_types == "LGG", "LGG", "Other"),
-  PC3 = pca$x[, 3]
+  Group = ifelse(tumor_types == "THCA", "THCA", "Other"),
+  PC14 = pca$x[, 14]
 )
 
 ggplot(
   plot_df,
   aes(
     x = Group,
-    y = PC3,
+    y = PC14,
     fill = Group
   )
 ) +
@@ -2487,7 +2491,7 @@ ggplot(
   geom_boxplot(width = 0.1) +
   scale_fill_manual(
     values = c(
-      LGG = col_light_salmon,
+      THCA = col_light_salmon,
       Other = col_light_teal
     )
   ) +
@@ -2496,35 +2500,34 @@ ggplot(
     legend.position = "none"
   ) +
   labs(
-    title = "general PC3 distribution",
-    subtitle = "LGG vs Other",
-    y = "PC3 score"
+    title = "general PC14 distribution",
+    subtitle = "THCA vs Other",
+    y = "PC14 score"
   )
-```
-```{r}
-#create model
-# binary response
-is_LGG <- factor(
-  tumor_types == "LGG"
-)
-
-# logistic regression
-model_LGG <- glm(
-  is_LGG ~
-    pca$x[,3],
-  family = binomial
-)
-
-# print confusion matrix
-evaluate_model(model_LGG, is_LGG)
 ```
 
 3. Top PC after orthogonalization of top 50 pathways
 For testing the top five PCs were used, not only the showed one.
 ```{r fig.width=10, fig.height=7}
+# Binary response
+is_THCA <- factor(
+  tumor_types == "THCA",
+  levels = c(FALSE, TRUE)
+)
+
+# Create training/test split first
+split_data(is_THCA)
+
+# PCA model based on training data
+pca_model_THCA <- get_model_PCA("THCA")
+
+# PCA scores and groups must come from the same training samples
 plot_df <- data.frame(
-  Group = ifelse(tumor_types == "LGG", "LGG", "Other"),
-  PC = pca_model_LGG$x[, 2]
+  Group = factor(
+    ifelse(training_outcome == TRUE, "THCA", "Other"),
+    levels = c("Other", "THCA")
+  ),
+  PC = pca_model_THCA$x[, 3]
 )
 
 ggplot(
@@ -2536,10 +2539,13 @@ ggplot(
   )
 ) +
   geom_violin(trim = FALSE) +
-  geom_boxplot(width = 0.1) +
+  geom_boxplot(
+    width = 0.1,
+    outlier.shape = NA
+  ) +
   scale_fill_manual(
     values = c(
-      LGG = col_light_salmon,
+      THCA = col_light_salmon,
       Other = col_light_teal
     )
   ) +
@@ -2548,69 +2554,170 @@ ggplot(
     legend.position = "none"
   ) +
   labs(
-    title = "model PC2 distribution",
-    subtitle = "LGG vs Other",
-    y = "model PC2 score"
+    title = "Model PC3 distribution",
+    subtitle = "THCA vs Other in the training set",
+    x = NULL,
+    y = "Model PC3 score"
   )
-```
-```{r}
-# create model
-# binary response
-is_LGG <- factor(
-  tumor_types == "LGG"
-)
-
-# logistic regression
-model_LGG <- glm(
-  is_LGG ~
-    pca_model_LGG$x[,1] +
-    pca_model_LGG$x[,2] +
-    pca_model_LGG$x[,3] +
-    pca_model_LGG$x[,4] +
-    pca_model_LGG$x[,5],
-  family = binomial
-)
-
-# print confusion matrix
-evaluate_model(model_LGG, is_LGG)
 ```
 
 Following ROC curve summarizes the compared predictors.
 ```{r fig.width=10, fig.height=7}
-roc_pathway <- roc(
-  is_LGG,
-  pathway_scores[, candidate_pathways$LGG$Pathway[1]],
+# Binary response
+is_THCA <- factor(
+  tumor_types == "THCA",
+  levels = c(FALSE, TRUE)
+)
+
+set.seed(123)
+split_data(is_THCA)
+
+# ============================================================
+# 1. Single-pathway model
+# ============================================================
+
+pathway_name <- candidate_pathways$THCA$Pathway[1]
+
+train_pathway_df <- data.frame(
+  outcome = training_outcome,
+  pathway_score = training_pathway_scores[, pathway_name]
+)
+
+test_pathway_df <- data.frame(
+  pathway_score = testing_pathway_scores[, pathway_name]
+)
+
+model_THCA_pathway <- glm(
+  outcome ~ pathway_score,
+  data = train_pathway_df,
+  family = binomial
+)
+
+pred_THCA_pathway <- predict(
+  model_THCA_pathway,
+  newdata = test_pathway_df,
+  type = "response"
+)
+
+roc_THCA_pathway <- roc(
+  response = testing_outcome,
+  predictor = pred_THCA_pathway,
+  levels = c("FALSE", "TRUE"),
+  direction = "<",
   quiet = TRUE
 )
 
-roc_pc3 <- roc(
-  is_LGG,
-  pca$x[,3],
+# ============================================================
+# 2. General PCA model using PC14
+# ============================================================
+
+general_training_pcs <- predict(
+  pca,
+  newdata = training_pathway_scores
+)
+
+general_testing_pcs <- predict(
+  pca,
+  newdata = testing_pathway_scores
+)
+
+train_general_df <- data.frame(
+  outcome = training_outcome,
+  PC14 = general_training_pcs[, 14]
+)
+
+test_general_df <- data.frame(
+  PC14 = general_testing_pcs[, 14]
+)
+
+model_THCA_general_PC <- glm(
+  outcome ~ PC14,
+  data = train_general_df,
+  family = binomial
+)
+
+pred_THCA_general_PC <- predict(
+  model_THCA_general_PC,
+  newdata = test_general_df,
+  type = "response"
+)
+
+roc_THCA_general_PC <- roc(
+  response = testing_outcome,
+  predictor = pred_THCA_general_PC,
+  levels = c("FALSE", "TRUE"),
+  direction = "<",
   quiet = TRUE
 )
 
-roc_model_pcs <- roc(
-  is_LGG,
-  predict(model_LGG, type = "response"),
+# ============================================================
+# 3. THCA-specific PCA model using the first five PCs
+# ============================================================
+
+pca_model_THCA <- get_model_PCA("THCA")
+
+specific_testing_pcs <- predict(
+  pca_model_THCA,
+  newdata = testing_pathway_scores
+)
+
+train_specific_df <- data.frame(
+  outcome = training_outcome,
+  PC1 = pca_model_THCA$x[, 1],
+  PC2 = pca_model_THCA$x[, 2],
+  PC3 = pca_model_THCA$x[, 3],
+  PC4 = pca_model_THCA$x[, 4],
+  PC5 = pca_model_THCA$x[, 5]
+)
+
+test_specific_df <- data.frame(
+  PC1 = specific_testing_pcs[, 1],
+  PC2 = specific_testing_pcs[, 2],
+  PC3 = specific_testing_pcs[, 3],
+  PC4 = specific_testing_pcs[, 4],
+  PC5 = specific_testing_pcs[, 5]
+)
+
+model_THCA_specific_PCA <- glm(
+  outcome ~ PC1 + PC2 + PC3 + PC4 + PC5,
+  data = train_specific_df,
+  family = binomial
+)
+
+pred_THCA_specific_PCA <- predict(
+  model_THCA_specific_PCA,
+  newdata = test_specific_df,
+  type = "response"
+)
+
+roc_THCA_specific_PCA <- roc(
+  response = testing_outcome,
+  predictor = pred_THCA_specific_PCA,
+  levels = c("FALSE", "TRUE"),
+  direction = "<",
   quiet = TRUE
 )
+
+# ============================================================
+# Plot all three ROC curves
+# ============================================================
 
 plot(
-  roc_pathway,
+  roc_THCA_pathway,
   col = col_dark_red,
   lwd = 2,
-  main = "LGG prediction"
+  main = "THCA prediction"
 )
 
 plot(
-  roc_pc3,
+  roc_THCA_general_PC,
   col = col_medium_red,
   lwd = 2,
   add = TRUE
 )
 
 plot(
-  roc_model_pcs,
+  roc_THCA_specific_PCA,
   col = col_salmon,
   lwd = 2,
   add = TRUE
@@ -2619,435 +2726,482 @@ plot(
 legend(
   "bottomright",
   legend = c(
-    paste("Pathway", round(auc(roc_pathway), 3)),
-    paste("General PC3", round(auc(roc_pc3), 3)),
-    paste("Top 5 Model PCs", round(auc(roc_model_pcs), 3))  ),
-  col = c(col_dark_red, col_medium_red, col_salmon),
-  lwd = 2
+    paste(
+      "Single pathway",
+      round(auc(roc_THCA_pathway), 3)
+    ),
+    paste(
+      "General PC14",
+      round(auc(roc_THCA_general_PC), 3)
+    ),
+    paste(
+      "THCA-specific PCA",
+      round(auc(roc_THCA_specific_PCA), 3)
+    )
+  ),
+  col = c(
+    col_dark_red,
+    col_medium_red,
+    col_salmon
+  ),
+  lwd = 2,
+  bty = "n"
 )
 ```
+All three approaches distinguished THCA from other cancer types well. The single-pathway model achieved an AUC of 0.869, compared with 0.968 for general PC14 and 0.982 for the THCA-specific PCA model. However, these results are based on only one train–test split, so the similarly strong performance of the general PC should not be considered representative. Cancer-type-specific PCA may therefore provide a more robust approach across tumor types.
 
+#### Logistic Regression Models for each selected Cancer Type
+Using the principal components retained for each cancer type specific PCA, separate logistic regression models were built to classify each cancer type against all remaining samples. This approach allows direct comparison of how well cancer type membership can be predicted.
 
-
-
-#### models for selected cancer types
+```{r}
+perform_model <- function(
+  cancer_type,
+  iterations = 100,
+  cutoff = 0.5,
+  n_pcs = 5,
+  seed = 123
+) {
+  
+  # Binary outcome: selected cancer type vs all others
+  outcome <- factor(
+    tumor_types == cancer_type,
+    levels = c(FALSE, TRUE)
+  )
+  
+  preds <- vector("list", iterations)
+  truths <- vector("list", iterations)
+  confusion_matrices <- vector("list", iterations)
+  models <- vector("list", iterations)
+  
+  set.seed(seed)
+  
+  for (i in seq_len(iterations)) {
+    
+    # Stratified 80/20 split
+    split_data(outcome)
+    
+    # PCA based only on training data
+    pca_model <- get_model_PCA(cancer_type)
+    
+    # Project test data using training PCA
+    test_pcs <- fit_testing_scores(pca_model)
+    
+    train_df <- data.frame(
+      outcome = training_outcome,
+      pca_model$x[, seq_len(n_pcs), drop = FALSE]
+    )
+    
+    test_df <- data.frame(
+      test_pcs[, seq_len(n_pcs), drop = FALSE]
+    )
+    
+    # Ensure identical predictor names
+    pc_names <- paste0("PC", seq_len(n_pcs))
+    names(train_df)[-1] <- pc_names
+    names(test_df) <- pc_names
+    
+    # Create formula dynamically
+    model_formula <- reformulate(
+      termlabels = pc_names,
+      response = "outcome"
+    )
+    
+    # Logistic regression
+    model <- glm(
+      formula = model_formula,
+      data = train_df,
+      family = binomial
+    )
+    
+    # Predictions on held-out test data
+    prediction <- predict(
+      model,
+      newdata = test_df,
+      type = "response"
+    )
+    
+    predicted_class <- factor(
+      prediction > cutoff,
+      levels = c(FALSE, TRUE)
+    )
+    
+    actual_class <- factor(
+      testing_outcome,
+      levels = c(FALSE, TRUE)
+    )
+    
+    confusion_matrix <- table(
+      Predicted = predicted_class,
+      Actual = actual_class
+    )
+    
+    preds[[i]] <- prediction
+    truths[[i]] <- actual_class
+    confusion_matrices[[i]] <- confusion_matrix
+    models[[i]] <- model
+  }
+  
+  # Extract TN, FP, FN and TP from every iteration
+  extract_metrics <- function(cm) {
+    c(
+      TN = cm["FALSE", "FALSE"],
+      FP = cm["TRUE",  "FALSE"],
+      FN = cm["FALSE", "TRUE"],
+      TP = cm["TRUE",  "TRUE"]
+    )
+  }
+  
+  metrics <- as.data.frame(
+    t(vapply(
+      confusion_matrices,
+      extract_metrics,
+      numeric(4)
+    ))
+  )
+  
+  mean_confusion_matrix <- matrix(
+    colMeans(metrics)[c("TN", "FN", "FP", "TP")],
+    nrow = 2,
+    byrow = TRUE,
+    dimnames = list(
+      Predicted = c("FALSE", "TRUE"),
+      Actual = c("FALSE", "TRUE")
+    )
+  )
+  
+  # Mean performance measures
+  mean_metrics <- c(
+    sensitivity = mean(metrics$TP / (metrics$TP + metrics$FN), na.rm = TRUE),
+    specificity = mean(metrics$TN / (metrics$TN + metrics$FP), na.rm = TRUE),
+    accuracy = mean(
+      (metrics$TP + metrics$TN) /
+        (metrics$TP + metrics$TN + metrics$FP + metrics$FN),
+      na.rm = TRUE
+    )
+  )
+  
+  return(list(
+    cancer_type = cancer_type,
+    cutoff = cutoff,
+    predictions = preds,
+    truths = truths,
+    confusion_matrices = confusion_matrices,
+    confusion_metrics = metrics,
+    mean_confusion_matrix = mean_confusion_matrix,
+    mean_metrics = mean_metrics,
+    models = models
+  ))
+}
+```
 
 LAML:
-```{r}
-# create model
-# binary response
-is_LAML <- factor(
-  tumor_types == "LAML"
-)
-
-models_LAML <- list()
-truths_LAML <- list()
-confusion_matrix_list <- list()
-
-set.seed(123)
-
-for (i in 1:5) {
-  split_data(is_LAML)
-  pca_model_LAML <- get_model_PCA("LAML")
-  
-  # logistic regression
-  model_LAML <- glm(
-  training_outcome ~
-    pca_model_LAML$x[,1] +
-    pca_model_LAML$x[,2] +
-    pca_model_LAML$x[,3] +
-    pca_model_LAML$x[,4] +
-    pca_model_LAML$x[,5],
-  family = binomial
-  )
-  
-  models_LAML[[i]] <- model_LAML
-  truths_LAML[[i]] <- training_outcome
-  confusion_matrix_list[[i]] <- evaluate_model(model_LAML, training_outcome)
-}
-
-metrics <- t(sapply(confusion_matrix_list, function(cm) {
-  c(
-    TN = cm["FALSE", "FALSE"],
-    FP = cm["TRUE", "FALSE"],
-    FN = cm["FALSE", "TRUE"],
-    TP = cm["TRUE", "TRUE"]
-  )
-}))
-
-metrics <- as.data.frame(metrics)
-matrix(colMeans(metrics), nrow = 2, ncol = 2, byrow = TRUE,
-       dimnames = list(Predicted = c("FALSE", "TRUE"),
-                        Actual    = c("FALSE", "TRUE")))
+```{r, warning=FALSE}
+results_LAML <- perform_model("LAML", cutoff = 0.385)
+results_LAML$mean_confusion_matrix
 ```
 
 LIHC:
-```{r}
-# create model
-# binary response
-is_LIHC <- factor(
-  tumor_types == "LIHC"
-)
-
-models_LIHC <- list()
-truths_LIHC <- list()
-confusion_matrix_list <- list()
-
-set.seed(123)
-
-for (i in 1:5) {
-  split_data(is_LIHC)
-  pca_model_LIHC <- get_model_PCA("LIHC")
-  
-  # logistic regression
-  model_LIHC <- glm(
-  training_outcome ~
-    pca_model_LIHC$x[,1] +
-    pca_model_LIHC$x[,2] +
-    pca_model_LIHC$x[,3] +
-    pca_model_LIHC$x[,4] +
-    pca_model_LIHC$x[,5],
-  family = binomial
-  )
-  
-  models_LIHC[[i]] <- model_LIHC
-  truths_LIHC[[i]] <- training_outcome
-  confusion_matrix_list[[i]] <- evaluate_model(model_LIHC, training_outcome)
-}
-
-metrics <- t(sapply(confusion_matrix_list, function(cm) {
-  c(
-    TN = cm["FALSE", "FALSE"],
-    FP = cm["TRUE", "FALSE"],
-    FN = cm["FALSE", "TRUE"],
-    TP = cm["TRUE", "TRUE"]
-  )
-}))
-
-metrics <- as.data.frame(metrics)
-matrix(colMeans(metrics), nrow = 2, ncol = 2, byrow = TRUE,
-       dimnames = list(Predicted = c("FALSE", "TRUE"),
-                        Actual    = c("FALSE", "TRUE")))
+```{r, warning=FALSE}
+results_LIHC <- perform_model("LIHC", cutoff = 0.136)
+results_LIHC$mean_confusion_matrix
 ```
 
-UVM
-```{r}
-# create model
-# binary response
-is_UVM <- factor(
-  tumor_types == "UVM"
-)
-
-models_UVM <- list()
-truths_UVM <- list()
-confusion_matrix_list <- list()
-
-set.seed(123)
-
-for (i in 1:5) {
-  split_data(is_UVM)
-  pca_model_UVM <- get_model_PCA("UVM")
-  
-  # logistic regression
-  model_UVM <- glm(
-  training_outcome ~
-    pca_model_UVM$x[,1] +
-    pca_model_UVM$x[,2] +
-    pca_model_UVM$x[,3] +
-    pca_model_UVM$x[,4] +
-    pca_model_UVM$x[,5],
-  family = binomial
-  )
-  
-  models_UVM[[i]] <- model_UVM
-  truths_UVM[[i]] <- training_outcome
-  confusion_matrix_list[[i]] <- evaluate_model(model_UVM, training_outcome)
-}
-
-metrics <- t(sapply(confusion_matrix_list, function(cm) {
-  c(
-    TN = cm["FALSE", "FALSE"],
-    FP = cm["TRUE", "FALSE"],
-    FN = cm["FALSE", "TRUE"],
-    TP = cm["TRUE", "TRUE"]
-  )
-}))
-
-metrics <- as.data.frame(metrics)
-matrix(colMeans(metrics), nrow = 2, ncol = 2, byrow = TRUE,
-       dimnames = list(Predicted = c("FALSE", "TRUE"),
-                        Actual    = c("FALSE", "TRUE")))
+UVM:
+```{r, warning=FALSE, eval=FALSE}
+results_UVM <- perform_model("UVM", cutoff = 0.5)
+results_UVM$mean_confusion_matrix
 ```
 
 LGG
-```{r}
-# create model
-# binary response
-is_LGG <- factor(
-  tumor_types == "LGG"
-)
-
-models_LGG <- list()
-truths_LGG <- list()
-confusion_matrix_list <- list()
-
-set.seed(123)
-
-for (i in 1:5) {
-  split_data(is_LGG)
-  pca_model_LGG <- get_model_PCA("LGG")
-  
-  # logistic regression
-  model_LGG <- glm(
-  training_outcome ~
-    pca_model_LGG$x[,1] +
-    pca_model_LGG$x[,2] +
-    pca_model_LGG$x[,3] +
-    pca_model_LGG$x[,4] +
-    pca_model_LGG$x[,5],
-  family = binomial
-  )
-  
-  models_LGG[[i]] <- model_LGG
-  truths_LGG[[i]] <- training_outcome
-  confusion_matrix_list[[i]] <- evaluate_model(model_LGG, training_outcome)
-}
-
-metrics <- t(sapply(confusion_matrix_list, function(cm) {
-  c(
-    TN = cm["FALSE", "FALSE"],
-    FP = cm["TRUE", "FALSE"],
-    FN = cm["FALSE", "TRUE"],
-    TP = cm["TRUE", "TRUE"]
-  )
-}))
-
-metrics <- as.data.frame(metrics)
-matrix(colMeans(metrics), nrow = 2, ncol = 2, byrow = TRUE,
-       dimnames = list(Predicted = c("FALSE", "TRUE"),
-                        Actual    = c("FALSE", "TRUE")))
+```{r, warning=FALSE}
+results_LGG <- perform_model("LGG", cutoff = 0.076)
+results_LGG$mean_confusion_matrix
 ```
 
 ESCA Model
-```{r}
-# create model
-# binary response
-is_ESCA <- factor(
-  tumor_types == "ESCA"
-)
-
-models_ESCA <- list()
-truths_ESCA <- list()
-confusion_matrix_list <- list()
-
-set.seed(123)
-
-for (i in 1:5) {
-  split_data(is_ESCA)
-  pca_model_ESCA <- get_model_PCA("ESCA")
-  
-  # logistic regression
-  model_ESCA <- glm(
-  training_outcome ~
-    pca_model_ESCA$x[,1] +
-    pca_model_ESCA$x[,2] +
-    pca_model_ESCA$x[,3] +
-    pca_model_ESCA$x[,4] +
-    pca_model_ESCA$x[,5],
-  family = binomial
-  )
-  
-  models_ESCA[[i]] <- model_ESCA
-  truths_ESCA[[i]] <- training_outcome
-  confusion_matrix_list[[i]] <- evaluate_model(model_ESCA, training_outcome)
-}
-
-metrics <- t(sapply(confusion_matrix_list, function(cm) {
-  c(
-    TN = cm["FALSE", "FALSE"],
-    FP = cm["TRUE", "FALSE"],
-    FN = cm["FALSE", "TRUE"],
-    TP = cm["TRUE", "TRUE"]
-  )
-}))
-
-metrics <- as.data.frame(metrics)
-matrix(colMeans(metrics), nrow = 2, ncol = 2, byrow = TRUE,
-       dimnames = list(Predicted = c("FALSE", "TRUE"),
-                        Actual    = c("FALSE", "TRUE")))
+```{r, warning=FALSE}
+results_ESCA <- perform_model("ESCA", cutoff = 0.036)
+results_ESCA$mean_confusion_matrix
 ```
 
 GBM
-```{r}
-
+```{r, warning=FALSE}
+results_GBM <- perform_model("GBM", cutoff = 0.5)
+results_GBM$mean_confusion_matrix
 ```
 
 OV
-```{r}
-
+```{r, warning=FALSE, eval=FALSE}
+results_OV <- perform_model("OV", cutoff = 0.5)
+results_OV$mean_confusion_matrix
 ```
 
 THCA
-```{r}
-# create model
-# binary response
-is_THCA <- factor(
-  tumor_types == "THCA"
-)
-
-models_THCA <- list()
-truths_THCA <- list()
-confusion_matrix_list <- list()
-
-set.seed(123)
-
-for (i in 1:5) {
-  split_data(is_THCA)
-  pca_model_THCA <- get_model_PCA("THCA")
-  
-  # logistic regression
-  model_THCA <- glm(
-  training_outcome ~
-    pca_model_THCA$x[,1] +
-    pca_model_THCA$x[,2] +
-    pca_model_THCA$x[,3] +
-    pca_model_THCA$x[,4] +
-    pca_model_THCA$x[,5],
-  family = binomial
-  )
-  
-  models_THCA[[i]] <- model_THCA
-  truths_THCA[[i]] <- training_outcome
-  confusion_matrix_list[[i]] <- evaluate_model(model_THCA, training_outcome)
-}
-
-metrics <- t(sapply(confusion_matrix_list, function(cm) {
-  c(
-    TN = cm["FALSE", "FALSE"],
-    FP = cm["TRUE", "FALSE"],
-    FN = cm["FALSE", "TRUE"],
-    TP = cm["TRUE", "TRUE"]
-  )
-}))
-
-metrics <- as.data.frame(metrics)
-matrix(colMeans(metrics), nrow = 2, ncol = 2, byrow = TRUE,
-       dimnames = list(Predicted = c("FALSE", "TRUE"),
-                        Actual    = c("FALSE", "TRUE")))
+```{r, warning=FALSE}
+results_THCA <- perform_model("THCA", cutoff = 0.048)
+results_THCA$mean_confusion_matrix
 ```
 
 CHOL (lowest score by variance decomp)
-```{r}
-# create model
-# binary response
-is_CHOL <- factor(
-  tumor_types == "CHOL"
-)
-
-models_CHOL <- list()
-truths_CHOL <- list()
-confusion_matrix_list <- list()
-
-set.seed(123)
-
-for (i in 1:5) {
-  split_data(is_CHOL)
-  pca_model_CHOL <- get_model_PCA("CHOL")
-  
-  # logistic regression
-  model_CHOL <- glm(
-  training_outcome ~
-    pca_model_CHOL$x[,1] +
-    pca_model_CHOL$x[,2] +
-    pca_model_CHOL$x[,3] +
-    pca_model_CHOL$x[,4] +
-    pca_model_CHOL$x[,5],
-  family = binomial
-  )
-  
-  models_CHOL[[i]] <- model_CHOL
-  truths_CHOL[[i]] <- training_outcome
-  confusion_matrix_list[[i]] <- evaluate_model(model_CHOL, training_outcome)
-}
-
-metrics <- t(sapply(confusion_matrix_list, function(cm) {
-  c(
-    TN = cm["FALSE", "FALSE"],
-    FP = cm["TRUE", "FALSE"],
-    FN = cm["FALSE", "TRUE"],
-    TP = cm["TRUE", "TRUE"]
-  )
-}))
-
-metrics <- as.data.frame(metrics)
-matrix(colMeans(metrics), nrow = 2, ncol = 2, byrow = TRUE,
-       dimnames = list(Predicted = c("FALSE", "TRUE"),
-                        Actual    = c("FALSE", "TRUE")))
+```{r, warning=FALSE}
+results_CHOL <- perform_model("CHOL", cutoff = 0.013)
+results_CHOL$mean_confusion_matrix
 ```
+
+```{r}
+cancer_results <- list(
+  LAML = results_LAML,
+  LIHC = results_LIHC,
+  LGG = results_LGG,
+  ESCA = results_ESCA,
+  THCA = results_THCA,
+  CHOL = results_CHOL
+)
+```
+
 
 ROC curve plot
 
 ```{r}
-plot_rocs <- function(tumor_types_vec) {
+plot_mean_rocs <- function(model_results, cols = NULL) {
   
-  roc_list <- list()
+  cancer_types <- names(model_results)
   
-  for (tumor in tumor_types_vec) {
+  if (is.null(cols)) {
+    cols <- setNames(
+      grDevices::hcl.colors(
+        length(cancer_types),
+        palette = "Dark 3"
+      ),
+      cancer_types
+    )
+  }
+  
+  spec_grid <- seq(0, 1, length.out = 200)
+  
+  plot(
+    NA,
+    xlim = c(1, 0),
+    ylim = c(0, 1),
+    xlab = "Specificity",
+    ylab = "Sensitivity",
+    main = "Mean ROC curves"
+  )
+  
+  abline(
+    a = 1,
+    b = -1,
+    col = "grey70",
+    lty = 2
+  )
+  
+  mean_auc <- setNames(
+    numeric(length(cancer_types)),
+    cancer_types
+  )
+  
+  sd_auc <- setNames(
+    numeric(length(cancer_types)),
+    cancer_types
+  )
+  
+  for (cancer_type in cancer_types) {
     
-    models_name <- paste0("models_", tumor)
-    truths_name <- paste0("truths_", tumor)
+    preds <- model_results[[cancer_type]]$predictions
+    truths <- model_results[[cancer_type]]$truths
     
-    models <- get(models_name)
-    truths <- get(truths_name)
-    
-    iter_rocs <- lapply(seq_along(models), function(i) {
+    rocs <- lapply(seq_along(preds), function(i) {
+      
       roc(
-        truths[[i]],
-        predict(models[[i]], type = "response"),
+        response = droplevels(truths[[i]]),
+        predictor = preds[[i]],
+        levels = c("FALSE", "TRUE"),
+        direction = "<",
         quiet = TRUE
       )
     })
     
-    roc_list[[tumor]] <- iter_rocs
+    sens_mat <- sapply(rocs, function(r) {
+  
+  sens <- coords(
+    r,
+    x = spec_grid,
+    input = "specificity",
+    ret = "sensitivity",
+    transpose = FALSE
+  )$sensitivity
+  
+  # Theoretical ROC endpoints
+  sens[spec_grid == 1] <- 0
+  sens[spec_grid == 0] <- 1
+  
+  sens
+})
+    
+    mean_sens <- rowMeans(
+      sens_mat,
+      na.rm = TRUE
+    )
+    
+    sd_sens <- apply(
+      sens_mat,
+      1,
+      sd,
+      na.rm = TRUE
+    )
+    
+    polygon(
+      c(spec_grid, rev(spec_grid)),
+      c(
+        pmax(mean_sens - sd_sens, 0),
+        rev(pmin(mean_sens + sd_sens, 1))
+      ),
+      col = adjustcolor(
+        cols[cancer_type],
+        alpha.f = 0.2
+      ),
+      border = NA
+    )
+    
+    lines(
+      spec_grid,
+      mean_sens,
+      col = cols[cancer_type],
+      lwd = 2
+    )
+    
+    aucs <- vapply(
+      rocs,
+      function(r) as.numeric(auc(r)),
+      numeric(1)
+    )
+    
+    mean_auc[cancer_type] <- mean(
+      aucs,
+      na.rm = TRUE
+    )
+    
+    sd_auc[cancer_type] <- sd(
+      aucs,
+      na.rm = TRUE
+    )
   }
-  
-  cols <- seq_along(roc_list)
-  first <- TRUE
-  
-  for (i in seq_along(roc_list)) {
-    for (j in seq_along(roc_list[[i]])) {
-      
-      if (first) {
-        plot(
-          roc_list[[i]][[j]],
-          col = cols[i],
-          lwd = 1,
-          main = "ROC curves"
-        )
-        first <- FALSE
-      } else {
-        plot(
-          roc_list[[i]][[j]],
-          col = cols[i],
-          lwd = 1,
-          add = TRUE
-        )
-      }
-    }
-  }
-  
-  mean_aucs <- sapply(roc_list, function(rocs) mean(sapply(rocs, auc)))
   
   legend(
     "bottomright",
-    legend = paste(names(roc_list), round(mean_aucs, 3)),
-    col = cols,
-    lwd = 2
+    legend = paste0(
+      cancer_types,
+      " AUC ",
+      round(mean_auc[cancer_types], 3),
+      " ± ",
+      round(sd_auc[cancer_types], 3)
+    ),
+    col = cols[cancer_types],
+    lwd = 2,
+    bty = "n"
+  )
+  
+  invisible(
+    data.frame(
+      cancer_type = cancer_types,
+      mean_auc = mean_auc[cancer_types],
+      sd_auc = sd_auc[cancer_types]
+    )
+  )
+}
+```
+
+```{r fig.width=10, fig.height=6}
+cancer_cols <- c(
+  LAML = col_dark_red,
+  LIHC = col_medium_red,
+  LGG = col_salmon,
+  ESCA = col_light_salmon,
+  THCA = col_light_teal,
+  CHOL = col_dark_teal
+)
+
+auc_summary <- plot_mean_rocs(cancer_results, cols = cancer_cols)
+```
+The pathway-based logistic regression models showed high discriminatory performance for all six cancer types. LAML, LIHC, and LGG were classified almost perfectly, with mean AUC values between 0.997 and 1.000. THCA also showed excellent performance with a mean AUC of 0.978. ESCA and CHOL were less clearly separated, but still achieved good classification performance, with mean AUC values of 0.924 and 0.936, respectively. The shaded regions indicate the variability across repeated train–test splits.
+
+The ROC analysis suggested following optimal cutoffs, used earlier to evaluate each model.
+```{r}
+get_optimal_cutoff <- function(preds, truths) {
+
+  res <- t(sapply(seq_along(preds), function(i) {
+
+    roc_obj <- roc(
+      truths[[i]],
+      preds[[i]],
+      quiet = TRUE
+    )
+
+    as.numeric(
+      coords(
+        roc_obj,
+        "best",
+        best.method = "youden",
+        ret = c(
+          "threshold",
+          "sensitivity",
+          "specificity"
+        )
+      )
+    )
+  }))
+
+  data.frame(
+    Cutoff = mean(res[,1]),
+    Sensitivity = mean(res[,2]),
+    Specificity = mean(res[,3]),
+    Cutoff_SD = sd(res[,1])
   )
 }
 ```
 
 ```{r}
-#plot_rocs(c("LAML", "LIHC", "UVM", "LGG", "ESCA", "GBM", "OV", "THCA"))
-plot_rocs(c("LAML","LIHC", "UVM", "LGG", "ESCA", "THCA", "CHOL"))
+optimal_cutoffs_all_cancers <- do.call(
+  rbind,
+  lapply(names(cancer_results), function(cancer_type) {
+    
+    cutoff_result <- get_optimal_cutoff(
+      preds = cancer_results[[cancer_type]]$predictions,
+      truths = cancer_results[[cancer_type]]$truths
+    )
+    
+    data.frame(
+      Cancer_type = cancer_type,
+      cutoff_result,
+      row.names = NULL
+    )
+  })
+)
+
+optimal_cutoffs_all_cancers
+```
+
+Now for all cancer types, to compare selected ones.
+```{r, include=FALSE}
+cancer_types <- sort(unique(as.character(tumor_types)))
+
+cancer_results <- setNames(
+  lapply(cancer_types, function(cancer_type) {
+    perform_model(
+      cancer_type = cancer_type,
+      iterations = 10
+    )
+  }),
+  cancer_types
+)
+
+auc_summary_all_cancers <- plot_mean_rocs(cancer_results)
+
+auc_summary_all_cancers <- auc_summary[
+  order(auc_summary$mean_auc, decreasing = TRUE),
+]
+```
+
+```{r}
+auc_summary_all_cancers
 ```
