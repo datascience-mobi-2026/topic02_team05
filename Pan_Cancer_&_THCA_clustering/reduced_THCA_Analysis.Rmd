@@ -809,11 +809,6 @@ volcano_plot_k2_thca <- ggplot(
 volcano_plot_k2_thca
 ```
 
-```{r}
-# check current labels
-table(volcano_k2_thca$label)
-```
-
 
 ```{r}
 # check how many pathways fall into each category
