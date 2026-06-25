@@ -1175,6 +1175,29 @@ volcano_plot_thca_cluster3
 
 Clusters 2 and 3 showed near-opposite pathway activity patterns: nearly all tested pathways were significantly reduced in Cluster 2 (negative logFC) but significantly elevated in Cluster 3 (positive logFC) relative to the remaining samples. This mirrors the broadly opposite pathway activity profiles observed between the two major clusters in the k = 2 solution, suggesting that Clusters 2 and 3 represent the most extreme ends of the same underlying global activity gradient identified at k = 2.
 
+##### hypothesis: dedifferentiatiion gradient
+Thyroid carcinoma progresses from well differentiated carcinomas, Papillary THCA (PTC) and Follicular THCA (FTC) to a more agressive dedifferentiated Anaplastic THCA (ATC). Where PTC is mostly driven by BRAF V600E muattions and FTC mostyl by RAS mutations (He, You et al., 2025). 
+
+
+Shakib et al. (2019) found that progression from FTC/PTC to ATC involves TGF-β and EMT signalling 
+```{r}
+TGF_β_EMT_singaling <- list("REACTOME_SIGNALING_BY_TGF_BETA_RECEPTOR_COMPLEX_IN_CANCER", "REACTOME_TGF_BETA_RECEPTOR_SIGNALING_ACTIVATES_SMADS", "WP_CANONICAL_AND_NONCANONICAL_TGFB_SIGNALING", "HALLMARK_TGF_BETA_SIGNALING")
+```
+
+
+```{r}
+MAPK_ERK_signaling <- list("REACTOME_MAPK1_ERK2_ACTIVATION", "REACTOME_MAPK_TARGETS_NUCLEAR_EVENTS_MEDIATED_BY_MAP_KINASES", "REACTOME_MAPK3_ERK1_ACTIVATION", "REACTOME_NEGATIVE_FEEDBACK_REGULATION_OF_MAPK_PATHWAY", "WP_MAPK_CASCADE")
+
+PI3K_AKT_mTOR_signaling <- list("REACTOME_MET_ACTIVATES_PI3K_AKT_SIGNALING", "REACTOME_PI3K_AKT_SIGNALING_IN_CANCER", "HALLMARK_PI3K_AKT_MTOR_SIGNALING", "REACTOME_MTOR_SIGNALLING", "REACTOME_MTORC1_MEDIATED_SIGNALLING")
+
+DNA_damage_repair <- list("WP_SMC1SMC3_ROLE_IN_DNA_DAMAGE_CORNELIA_DE_LANGE_SYNDROME", "WP_NIPBL_ROLE_IN_DNA_DAMAGE_CORNELIA_DE_LANGE_SYNDROME", "REACTOME_SUMOYLATION_OF_DNA_DAMAGE_RESPONSE_AND_REPAIR_PROTEINS", "REACTOME_DNA_DAMAGE_RECOGNITION_IN_GG_NER", "REACTOME_DNA_REPAIR")
+
+Autophagy <- list("WP_AUTOPHAGY", "REACTOME_AUTOPHAGY", "REACTOME_SELECTIVE_AUTOPHAGY", "REACTOME_CHAPERONE_MEDIATED_AUTOPHAGY", "REACTOME_LATE_ENDOSOMAL_MICROAUTOPHAGY")
+
+Epigenetic_control <- list ("REACTOME_FORMATION_OF_WDR5_CONTAINING_HISTONE_MODIFYING_COMPLEXES", "WP_HISTONE_MODIFICATIONS", "REACTOME_HATS_ACETYLATE_HISTONES", "REACTOME_HDMS_DEMETHYLATE_HISTONES", "REACTOME_PKMTS_METHYLATE_HISTONE_LYSINES", "REACTOME_RMTS_METHYLATE_HISTONE_ARGININES")
+
+```
+
 #### Leiden Clustering
 
 To complement hierarchical clustering and K-means clustering, Leiden clustering was applied to identify communities of samples based on their similarity in pathway activity profiles. Unlike K-means, which requires a predefined number of clusters, Leiden clustering detects groups directly from a graph representation of the data and can therefore reveal more complex structures within the THCA cohort.
