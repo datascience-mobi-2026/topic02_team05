@@ -1178,25 +1178,159 @@ Clusters 2 and 3 showed near-opposite pathway activity patterns: nearly all test
 ##### hypothesis: dedifferentiatiion gradient
 Thyroid carcinoma progresses from well differentiated carcinomas, Papillary THCA (PTC) and Follicular THCA (FTC) to a more agressive dedifferentiated Anaplastic THCA (ATC). Where PTC is mostly driven by BRAF V600E muattions and FTC mostyl by RAS mutations (He, You et al., 2025). 
 
+Several literature sources suggests following hallmark and metabolic programms as the most relevant key drivers for THCA progression into the anaplastic state (ATC):
 
-Shakib et al. (2019) found that progression from FTC/PTC to ATC involves TGF-β and EMT signalling 
+A. Hebrant et al (2012) showed that Warburg Effect related metabolic reprogramming is a substantial part of ATC progression.
 ```{r}
-TGF_β_EMT_singaling <- list("REACTOME_SIGNALING_BY_TGF_BETA_RECEPTOR_COMPLEX_IN_CANCER", "REACTOME_TGF_BETA_RECEPTOR_SIGNALING_ACTIVATES_SMADS", "WP_CANONICAL_AND_NONCANONICAL_TGFB_SIGNALING", "HALLMARK_TGF_BETA_SIGNALING")
+glycolysis_lactate_generation <- list("REACTOME_REGULATION_OF_GLYCOLYSIS_BY_FRUCTOSE_2_6_BISPHOSPHATE_METABOLISM", "WP_TCA_CYCLE_AND_DEFICIENCY_OF_PYRUVATE_DEHYDROGENASE_COMPLEX_PDHC", "WP_AEROBIC_GLYCOLYSIS_AUGMENTED")
+```
+
+One-carbon, folate and pyrimide metabolism was mentioned also as a key player ( Yoo Hyung Kim et al., 2023).
+```{r}
+One_carbon_Folate_Pyrimidine_metabolism <- list("REACTOME_METABOLISM_OF_FOLATE_AND_PTERINES", "WP_FOLATE_METABOLISM", "WP_METHIONINE_METABOLISM → SULFUR_AA", "WP_PYRIMIDINE_METABOLISM", "WP_FLUOROPYRIMIDINE_ACTIVITY")
+```
+
+Mitochondrial respiration and OXPHOS elivation was found an additional driver for a gradient of progression to ATC (V. D. Pantina et al., 2026, J. Johnson et al., 2015).
+```{r}
+OXPHOS <- list("HALLMARK_OXIDATIVE_PHOSPHORYLATION", "WP_OXIDATIVE_PHOSPHORYLATION")
+```
+
+General signs of enhanced proliferation showed relation to ATC progression (A. Hebrant et al., 2012)
+```{r}
+proliferation <- list("HALLMARK_MYC_TARGETS_V1", "HALLMARK_G2M_CHECKPOINT", "REACTOME_CELL_CYCLE_MITOTIC", "REACTOME_MITOTIC_TELOPHASE_CYTOKINESIS")
+```
+
+Shanying Gui et al. (2026) showed a relation between aggressive phenotypes and pronounced immunosuppression. Additionaly were several metabobic changes found as related to immuno suppression (Moretti et al. 2014).
+```{r}
+metabolic_cellular_immunoevasion <- list("REACTOME_CD163_MEDIATING_AN_ANTI_INFLAMMATORY_RESPONSE", "WP_TRYPTOPHAN_METABOLISM", "WP_CONTROL_OF_IMMUNE_TOLERANCE_BY_VASOACTIVE_INTESTINAL_PEPTIDE", "REACTOME_ADORA2B_MEDIATED_ANTI_INFLAMMATORY_CYTOKINES_PRODUCTION")
+```
+
+Dedifferentiation and agressivenes are linked to epigenetic modulation, chromatin accessibility, and miRNA deregulation (Shakib et al. 2019), which would explain ATC like progression.
+```{r}
+Epigenetic_control <- list ("REACTOME_HATS_ACETYLATE_HISTONES", "REACTOME_HDMS_DEMETHYLATE_HISTONES")
+```
+
+Additionally several other metabolic and hallmark programms were found as potent drivers for THCA dedifferention into a ATC like state:
+
+Shakib et al. (2019) found that progression from FTC/PTC to ATC in THCA involves upregulated TGF-β and EMT signalling. 
+```{r}
+TGF_β_EMT_singaling <- list("HALLMARK_TGF_BETA_SIGNALING", "REACTOME_SIGNALING_BY_TGF_BETA_RECEPTOR_COMPLEX_IN_CANCER")
+```
+
+RTK-RAS-BRAF singaling drives mainly FTC tumor progression, where the magnitude of MAPK signalling indicates the dedifferantiation state and aggresiveness (Fagin et al. 2023)
+```{r}
+MAPK_ERK_signaling <- list("REACTOME_NEGATIVE_FEEDBACK_REGULATION_OF_MAPK_PATHWAY", "WP_MAPK_CASCADE")
+```
+
+PI3K-AKT are main pathways in thyroid carcinogenesis, which play a major role in THCA dedifferentiation progression (Rathod & Parmar et al. 2026, Fagin et al. 2023)
+```{r}
+PI3K_AKT_mTOR_signaling <- list("HALLMARK_PI3K_AKT_MTOR_SIGNALING", "REACTOME_MET_ACTIVATES_PI3K_AKT_SIGNALING")
+```
+
+Vladimirova et al. (2021) showed that DNA repair pathway activation features in follicular (FTC) and papillary (PTC) thyroid tumors. The pathway activity data indicates, that along this transitional gradient, dediffrentiation to the agressive (ATC) those pathways get upregulated.
+```{r}
+DNA_damage_repair <- list("REACTOME_DNA_DAMAGE_RECOGNITION_IN_GG_NER", "REACTOME_SUMOYLATION_OF_DNA_DAMAGE_RESPONSE_AND_REPAIR_PROTEINS")
 ```
 
 
+Autophagy related pathways promote tumor viability, metastatic disease, cancer stem cells as well as EMT (Holm et al. 2022), supporting dedifferentiation hypothesis along this gradient.
 ```{r}
-MAPK_ERK_signaling <- list("REACTOME_MAPK1_ERK2_ACTIVATION", "REACTOME_MAPK_TARGETS_NUCLEAR_EVENTS_MEDIATED_BY_MAP_KINASES", "REACTOME_MAPK3_ERK1_ACTIVATION", "REACTOME_NEGATIVE_FEEDBACK_REGULATION_OF_MAPK_PATHWAY", "WP_MAPK_CASCADE")
-
-PI3K_AKT_mTOR_signaling <- list("REACTOME_MET_ACTIVATES_PI3K_AKT_SIGNALING", "REACTOME_PI3K_AKT_SIGNALING_IN_CANCER", "HALLMARK_PI3K_AKT_MTOR_SIGNALING", "REACTOME_MTOR_SIGNALLING", "REACTOME_MTORC1_MEDIATED_SIGNALLING")
-
-DNA_damage_repair <- list("WP_SMC1SMC3_ROLE_IN_DNA_DAMAGE_CORNELIA_DE_LANGE_SYNDROME", "WP_NIPBL_ROLE_IN_DNA_DAMAGE_CORNELIA_DE_LANGE_SYNDROME", "REACTOME_SUMOYLATION_OF_DNA_DAMAGE_RESPONSE_AND_REPAIR_PROTEINS", "REACTOME_DNA_DAMAGE_RECOGNITION_IN_GG_NER", "REACTOME_DNA_REPAIR")
-
-Autophagy <- list("WP_AUTOPHAGY", "REACTOME_AUTOPHAGY", "REACTOME_SELECTIVE_AUTOPHAGY", "REACTOME_CHAPERONE_MEDIATED_AUTOPHAGY", "REACTOME_LATE_ENDOSOMAL_MICROAUTOPHAGY")
-
-Epigenetic_control <- list ("REACTOME_FORMATION_OF_WDR5_CONTAINING_HISTONE_MODIFYING_COMPLEXES", "WP_HISTONE_MODIFICATIONS", "REACTOME_HATS_ACETYLATE_HISTONES", "REACTOME_HDMS_DEMETHYLATE_HISTONES", "REACTOME_PKMTS_METHYLATE_HISTONE_LYSINES", "REACTOME_RMTS_METHYLATE_HISTONE_ARGININES")
-
+Autophagy <- list("REACTOME_SELECTIVE_AUTOPHAGY")
 ```
+
+
+```{r fig.width=10, fig.height=6}
+# Dedifferentiation pathways
+paths_THCA <- list(
+  TGF_β_EMT_singaling,
+  MAPK_ERK_signaling,
+  PI3K_AKT_mTOR_signaling,
+  DNA_damage_repair,
+  Autophagy,
+  Epigenetic_control,
+  metabolic_cellular_immunoevasion,
+  proliferation,
+  OXPHOS,
+  One_carbon_Folate_Pyrimidine_metabolism,
+  glycolysis_lactate_generation
+  )
+
+# Convert list into one vector of pathway names
+dedifferentiation_pathways <- unique(
+  unlist(paths_THCA, use.names = FALSE)
+)
+
+# Select results for Cluster 3
+volcano_thca_cluster3 <- diff_results_thca_k4 %>%
+  filter(cluster == 3) %>%
+  mutate(
+    neg_log10_adj_p_capped = pmin(neg_log10_adj_p, 100),
+    pathway_direction = case_when(
+      adj_p_value >= 0.05 ~ "Not significant",
+      logFC > 0 ~ "Higher in Cluster 3",
+      logFC < 0 ~ "Lower in Cluster 3"
+    )
+  )
+
+volcano_plot_thca_cluster3 <- ggplot(
+  volcano_thca_cluster3,
+  aes(
+    x = logFC,
+    y = neg_log10_adj_p_capped,
+    color = pathway_direction
+  )
+) +
+  geom_point(
+    alpha = 1,
+    size = 2
+  ) +
+
+  # Add black outlines around selected pathways
+  geom_point(
+    data = volcano_thca_cluster3 %>%
+      filter(pathway %in% dedifferentiation_pathways),
+    aes(
+      x = logFC,
+      y = neg_log10_adj_p_capped
+    ),
+    inherit.aes = FALSE,
+    shape = 21,
+    fill = NA,
+    color = "black",
+    size = 3.5,
+    stroke = 1.2
+  ) +
+
+  scale_color_manual(
+    values = c(
+      "Higher in Cluster 3" = "#b2182b",
+      "Lower in Cluster 3" = "#2166ac",
+      "Not significant" = "grey70"
+    )
+  ) +
+  geom_vline(
+    xintercept = 0,
+    linetype = "dashed"
+  ) +
+  geom_hline(
+    yintercept = -log10(0.05),
+    linetype = 2
+  ) +
+  theme_bw() +
+  labs(
+    title = "Volcano plot: THCA Cluster 3 vs remaining samples (k = 4)",
+    x = "Mean pathway activity difference (Cluster 3 - Other)",
+    y = "-log10 adjusted p-value (capped at 100)",
+    color = "Pathway activity"
+  ) +
+  theme(
+    plot.title = element_text(hjust = 0.5)
+  )
+
+volcano_plot_thca_cluster3
+```
+The progressive increase in effect sizes of literature-derived pathways associated with thyroid cancer dedifferentiation and progression toward anaplastic thyroid carcinoma supports the interpretation that the PCA/K-means gradient reflects an increasingly ATC-like molecular state. Because most pathway programs were defined a priori from published literature, the observed enrichment is unlikely to result solely from post hoc pathway selection. Nevertheless, the gradient should be interpreted as a molecular progression axis rather than direct evidence of temporal tumor evolution.
+ 
 
 #### Leiden Clustering
 
