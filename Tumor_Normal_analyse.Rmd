@@ -7,6 +7,8 @@ output:
     toc: true
     number_sections: true
     toc_float: true
+    code_folding: hide
+
 ---
 
 ## Tumor-Normal Analysis
@@ -25,7 +27,8 @@ thca_normal_clean <- readRDS("Data cleaning/thca_normal_clean.rds")
 
 thca_tumor_pathway <- readRDS("Data cleaning/thca_tumor_pathway.rds")
 thca_normal_pathway <- readRDS("Data cleaning/thca_normal_pathway.rds")
-tcga_tumor_norm <- readRDS("Data cleaning/tcga_annot_clean_final.rds")
+tcga_tumor_norm <- readRDS(file.choose()) 
+
 ```
 ### Package loading
 ```{r}
@@ -2153,12 +2156,7 @@ problem_patient
 ```
 
 
-IST DAS NöTIG???
 ```{r}
-# Falls das TCGA Tumor-Normal Objekt noch nicht geladen wurde, kann es hier geladen werden.
-# file.choose() oeffnet ein Fenster, in dem man die richtige RDS-Datei auswaehlen kann.
-# Diesen Chunk nur ausfuehren, wenn das Objekt noch nicht in R geladen ist.
-
 # THCA-Datensatz aus dem grossen Tumor-Normal-Objekt extrahieren
 # tcga_tumor_norm ist eine Liste mit mehreren Tumorarten.
 # Fuer unser Projekt brauchen wir THCA = thyroid carcinoma.
@@ -2182,16 +2180,18 @@ patient_info <- thca_clinical[
   as.character(thca_clinical$PATIENT) == problem_patient,
 ]
 
-# Die klinischen Informationen transponieren.
-# Dadurch werden die Variablen als Zeilen angezeigt und sind leichter zu lesen.
+# In normalen data.frame umwandeln
+patient_info <- as.data.frame(patient_info)
+
+# Transponieren
 t(patient_info)
+
 ```
 For patient TCGA-BJ-A28W, the clinical metadata did not indicate an obvious outlier status. The patient was annotated as a 32-year-old female with stage I classical/usual papillary thyroid carcinoma and tumor-free status at follow-up. However, both matched samples from this patient were difficult for the model: the normal sample was consistently predicted as tumor, while the tumor sample was also frequently misclassified. This suggests that the three selected pathway activities may not capture the tumor-normal distinction well for this individual patient.
 
 Next, we analyzed the clinical metadata of the other 4 repeatedly misclassified normal samples.
 
 ```{r}
-
 # Metadaten der stark falsch klassifizierten Normalproben analysieren
 
 # Patient IDs der stark falsch klassifizierten Normalproben speichern.
