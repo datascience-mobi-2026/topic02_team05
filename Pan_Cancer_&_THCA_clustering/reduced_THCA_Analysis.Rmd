@@ -1264,7 +1264,7 @@ dedifferentiation_pathways <- unique(
 volcano_thca_cluster3 <- diff_results_thca_k4 %>%
   filter(cluster == 3) %>%
   mutate(
-    neg_log10_adj_p_capped = pmin(neg_log10_adj_p, 100),
+    neg_log10_adj_p_capped = pmin(neg_log10_adj_p, 16),
     pathway_direction = case_when(
       adj_p_value >= 0.05 ~ "Not significant",
       logFC > 0 ~ "Higher in Cluster 3",
@@ -1329,6 +1329,97 @@ volcano_plot_thca_cluster3 <- ggplot(
 
 volcano_plot_thca_cluster3
 ```
+
+```{r fig.width=10, fig.height=6}
+# Dedifferentiation pathways
+paths_THCA <- list(
+  TGF_β_EMT_singaling,
+  MAPK_ERK_signaling,
+  PI3K_AKT_mTOR_signaling,
+  DNA_damage_repair,
+  Autophagy,
+  Epigenetic_control,
+  metabolic_cellular_immunoevasion,
+  proliferation,
+  OXPHOS,
+  One_carbon_Folate_Pyrimidine_metabolism,
+  glycolysis_lactate_generation
+  )
+
+# Convert list into one vector of pathway names
+dedifferentiation_pathways <- unique(
+  unlist(paths_THCA, use.names = FALSE)
+)
+
+# Select results for Cluster 3
+volcano_thca_cluster2 <- diff_results_thca_k4 %>%
+  filter(cluster == 2) %>%
+  mutate(
+    neg_log10_adj_p_capped = pmin(neg_log10_adj_p, 100),
+    pathway_direction = case_when(
+      adj_p_value >= 0.05 ~ "Not significant",
+      logFC > 0 ~ "Higher in Cluster 2",
+      logFC < 0 ~ "Lower in Cluster 2"
+    )
+  )
+
+volcano_plot_thca_cluster2 <- ggplot(
+  volcano_thca_cluster2,
+  aes(
+    x = logFC,
+    y = neg_log10_adj_p_capped,
+    color = pathway_direction
+  )
+) +
+  geom_point(
+    alpha = 1,
+    size = 2
+  ) +
+
+  # Add black outlines around selected pathways
+  geom_point(
+    data = volcano_thca_cluster2 %>%
+      filter(pathway %in% dedifferentiation_pathways),
+    aes(
+      x = logFC,
+      y = neg_log10_adj_p_capped
+    ),
+    inherit.aes = FALSE,
+    shape = 21,
+    fill = NA,
+    color = "black",
+    size = 3.5,
+    stroke = 1.2
+  ) +
+
+  scale_color_manual(
+    values = c(
+      "Higher in Cluster 2" = "#b2182b",
+      "Lower in Cluster 2" = "#2166ac",
+      "Not significant" = "grey70"
+    )
+  ) +
+  geom_vline(
+    xintercept = 0,
+    linetype = "dashed"
+  ) +
+  geom_hline(
+    yintercept = -log10(0.05),
+    linetype = 2
+  ) +
+  theme_bw() +
+  labs(
+    title = "Volcano plot: THCA Cluster 2 vs remaining samples (k = 4)",
+    x = "Mean pathway activity difference (Cluster 2 - Other)",
+    y = "-log10 adjusted p-value (capped at 100)",
+    color = "Pathway activity"
+  ) +
+  theme(
+    plot.title = element_text(hjust = 0.5)
+  )
+
+volcano_plot_thca_cluster2
+``` 
 The progressive increase in effect sizes of literature-derived pathways associated with thyroid cancer dedifferentiation and progression toward anaplastic thyroid carcinoma supports the interpretation that the PCA/K-means gradient reflects an increasingly ATC-like molecular state. Because most pathway programs were defined a priori from published literature, the observed enrichment is unlikely to result solely from post hoc pathway selection. Nevertheless, the gradient should be interpreted as a molecular progression axis rather than direct evidence of temporal tumor evolution.
  
 
