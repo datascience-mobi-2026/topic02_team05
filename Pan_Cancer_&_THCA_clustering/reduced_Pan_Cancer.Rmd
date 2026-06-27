@@ -1939,9 +1939,13 @@ top10_leiden_activity <- mean_pathways_leiden[
   top10_leiden_pathway_names
 ]
 
+# Scale column-wise, then clip to [-2, 2] to saturate the color scale
+scaled_top10 <- scale(as.matrix(top10_leiden_activity))
+scaled_top10 <- pmin(pmax(scaled_top10, -2), 2)
+
 pheatmap(
-  as.matrix(top10_leiden_activity),
-  scale         = "column",
+  scaled_top10,
+  scale         = "none",
   color         = colorRampPalette(c(col_dark_teal, "white", col_salmon))(100),
   show_rownames = TRUE,
   show_colnames = TRUE,
@@ -1956,24 +1960,26 @@ pheatmap(
 To further characterize the Leiden communities, a differential pathway analysis was performed by comparing each Leiden cluster against all remaining samples. This allows the identification of pathway signatures that are specifically enriched or reduced within individual Leiden communities.
 
 ```{r}
-
-# Combine pathway scores with Leiden cluster assignment
+# Combine pathway activity scores with Leiden cluster assignments
 leiden_scores <- as.data.frame(pathway_scores)
 leiden_scores$cluster <- factor(leiden$membership)
 
-# Get pathway names
+# Extract pathway names, excluding the cluster assignment column
 pathway_names <- colnames(leiden_scores)[
   colnames(leiden_scores) != "cluster"
 ]
-
 clusters <- levels(leiden_scores$cluster)
 
-# Empty results dataframe
+# Initialize an empty data frame to collect per-cluster, per-pathway results
 leiden_diff_results <- data.frame()
 
-# Loop over Leiden clusters and pathways
+# One-vs-rest differential activity analysis:
+# for each Leiden cluster, each pathway is tested by comparing
+# samples within the cluster against all remaining samples
 for(cl in clusters){
   
+  # Assign binary group label: "Target" for the current cluster,
+  # "Other" for all remaining samples
   group <- ifelse(
     leiden_scores$cluster == cl,
     "Target",
@@ -1984,29 +1990,34 @@ for(cl in clusters){
     
     values <- leiden_scores[[pathway]]
     
+    # Compute per-group means
     mean_target <- mean(values[group == "Target"], na.rm = TRUE)
-    mean_other <- mean(values[group == "Other"], na.rm = TRUE)
+    mean_other  <- mean(values[group == "Other"],  na.rm = TRUE)
     
+    # Mean activity difference (positive = higher in target cluster)
     logFC <- mean_target - mean_other
     
+    # Test for significant activity differences using a Wilcoxon rank-sum test
     p_val <- wilcox.test(
       values[group == "Target"],
       values[group == "Other"]
     )$p.value
     
+    # Append results for this cluster-pathway combination
     leiden_diff_results <- rbind(
       leiden_diff_results,
       data.frame(
         cluster = cl,
         pathway = pathway,
-        logFC = logFC,
+        logFC   = logFC,
         p_value = p_val
       )
     )
   }
 }
 
-# Adjust p-values
+# Correct p-values across all cluster-pathway combinations
+# using the Benjamini-Hochberg procedure to control the false discovery rate
 leiden_diff_results$adj_p_value <- p.adjust(
   leiden_diff_results$p_value,
   method = "BH"
@@ -2016,43 +2027,53 @@ head(leiden_diff_results)
 ```
 
 ```{r, fig.width=10, fig.height=7}
-# Dot plot
+# Select the top 3 significantly differentially active pathways per Leiden cluster, ranked by absolute logFC; pathways without significant results in any cluster are excluded
 top_leiden_dotplot <- leiden_diff_results %>%
   filter(adj_p_value < 0.05) %>%
+  # Truncate pathway names to 100 characters for readable axis labels
   mutate(pathway_short = str_trunc(pathway, width = 100)) %>%
   group_by(cluster) %>%
   slice_max(order_by = abs(logFC), n = 3, with_ties = FALSE) %>%
   ungroup() %>%
   mutate(
-    # Replace p = 0 with small epsilon to avoid -log10(0) = Inf
-    # which prevents dots from rendering in ggplot2
+    # Replace exact zero p-values with a small epsilon before
+    # log-transformation to avoid -log10(0) = Inf
     adj_p_value_safe = ifelse(adj_p_value == 0, 1e-300, adj_p_value),
     neg_log10_adj_p  = -log10(adj_p_value_safe),
+    # Ensure clusters appear in numeric order on the x-axis
     cluster = factor(cluster, levels = as.character(1:12))
   )
 
-# Build y-axis order directly from data to prevent empty rows
+# Order pathways by cluster and descending logFC, then reverse
+# so the strongest effects appear at the top of the plot
 pathway_order <- top_leiden_dotplot %>%
   arrange(cluster, desc(logFC)) %>%
   pull(pathway_short) %>%
   unique() %>%
   rev()
 
+# Apply ordering as factor levels to control y-axis layout
 top_leiden_dotplot <- top_leiden_dotplot %>%
   mutate(pathway_short = factor(pathway_short, levels = pathway_order))
 
+# Dot plot: x = Leiden cluster, y = pathway
+# dot size encodes statistical significance (-log10 adjusted p-value)
+# dot color encodes direction and magnitude of activity difference (logFC)
 ggplot(
   top_leiden_dotplot,
   aes(x = cluster, y = pathway_short)
 ) +
   geom_point(aes(size = neg_log10_adj_p, color = logFC)) +
   scale_size_continuous(range = c(2, 6)) +
+  # Diverging color scale: teal = lower activity, red = higher activity,
+  # centered at logFC = 0
   scale_color_gradient2(
     low      = col_dark_teal,
     mid      = "white",
-    high     = col_dark_red,
+    high     = col_salmon,
     midpoint = 0
   ) +
+  # Drop unused pathway levels but retain all 12 cluster levels on x-axis
   scale_y_discrete(drop = TRUE) +
   scale_x_discrete(drop = FALSE) +
   theme_bw() +
@@ -2064,13 +2085,15 @@ ggplot(
     color = "Mean activity difference"
   ) +
   theme(
+    # Small font for y-axis due to large number of pathways displayed
     axis.text.y  = element_text(size = 3),
     axis.text.x  = element_text(size = 7),
     axis.title   = element_text(size = 11),
     plot.title   = element_text(hjust = 0.5, size = 13)
   )
 ```
-Cluster 1, enriched for LGG, shows strong upregulation of neuronal signaling pathways including RAS activation via NMDA receptor and FGFR1 signaling, reflecting the neuroectodermal origin of gliomas. Clusters 2 and 3, composed of mixed solid tumors, are characterized by immune sumoylation and apoptotic signaling. Cluster 5, dominated by BRCA, shows upregulation of ECM and membrane receptor pathways consistent with breast cancer stromal interactions. Clusters 8 and 9 display strong upregulation of metabolic pathways including branched-chain amino acid catabolism and MAPK signaling. Cluster 11, almost exclusively LAML, shows the strongest upregulation of fatty acid oxidation and lipid metabolism, consistent with the known metabolic dependencies of acute myeloid leukemia.
+
+Cluster 1 (LGG-enriched) shows strong upregulation of neuronal signaling pathways including RAS/NMDA and FGFR1, reflecting the neuroectodermal origin of gliomas. Clusters 2 and 3 are characterized by circadian clock, lysosome biogenesis, and TGF-β signaling. Cluster 5 displays strong downregulation of ECM and membrane receptor pathways. Clusters 8 and 9 show upregulation of metabolic pathways including branched-chain amino acid catabolism and pyruvate metabolism. Cluster 11 (LIHC-enriched) shows the strongest upregulation of fatty acid oxidation and lipid metabolism, consistent with the metabolic dependencies of hepatocellular carcinoma.
 
 #### Clustering Summary 
 
@@ -2078,18 +2101,18 @@ Hierarchical clustering revealed several major groups of samples with distinct p
 
 K-means clustering identified an optimal solution of k = 2 based on the silhouette score, separating samples primarily along a major pathway activity gradient. However, the PCA visualization suggested that this separation represented a relatively continuous transition rather than two completely distinct groups. A secondary solution with k = 3 further subdivided this gradient into broader pathway activity states, while the k = 6 solution revealed additional substructure and more distinct cluster-specific pathway signatures. Differential pathway analysis showed that several of the k = 6 clusters were characterized by significant differences in pathways related to DNA damage response, cell cycle regulation, metabolism and apoptosis, indicating finer layers of biological heterogeneity within the broader k = 3 groups.
 
-Leiden clustering provided an even higher-resolution view of the dataset and identified 13 communities with distinct activity patterns in pathways related to chromatin remodeling, histone modification, DNA damage response, PI3K signaling, angiogenesis, YAP1-associated signaling and fatty acid metabolism. Several Leiden communities shared similar profiles and grouped together in the hierarchical clustering dendrogram, suggesting that they represent finer subdivisions of broader biological states already captured by K-means.
+Leiden clustering provided an even higher-resolution view of the dataset and identified 12 communities with distinct activity patterns in pathways related to chromatin remodeling, histone modification, DNA damage response, PI3K signaling, angiogenesis, YAP1-associated signaling and fatty acid metabolism. Several Leiden communities shared similar profiles and grouped together in the hierarchical clustering dendrogram, suggesting that they represent finer subdivisions of broader biological states already captured by K-means.
 
 Taken together, all clustering approaches consistently indicated that pathway activity profiles contain sufficient information to stratify samples into biologically meaningful groups. While K-means primarily captured the broader global structure of the data, higher-resolution clustering approaches such as k = 6 K-means and Leiden clustering revealed additional local substructure and pathway-specific activity states, highlighting multiple layers of pan-cancer heterogeneity.
 
 ```{r, fig.width=10,fig.height=15}
 # Annotation dataframe
 annotation_df <- data.frame(
-  Cancer_Type = tumor_types,
+  Cancer_Type    = tumor_types,
   Leiden_Cluster = factor(leiden$membership),
-  Kmeans_k6 = factor(kmeans_pan_6$cluster)
+  Kmeans_k6      = factor(kmeans_pan_6$cluster),
+  Kmeans_k3      = factor(kmeans_pan_3$cluster)
 )
-
 rownames(annotation_df) <- rownames(pathway_scores)
 
 # Correlation distance between samples
@@ -2097,18 +2120,15 @@ row_dist <- as.dist(
   1 - cor(t(pathway_scores),
           method = "pearson")
 )
-
 # Correlation distance between pathways
 col_dist <- as.dist(
   1 - cor(pathway_scores,
           method = "pearson")
 )
-
 lims <- quantile(
   unlist(pathway_scores),
   probs = c(0.001, 0.999)
 )
-
 # Heatmap
 pheatmap(
   pathway_scores,
@@ -2131,30 +2151,32 @@ pheatmap(
 
 
 #### Pathway Analysis across cancer types
-So far, we identified several distinct tumor types as potential candidates for further pathway activity analysis. In particular, LIHC, UVM, LAML, LGG, ESCA, GBM and OV showed separation from other cancer types or clusters in previous analysis. Therefore, we investigated whether specific pathways contributing to the separation of cancer types and potentially representing characteristic pathway hallmarks.
 
-To identify pathways that distinguish individual cancer types from the remaining pan-cancer cohort, we performed a tumor type–specific differential pathway activity analysis. For each selected cancer type, samples were divided into the cancer type of interest and all other samples. For every pathway, a linear model was fitted to test whether pathway activity differed between both groups. The effect size was calculated as the difference in mean pathway activity between the selected cancer type and the remaining samples, and the corresponding p-value was extracted from the ANOVA table.
+Several distinct tumor types were identified as potential candidates for further pathway activity analysis. In particular, LIHC, UVM, LAML, LGG, ESCA, GBM and OV showed separation from other cancer types or clusters in previous analyses. It was therefore investigated whether specific pathways contributing to the separation of cancer types potentially represent characteristic pathway hallmarks.
 
-Candidate pathways were selected based on statistical significance and ranked by absolute effect size. To connect the differential pathway analysis with the PCA interpretation, pathways corresponding to the strongest positive and negative loadings of a selected PC were highlighted in the volcano plot. This allowed us to assess whether pathways driving the PCA-based separation of a cancer type also showed strong tumor type–specific pathway activity differences.
+To identify pathways that distinguish individual cancer types from the remaining pan-cancer cohort, a tumor type–specific differential pathway activity analysis was performed. For each selected cancer type, samples were divided into the cancer type of interest and all other samples. For every pathway, a linear model was fitted to test whether pathway activity differed between both groups. The effect size was calculated as the difference in mean pathway activity between the selected cancer type and the remaining samples, and the corresponding p-value was extracted from the ANOVA table.
+
+Candidate pathways were selected based on statistical significance and ranked by absolute effect size. To connect the differential pathway analysis with the PCA interpretation, pathways corresponding to the strongest positive and negative loadings of a selected PC were highlighted in the volcano plot. This allowed an assessment of whether pathways driving the PCA-based separation of a cancer type also showed strong tumor type–specific pathway activity differences.
 
 ```{r}
+# Returns a ranked data frame of pathway loadings for a given principal component,
+# ordered by absolute loading magnitude (strongest contributors first)
 get_PC_loadings <- function(PC) {
-
   loadings <- data.frame(
     Pathway = rownames(pca$rotation),
     Loading = pca$rotation[, PC]
   )
-
   loadings <- loadings[
     order(abs(loadings$Loading),
           decreasing = TRUE),
   ]
-
   return(loadings)
 }
-create_pathways_data <- function(cancer_type) {
 
-  # define group
+# For a given cancer type, performs a one-vs-rest differential pathway
+# activity analysis using linear models; returns all pathways ranked by FDR
+create_pathways_data <- function(cancer_type) {
+  # Assign binary group label: cancer type of interest vs. all other samples
   group <- factor(
     ifelse(
       tumor_types == cancer_type,
@@ -2162,19 +2184,16 @@ create_pathways_data <- function(cancer_type) {
       "Other"
     )
   )
-
-  # test every pathway
+  # Fit a linear model for each pathway and extract effect size and p-value
   results <- data.frame()
-
   for (pathway in colnames(pathway_scores)) {
-
     model <- lm(pathway_scores[, pathway] ~ group)
     a <- anova(model)
-
     results <- rbind(
       results,
       data.frame(
         Pathway = pathway,
+        # logFC: mean activity difference between cancer type and all others
         logFC =
           mean(pathway_scores[group == cancer_type, pathway]) -
           mean(pathway_scores[group == "Other", pathway]),
@@ -2182,163 +2201,162 @@ create_pathways_data <- function(cancer_type) {
       )
     )
   }
-
-  # FDR correction
+  # Correct p-values for multiple testing using Benjamini-Hochberg
   results$FDR <- p.adjust(
     results$p_value,
     method = "BH"
   )
-
-  # order by FDR
+  # Return pathways ranked by FDR
   results <- results[order(results$FDR), ]
-
   return(results)
 }
+
+# Extracts the top 50 candidate pathways from the results data frame,
+# filtered by p < 0.001 and ranked by absolute effect size
 get_pathways_data <- function() {
-# significant pathways with meaningful effect size
-candidate_pathways <- head(
-  results[
-    order(abs(results$logFC), decreasing = TRUE),
-    c("Pathway", "logFC", "p_value")
-  ][results$p_value[order(abs(results$logFC), decreasing = TRUE)] < 0.001, ],
-  50
-)
-
-# sort by effect size
-candidate_pathways <- candidate_pathways[
-  order(abs(candidate_pathways$logFC),
-        decreasing = TRUE),
-]
-
-return(candidate_pathways)
+  # Retain only significant pathways with a meaningful effect size
+  candidate_pathways <- head(
+    results[
+      order(abs(results$logFC), decreasing = TRUE),
+      c("Pathway", "logFC", "p_value")
+    ][results$p_value[order(abs(results$logFC), decreasing = TRUE)] < 0.001, ],
+    50
+  )
+  # Sort final selection by absolute effect size
+  candidate_pathways <- candidate_pathways[
+    order(abs(candidate_pathways$logFC),
+          decreasing = TRUE),
+  ]
+  return(candidate_pathways)
 }
+
+# Generates a volcano plot for a given cancer type vs. all other samples;
+# pathways with the strongest positive and negative loadings on a selected PC
+# are highlighted with a black border to link PCA and differential results
 get_vulcano_plot <- function(cancer_type, PC){
-
-# top 25 positive and negative loadings
-pc_loadings <- get_PC_loadings(PC)
-highlight_pathways <- c(
-  head(pc_loadings$Pathway[order(pc_loadings$Loading,
-                                 decreasing = TRUE)], 10),
-  head(pc_loadings$Pathway[order(pc_loadings$Loading)], 10)
-)
-
-# mark for plot
-results$Highlight <- results$Pathway %in% highlight_pathways
-
-results$Direction <- ifelse(
-  results$p_value < 0.05 & results$logFC > 0,
-  "Up",
-  ifelse(
-    results$p_value < 0.05 & results$logFC < 0,
-    "Down",
-    "NS"
-  )
-)
   
-# vulcano plot
-plot <- ggplot(
-  results,
-  aes(
-    x = logFC,
-    y = -log10(p_value)
+  # Extract the top 10 positive and top 10 negative PC loading pathways
+  pc_loadings <- get_PC_loadings(PC)
+  highlight_pathways <- c(
+    head(pc_loadings$Pathway[order(pc_loadings$Loading,
+                                   decreasing = TRUE)], 10),
+    head(pc_loadings$Pathway[order(pc_loadings$Loading)], 10)
   )
-) +
-   # normale Volcano-Färbung
-  geom_point(
-  aes(color = Direction),
-  alpha = 1
-)+
-
-  # PCA-Pathways mit schwarzem Rand markieren
-  geom_point(
-    data = subset(results, Highlight),
-    shape = 21,
-    fill = NA,
-    color = "black",
-    stroke = 1.2,
-    size = 3
-  ) +
-
- scale_color_manual(
-  name = "Differential activity",
-  values = c(
-    "Up" = "#b2182b",
-    "Down" = "#2166ac",
-    "NS" = "grey70"
-  )
-) +
   
-  theme_minimal() +
-  labs(
-    x = "Effect size",
-    y = "-log10(p-value)",
-    title = paste(cancer_type, "vs Rest pathway analysis")
-  ) +
-
-  geom_vline(
-    xintercept = 0,
-    linetype = 2
-  ) +
-
-  geom_hline(
-    yintercept = -log10(0.05),
-    linetype = 2
+  # Flag pathways for highlighting and assign directional significance labels
+  results$Highlight <- results$Pathway %in% highlight_pathways
+  results$Direction <- ifelse(
+    results$p_value < 0.05 & results$logFC > 0,
+    "Up",
+    ifelse(
+      results$p_value < 0.05 & results$logFC < 0,
+      "Down",
+      "NS"
+    )
   )
-return(plot)
+  
+  # Build volcano plot: effect size on x-axis, -log10(p-value) on y-axis
+  plot <- ggplot(
+    results,
+    aes(
+      x = logFC,
+      y = -log10(p_value)
+    )
+  ) +
+    # Color all points by direction of differential activity
+    geom_point(
+      aes(color = Direction),
+      alpha = 1
+    ) +
+    # Overlay black border on PC-loading-highlighted pathways
+    geom_point(
+      data = subset(results, Highlight),
+      shape = 21,
+      fill = NA,
+      color = "black",
+      stroke = 1.2,
+      size = 3
+    ) +
+    scale_color_manual(
+      name = "Differential activity",
+      values = c(
+        "Up"   = "#b2182b",
+        "Down" = "#2166ac",
+        "NS"   = "grey70"
+      )
+    ) +
+    theme_minimal() +
+    labs(
+      x = "Effect size",
+      y = "-log10(p-value)",
+      title = paste(cancer_type, "vs Rest pathway analysis")
+    ) +
+    # Reference lines at effect size = 0 and p-value = 0.05
+    geom_vline(
+      xintercept = 0,
+      linetype = 2
+    ) +
+    geom_hline(
+      yintercept = -log10(0.05),
+      linetype = 2
+    )
+  return(plot)
 }
 ```
 
 ```{r}
+# For each cancer type, the differential pathway analysis is run
+# and the top candidate pathways are stored in a named list;
+# one entry per cancer type, indexed by its abbreviation
 candidate_pathways <- list()
-
 for (i in levels(tumor_types)) {
+  # Fit linear models for all pathways (cancer type i vs. all others)
+  # and apply FDR correction
   results <- create_pathways_data(i)
-  #plot <- get_vulcano_plot(i)
-  #print(plot)
+  # Extract the top 50 significant pathways ranked by absolute effect size
   candidate_pathways[[i]] <- get_pathways_data()
 }
 ```
 
 ```{r}
+# Builds a summary table of the top 10 most strongly up- and downregulated pathways for a given cancer type, ranked by effect size (logFC)
 get_top_pathway_table <- function(cancer_type) {
   df <- candidate_pathways[[cancer_type]]
   top_pathway_table <- data.frame(
+    # Top 10 pathways with the highest positive effect size
     Positive_Pathway =
       df$Pathway[order(df$logFC, decreasing = TRUE)][1:10],
-
     Positive_Effect_Size =
       round(
         df$logFC[order(df$logFC, decreasing = TRUE)][1:10],
         3
       ),
-
     Positive_p_value =
       signif(
         df$p_value[order(df$logFC, decreasing = TRUE)][1:10],
         3
       ),
-
+    # Top 10 pathways with the strongest negative effect size
     Negative_Pathway =
       df$Pathway[order(df$logFC)][1:10],
-
     Negative_Effect_Size =
       round(
         df$logFC[order(df$logFC)][1:10],
         3
       ),
-
     Negative_p_value =
       signif(
         df$p_value[order(df$logFC)][1:10],
         3
       )
   )
-
   return(top_pathway_table)
 }
-get_pathway_intersection <- function(cancer_type, PC) {
 
-  # Volcano pathways
+# Computes the overlap between the top differential pathways from the volcano analysis and the top PC loading pathways for a given cancer type; a large intersection indicates that the PC captures cancer-type-specific pathway variation well
+get_pathway_intersection <- function(cancer_type, PC) {
+  
+  # Top 25 most up- and downregulated pathways from the differential analysis
   volcano_all <- c(
     head(
       candidate_pathways[[cancer_type]]$Pathway[
@@ -2358,10 +2376,9 @@ get_pathway_intersection <- function(cancer_type, PC) {
       25
     )
   )
-
-  # PC loading pathways
+  
+  # Top 25 pathways with the strongest positive and negative PC loadings
   pc_loadings <- get_PC_loadings(PC)
-
   pc_all <- c(
     head(
       pc_loadings$Pathway[
@@ -2381,27 +2398,33 @@ get_pathway_intersection <- function(cancer_type, PC) {
       25
     )
   )
-
-  # Intersection
+  
+  # Return pathways shared between both ranked lists
   intersection <- intersect(
     volcano_all,
     pc_all
   )
-
   return(intersection)
 }
 ```
 
 ```{r fig.width=10, fig.height=7}
+# Run the differential pathway analysis for LAML (vs. all other cancer types) and store results in the global results object for downstream functions
 results <- create_pathways_data("LAML")
+
+# Generate the volcano plot for LAML, highlighting pathways with the strongest positive and negative loadings on PC5, which was identified as the principal component most strongly associated with LAML
 get_vulcano_plot("LAML", 5)
+
+# Display the top 10 most up- and downregulated pathways in LAML ranked by absolute effect size
 get_top_pathway_table("LAML")
 ```
+
 Notably, many of these highlighted pathways are located among the most significant and strongest-effect pathways, suggesting that the pathways driving the separation of LAML along PC5 also contribute to the tumor type–specific pathway activity profile identified in the differential pathway analysis. This observation supports the interpretation that PC5 captures biologically meaningful variation characteristic of LAML.
 
 ```{r}
 length(get_pathway_intersection("LAML", 5))
 ```
+
 Of the 50 pathways with the strongest positive and negative PC5 loadings, 24 were also identified among the top 50 pathways in the LAML differential pathway analysis. This substantial overlap suggests that PC5 captures biologically relevant pathway variation associated with LAML.
 
 ```{r fig.width=10, fig.height=7}
@@ -2411,6 +2434,7 @@ get_top_pathway_table("LIHC")
 length(get_pathway_intersection("LIHC", 4))
 
 ```
+
 The overlap between the PC4 loading analysis and the differential pathway analysis was substantially smaller than observed for LAML. Only 10 pathways were shared between the top 50 pathways identified by the volcano analysis and the top positive and negative PC4 loadings. While several highlighted PC4 pathways also showed strong LIHC-specific pathway activity differences, the overall overlap suggests that PC4 captures only part of the biological variation distinguishing LIHC from the remaining cancer types. Additional PCs or pathway activity patterns may therefore contribute to the LIHC-specific molecular profile.
 
 ```{r fig.width=10, fig.height=7}
@@ -2420,6 +2444,7 @@ get_top_pathway_table("UVM")
 length(get_pathway_intersection("UVM", 12))
 
 ```
+
 For UVM, the overlap between the PC12 loading analysis and the differential pathway analysis was limited, with only 6 shared pathways among the top-ranked candidates. This suggests that PC12 captures only a small fraction of the pathway activity differences distinguishing UVM from the remaining cancer types, indicating that the UVM-specific pathway signature is likely distributed across multiple PCs.
 
 ```{r fig.width=10, fig.height=7}
@@ -2429,6 +2454,7 @@ get_top_pathway_table("LGG")
 length(get_pathway_intersection("LGG", 3))
 
 ```
+
 For LGG, the overlap between the PC3 loading analysis and the differential pathway analysis was moderate, with 17 shared pathways among the top-ranked candidates. Compared with LIHC and UVM, this larger overlap suggests that PC3 captures a substantial fraction of the pathway activity differences characterizing LGG, although additional variation is likely distributed across other principal components.
 
 
@@ -2440,6 +2466,7 @@ length(get_pathway_intersection("ESCA", 7))
 
 
 ```
+
 For ESCA, the overlap between the PC7 loading analysis and the differential pathway analysis was modest, with 12 shared pathways among the top-ranked candidates. This indicates that PC7 captures part of the pathway activity differences associated with ESCA, although a considerable fraction of the ESCA-specific pathway signature appears to be represented by additional principal components.
 
 ```{r fig.width=10, fig.height=7}
@@ -2450,6 +2477,7 @@ length(get_pathway_intersection("GBM", 20))
 
 
 ```
+
 For GBM, the overlap between the PC20 loading analysis and the differential pathway analysis was relatively small, with only 8 shared pathways among the top-ranked candidates. This limited overlap suggests that the pathway activity differences distinguishing GBM from the remaining cancer types are not primarily captured by a single principal component, but are instead distributed across multiple dimensions of variation.
 
 ```{r fig.width=10, fig.height=7}
@@ -2458,6 +2486,7 @@ get_vulcano_plot("OV", 18)
 get_top_pathway_table("OV")
 length(get_pathway_intersection("OV", 18))
 ```
+
 For OV, the overlap between the PC18 loading analysis and the differential pathway analysis was modest, with 10 shared pathways among the top-ranked candidates. Similar to several other cancer types, this suggests that PC18 captures only part of the pathway activity differences associated with OV, while additional tumor-specific variation is likely distributed across multiple principal components.
 
 Taken together, the overlap between PCA loadings and differential pathway analysis varied substantially across cancer types. LAML showed the strongest agreement between both approaches, whereas LIHC, ESCA, OV, UVM, and GBM exhibited more modest overlaps. These results suggest that some cancer types are characterized by pathway activity differences captured predominantly by a single principal component, while for others the relevant biological variation is distributed across multiple dimensions of the pathway activity space.
@@ -2469,15 +2498,20 @@ To further investigate whether selected cancer types can be distinguished based 
 
 For each Cancer type the top 50 pathways by effect size were extracted for all samples.
 ```{r}
+# Subset the training pathway scores to retain only the candidate pathways
+# identified for a given cancer type
 X_cancer_type <- function(cancer_type) {
   df <- candidate_pathways[[cancer_type]]
   paths <- df$Pathway
-  return(training_pathway_scores[,paths])
+  return(training_pathway_scores[, paths])
 }
 ```
 
 Then, the samples were randomly divided into training and test sets using an 80/20 split. Stratified sampling was applied to ensure that the proportions of the different sample groups remained similar in both sets during each iteration of logistic regression model training.
+
 ```{r}
+# Split pathway scores and outcome labels into training (80%) and test (20%) sets;
+# results are assigned to the global environment with <<- for use across functions
 split_data <- function(object) {
   train_idx <- createDataPartition(object, p = 0.8, list = FALSE)
   
@@ -2491,7 +2525,10 @@ split_data <- function(object) {
 
 
 To reduce multicollinearity among the regression predictors, principal component analysis (PCA) was performed on the 50 pathways that most strongly differentiated selected cancer types from the remaining samples. The resulting orthogonal principal components were then used as predictors in the logistic regression models.
+
 ```{r}
+# Compute a cancer-type-specific PCA on the candidate pathway scores,
+# using only the pathways identified as relevant for the given cancer type
 get_model_PCA <- function(cancer_type) {
   return(prcomp(X_cancer_type(cancer_type), scale. = TRUE))
 }
@@ -2512,17 +2549,21 @@ fit_testing_scores <- function(pca_model) {
 ```
 
 ```{r}
+# Apply a fitted logistic regression model to the test set and evaluate
+# predictions against the true labels using a specified probability cutoff
 evaluate_model <- function(
     model,
     truth,
     cutoff
 ) {
+  # Generate predicted probabilities on the test data
   pred <- predict(
     model,
     newdata = test_df,
     type = "response"
   )
-
+  # Classify samples as positive or negative based on the cutoff
+  # and compare against the true labels in a confusion matrix
   table(
     Predicted = pred > cutoff,
     Actual = truth
@@ -2531,16 +2572,19 @@ evaluate_model <- function(
 ```
 
 #### Proof of Concept
-Further we showed that using those top PCs performed better than only one single cancer type specific pathway as well as using only the PC from general PCA earlier found in variance decomposition. To proof the concept we testet only on one cancer type. We selected THCA, to have disctinctness but also overlap between samples.
+
+It was further demonstrated that using the top cancer type–specific principal components outperformed both a single pathway predictor and the general PCA component identified in the variance decomposition. To demonstrate the concept, the approach was tested on a single cancer type. THCA was selected as it exhibits a degree of distinctness while also showing overlap with other sample groups.
 
 ```{r}
+# Plots the cumulative explained variance for the first 20 PCs of a given
+# PCA object; reference lines at 80% and 90% variance aid in selecting
+# the number of components to retain for downstream modelling
 get_cum_var_exp <- function(pca_object) {
-
+  # Extract the name of the PCA object for use in the plot title
   pca_name <- deparse(substitute(pca_object))
-
+  # Compute the proportion of variance explained by each PC
   explained_var_model <- (pca_object$sdev^2) / sum(pca_object$sdev^2)
   cum_var <- cumsum(explained_var_model)
-
   plot(
     cum_var[1:20],
     type = "b",
@@ -2550,18 +2594,20 @@ get_cum_var_exp <- function(pca_object) {
     ylab = "Cumulative variance explained",
     main = paste("Cumulative explained variance\n", pca_name)
   )
-
+  # Reference lines at 80% and 90% cumulative variance thresholds
   abline(h = 0.8, lty = 2)
   abline(h = 0.9, lty = 2)
 }
 ```
 
 ```{r }
+# Generates a violin plot comparing the activity of a single pathway
+# between a selected cancer type and all other samples
 plot_pathway_violin <- function(
   pathway,
   cancer_type
 ) {
-
+  # Assign binary group label: cancer type of interest vs. all other samples
   plot_df <- data.frame(
     Group = ifelse(
       tumor_types == cancer_type,
@@ -2570,7 +2616,6 @@ plot_pathway_violin <- function(
     ),
     Pathway = pathway_scores[, pathway]
   )
-
   ggplot(
     plot_df,
     aes(
@@ -2580,7 +2625,9 @@ plot_pathway_violin <- function(
     )
   ) +
     geom_violin(trim = FALSE) +
+    # Narrow boxplot overlaid to show median and interquartile range
     geom_boxplot(width = 0.1) +
+    # Assign project colors: cancer type in teal, all others in salmon
     scale_fill_manual(
       values = c(
         setNames(col_light_teal, cancer_type),
@@ -2599,7 +2646,7 @@ plot_pathway_violin <- function(
 }
 ```
 
-Following violine plots show distribution of THCA samples over the selected predictor.
+The following violine plots show the distribution of THCA samples over the selected predictor.
 
 1. Top differential pathway for THCA vs other Cancer types.
 ```{r fig.width=10, fig.height=7}
@@ -2609,9 +2656,12 @@ plot_pathway_violin(candidate_pathways$THCA$Pathway[1], "THCA")
 
 2. Top PC (14) for THCA by variance decomp by cancer types
 ```{r fig.width=10, fig.height=7}
+# Compare the distribution of general PC14 scores between THCA and all
+# other cancer types; PC14 was identified as the general PCA component
+# most strongly associated with THCA in the variance decomposition
 plot_df <- data.frame(
   Group = ifelse(tumor_types == "THCA", "THCA", "Other"),
-  PC14 = pca$x[, 14]
+  PC14  = pca$x[, 14]
 )
 
 ggplot(
@@ -2623,10 +2673,11 @@ ggplot(
   )
 ) +
   geom_violin(trim = FALSE) +
+  # Narrow boxplot overlaid to show median and interquartile range
   geom_boxplot(width = 0.1) +
   scale_fill_manual(
     values = c(
-      THCA = col_light_salmon,
+      THCA  = col_light_salmon,
       Other = col_light_teal
     )
   ) +
@@ -2635,14 +2686,15 @@ ggplot(
     legend.position = "none"
   ) +
   labs(
-    title = "general PC14 distribution",
+    title    = "general PC14 distribution",
     subtitle = "THCA vs Other",
-    y = "PC14 score"
+    y        = "PC14 score"
   )
 ```
 
 3. Top PC after orthogonalization of top 50 pathways
 For testing the top five PCs were used, not only the showed one.
+
 ```{r fig.width=10, fig.height=7}
 # Binary response
 is_THCA <- factor(
@@ -2696,44 +2748,41 @@ ggplot(
   )
 ```
 
-Following ROC curve summarizes the compared predictors.
+The following ROC curve summarizes the compared predictors.
+
 ```{r fig.width=10, fig.height=7}
-# Binary response
+# Define binary outcome: TRUE for THCA samples, FALSE for all others
 is_THCA <- factor(
   tumor_types == "THCA",
   levels = c(FALSE, TRUE)
 )
 
 set.seed(123)
+# Split data into 80% training and 20% test sets, stratified by outcome
 split_data(is_THCA)
 
-# ============================================================
 # 1. Single-pathway model
-# ============================================================
-
+# Use the top-ranked THCA candidate pathway as the sole predictor
 pathway_name <- candidate_pathways$THCA$Pathway[1]
-
 train_pathway_df <- data.frame(
   outcome = training_outcome,
   pathway_score = training_pathway_scores[, pathway_name]
 )
-
 test_pathway_df <- data.frame(
   pathway_score = testing_pathway_scores[, pathway_name]
 )
-
+# Fit logistic regression on the single pathway score
 model_THCA_pathway <- glm(
   outcome ~ pathway_score,
   data = train_pathway_df,
   family = binomial
 )
-
 pred_THCA_pathway <- predict(
   model_THCA_pathway,
   newdata = test_pathway_df,
   type = "response"
 )
-
+# Compute ROC curve for the single-pathway model
 roc_THCA_pathway <- roc(
   response = testing_outcome,
   predictor = pred_THCA_pathway,
@@ -2742,41 +2791,35 @@ roc_THCA_pathway <- roc(
   quiet = TRUE
 )
 
-# ============================================================
 # 2. General PCA model using PC14
-# ============================================================
-
+# Project training and test sets onto the general pan-cancer PCA space
 general_training_pcs <- predict(
   pca,
   newdata = training_pathway_scores
 )
-
 general_testing_pcs <- predict(
   pca,
   newdata = testing_pathway_scores
 )
-
+# Use only PC14, identified as the general PC most associated with THCA
 train_general_df <- data.frame(
   outcome = training_outcome,
   PC14 = general_training_pcs[, 14]
 )
-
 test_general_df <- data.frame(
   PC14 = general_testing_pcs[, 14]
 )
-
 model_THCA_general_PC <- glm(
   outcome ~ PC14,
   data = train_general_df,
   family = binomial
 )
-
 pred_THCA_general_PC <- predict(
   model_THCA_general_PC,
   newdata = test_general_df,
   type = "response"
 )
-
+# Compute ROC curve for the general PC14 model
 roc_THCA_general_PC <- roc(
   response = testing_outcome,
   predictor = pred_THCA_general_PC,
@@ -2785,17 +2828,15 @@ roc_THCA_general_PC <- roc(
   quiet = TRUE
 )
 
-# ============================================================
 # 3. THCA-specific PCA model using the first five PCs
-# ============================================================
-
+# Compute a PCA trained only on THCA candidate pathways
 pca_model_THCA <- get_model_PCA("THCA")
-
+# Project the test set onto the THCA-specific PCA space
 specific_testing_pcs <- predict(
   pca_model_THCA,
   newdata = testing_pathway_scores
 )
-
+# Use the first five PCs as predictors in the logistic regression
 train_specific_df <- data.frame(
   outcome = training_outcome,
   PC1 = pca_model_THCA$x[, 1],
@@ -2804,7 +2845,6 @@ train_specific_df <- data.frame(
   PC4 = pca_model_THCA$x[, 4],
   PC5 = pca_model_THCA$x[, 5]
 )
-
 test_specific_df <- data.frame(
   PC1 = specific_testing_pcs[, 1],
   PC2 = specific_testing_pcs[, 2],
@@ -2812,19 +2852,17 @@ test_specific_df <- data.frame(
   PC4 = specific_testing_pcs[, 4],
   PC5 = specific_testing_pcs[, 5]
 )
-
 model_THCA_specific_PCA <- glm(
   outcome ~ PC1 + PC2 + PC3 + PC4 + PC5,
   data = train_specific_df,
   family = binomial
 )
-
 pred_THCA_specific_PCA <- predict(
   model_THCA_specific_PCA,
   newdata = test_specific_df,
   type = "response"
 )
-
+# Compute ROC curve for the THCA-specific PCA model
 roc_THCA_specific_PCA <- roc(
   response = testing_outcome,
   predictor = pred_THCA_specific_PCA,
@@ -2833,31 +2871,26 @@ roc_THCA_specific_PCA <- roc(
   quiet = TRUE
 )
 
-# ============================================================
-# Plot all three ROC curves
-# ============================================================
-
+# Plot all three ROC curves together for direct comparison
 plot(
   roc_THCA_pathway,
   col = col_dark_red,
   lwd = 2,
   main = "THCA prediction"
 )
-
 plot(
   roc_THCA_general_PC,
   col = col_medium_red,
   lwd = 2,
   add = TRUE
 )
-
 plot(
   roc_THCA_specific_PCA,
   col = col_salmon,
   lwd = 2,
   add = TRUE
 )
-
+# Add legend with AUC values for each model
 legend(
   "bottomright",
   legend = c(
@@ -2883,9 +2916,11 @@ legend(
   bty = "n"
 )
 ```
+
 All three approaches distinguished THCA from other cancer types well. The single-pathway model achieved an AUC of 0.869, compared with 0.968 for general PC14 and 0.982 for the THCA-specific PCA model. However, these results are based on only one train–test split, so the similarly strong performance of the general PC should not be considered representative. Cancer-type-specific PCA may therefore provide a more robust approach across tumor types.
 
 #### Logistic Regression Models for each selected Cancer Type
+
 Using the principal components retained for each cancer type specific PCA, separate logistic regression models were built to classify each cancer type against all remaining samples. This approach allows direct comparison of how well cancer type membership can be predicted.
 
 ```{r}
@@ -2897,12 +2932,13 @@ perform_model <- function(
   seed = 123
 ) {
   
-  # Binary outcome: selected cancer type vs all others
+  # Define binary outcome: selected cancer type vs. all other samples
   outcome <- factor(
     tumor_types == cancer_type,
     levels = c(FALSE, TRUE)
   )
   
+  # Initialize storage lists for predictions, labels, confusion matrices and models
   preds <- vector("list", iterations)
   truths <- vector("list", iterations)
   confusion_matrices <- vector("list", iterations)
@@ -2912,15 +2948,16 @@ perform_model <- function(
   
   for (i in seq_len(iterations)) {
     
-    # Stratified 80/20 split
+    # Stratified 80/20 split into training and test sets
     split_data(outcome)
     
-    # PCA based only on training data
+    # Fit a cancer-type-specific PCA on training data only to avoid data leakage
     pca_model <- get_model_PCA(cancer_type)
     
-    # Project test data using training PCA
+    # Project test data onto the training PCA space
     test_pcs <- fit_testing_scores(pca_model)
     
+    # Build training data frame using the first n_pcs principal components
     train_df <- data.frame(
       outcome = training_outcome,
       pca_model$x[, seq_len(n_pcs), drop = FALSE]
@@ -2930,31 +2967,32 @@ perform_model <- function(
       test_pcs[, seq_len(n_pcs), drop = FALSE]
     )
     
-    # Ensure identical predictor names
+    # Ensure predictor names are identical between training and test sets
     pc_names <- paste0("PC", seq_len(n_pcs))
     names(train_df)[-1] <- pc_names
     names(test_df) <- pc_names
     
-    # Create formula dynamically
+    # Dynamically construct the model formula from the PC predictor names
     model_formula <- reformulate(
       termlabels = pc_names,
       response = "outcome"
     )
     
-    # Logistic regression
+    # Fit logistic regression model on training data
     model <- glm(
       formula = model_formula,
       data = train_df,
       family = binomial
     )
     
-    # Predictions on held-out test data
+    # Generate predicted probabilities on held-out test data
     prediction <- predict(
       model,
       newdata = test_df,
       type = "response"
     )
     
+    # Classify samples as positive or negative based on the probability cutoff
     predicted_class <- factor(
       prediction > cutoff,
       levels = c(FALSE, TRUE)
@@ -2965,6 +3003,7 @@ perform_model <- function(
       levels = c(FALSE, TRUE)
     )
     
+    # Build confusion matrix for this iteration
     confusion_matrix <- table(
       Predicted = predicted_class,
       Actual = actual_class
@@ -2976,7 +3015,7 @@ perform_model <- function(
     models[[i]] <- model
   }
   
-  # Extract TN, FP, FN and TP from every iteration
+  # Helper function to extract TN, FP, FN and TP from a confusion matrix
   extract_metrics <- function(cm) {
     c(
       TN = cm["FALSE", "FALSE"],
@@ -2986,6 +3025,7 @@ perform_model <- function(
     )
   }
   
+  # Apply metric extraction across all iterations and collect as a data frame
   metrics <- as.data.frame(
     t(vapply(
       confusion_matrices,
@@ -2994,6 +3034,7 @@ perform_model <- function(
     ))
   )
   
+  # Compute the mean confusion matrix across all iterations
   mean_confusion_matrix <- matrix(
     colMeans(metrics)[c("TN", "FN", "FP", "TP")],
     nrow = 2,
@@ -3004,7 +3045,7 @@ perform_model <- function(
     )
   )
   
-  # Mean performance measures
+  # Compute mean sensitivity, specificity and accuracy across all iterations
   mean_metrics <- c(
     sensitivity = mean(metrics$TP / (metrics$TP + metrics$FN), na.rm = TRUE),
     specificity = mean(metrics$TN / (metrics$TN + metrics$FP), na.rm = TRUE),
@@ -3095,13 +3136,16 @@ cancer_results <- list(
 ```
 
 
-ROC curve plot
+Next, the ROC curve plot was generated.
 
 ```{r}
+# Plots mean ROC curves with confidence bands across all iterations for
+# multiple cancer types; returns a data frame of mean and SD AUC values invisibly
 plot_mean_rocs <- function(model_results, cols = NULL) {
   
   cancer_types <- names(model_results)
   
+  # Assign distinct colors per cancer type if none are provided
   if (is.null(cols)) {
     cols <- setNames(
       grDevices::hcl.colors(
@@ -3112,8 +3156,10 @@ plot_mean_rocs <- function(model_results, cols = NULL) {
     )
   }
   
+  # Define a common specificity grid for interpolating sensitivity values
   spec_grid <- seq(0, 1, length.out = 200)
   
+  # Initialize empty plot with reversed x-axis (ROC convention)
   plot(
     NA,
     xlim = c(1, 0),
@@ -3123,6 +3169,7 @@ plot_mean_rocs <- function(model_results, cols = NULL) {
     main = "Mean ROC curves"
   )
   
+  # Add diagonal reference line representing random classifier performance
   abline(
     a = 1,
     b = -1,
@@ -3130,6 +3177,7 @@ plot_mean_rocs <- function(model_results, cols = NULL) {
     lty = 2
   )
   
+  # Initialize vectors to store mean and SD of AUC across iterations
   mean_auc <- setNames(
     numeric(length(cancer_types)),
     cancer_types
@@ -3142,49 +3190,42 @@ plot_mean_rocs <- function(model_results, cols = NULL) {
   
   for (cancer_type in cancer_types) {
     
-    preds <- model_results[[cancer_type]]$predictions
+    preds  <- model_results[[cancer_type]]$predictions
     truths <- model_results[[cancer_type]]$truths
     
+    # Compute one ROC curve per iteration
     rocs <- lapply(seq_along(preds), function(i) {
-      
       roc(
-        response = droplevels(truths[[i]]),
+        response  = droplevels(truths[[i]]),
         predictor = preds[[i]],
-        levels = c("FALSE", "TRUE"),
+        levels    = c("FALSE", "TRUE"),
         direction = "<",
-        quiet = TRUE
+        quiet     = TRUE
       )
     })
     
+    # Interpolate sensitivity at each point of the common specificity grid
     sens_mat <- sapply(rocs, function(r) {
-  
-  sens <- coords(
-    r,
-    x = spec_grid,
-    input = "specificity",
-    ret = "sensitivity",
-    transpose = FALSE
-  )$sensitivity
-  
-  # Theoretical ROC endpoints
-  sens[spec_grid == 1] <- 0
-  sens[spec_grid == 0] <- 1
-  
-  sens
-})
+      sens <- coords(
+        r,
+        x = spec_grid,
+        input = "specificity",
+        ret = "sensitivity",
+        transpose = FALSE
+      )$sensitivity
+      
+      # Enforce theoretical ROC boundary conditions at the extremes
+      sens[spec_grid == 1] <- 0
+      sens[spec_grid == 0] <- 1
+      
+      sens
+    })
     
-    mean_sens <- rowMeans(
-      sens_mat,
-      na.rm = TRUE
-    )
+    # Compute mean and SD of sensitivity across iterations at each grid point
+    mean_sens <- rowMeans(sens_mat, na.rm = TRUE)
+    sd_sens   <- apply(sens_mat, 1, sd, na.rm = TRUE)
     
-    sd_sens <- apply(
-      sens_mat,
-      1,
-      sd,
-      na.rm = TRUE
-    )
-    
+    # Draw shaded confidence band (mean ± SD), clipped to [0, 1]
     polygon(
       c(spec_grid, rev(spec_grid)),
       c(
@@ -3198,6 +3239,7 @@ plot_mean_rocs <- function(model_results, cols = NULL) {
       border = NA
     )
     
+    # Draw mean ROC curve
     lines(
       spec_grid,
       mean_sens,
@@ -3205,23 +3247,18 @@ plot_mean_rocs <- function(model_results, cols = NULL) {
       lwd = 2
     )
     
+    # Compute AUC for each iteration and summarize across iterations
     aucs <- vapply(
       rocs,
       function(r) as.numeric(auc(r)),
       numeric(1)
     )
     
-    mean_auc[cancer_type] <- mean(
-      aucs,
-      na.rm = TRUE
-    )
-    
-    sd_auc[cancer_type] <- sd(
-      aucs,
-      na.rm = TRUE
-    )
+    mean_auc[cancer_type] <- mean(aucs, na.rm = TRUE)
+    sd_auc[cancer_type]   <- sd(aucs,   na.rm = TRUE)
   }
   
+  # Add legend showing mean AUC ± SD for each cancer type
   legend(
     "bottomright",
     legend = paste0(
@@ -3236,42 +3273,49 @@ plot_mean_rocs <- function(model_results, cols = NULL) {
     bty = "n"
   )
   
+  # Return AUC summary data frame invisibly for downstream use
   invisible(
     data.frame(
       cancer_type = cancer_types,
-      mean_auc = mean_auc[cancer_types],
-      sd_auc = sd_auc[cancer_types]
+      mean_auc    = mean_auc[cancer_types],
+      sd_auc      = sd_auc[cancer_types]
     )
   )
 }
 ```
 
 ```{r fig.width=10, fig.height=6}
+# Define a named color vector mapping each cancer type to a project palette color
 cancer_cols <- c(
   LAML = col_dark_red,
   LIHC = col_medium_red,
-  LGG = col_salmon,
+  LGG  = col_salmon,
   ESCA = col_light_salmon,
   THCA = col_light_teal,
   CHOL = col_dark_teal
 )
 
+# Plot mean ROC curves for all six cancer types and store the AUC summary
 auc_summary <- plot_mean_rocs(cancer_results, cols = cancer_cols)
 ```
+
 The pathway-based logistic regression models showed high discriminatory performance for all six cancer types. LAML, LIHC, and LGG were classified almost perfectly, with mean AUC values between 0.997 and 1.000. THCA also showed excellent performance with a mean AUC of 0.978. ESCA and CHOL were less clearly separated, but still achieved good classification performance, with mean AUC values of 0.924 and 0.936, respectively. The shaded regions indicate the variability across repeated train–test splits.
 
-The ROC analysis suggested following optimal cutoffs, used earlier to evaluate each model.
+The ROC analysis suggested the following optimal cutoffs used earlier to evaluate each model.
+
 ```{r}
+# For each iteration, the optimal classification cutoff is identified using
+# Youden's index (maximizing sensitivity + specificity - 1); the mean and SD
+# of the optimal cutoff and corresponding performance metrics are returned
 get_optimal_cutoff <- function(preds, truths) {
-
   res <- t(sapply(seq_along(preds), function(i) {
-
+    # Compute ROC curve for this iteration
     roc_obj <- roc(
       truths[[i]],
       preds[[i]],
       quiet = TRUE
     )
-
+    # Extract threshold, sensitivity and specificity at the optimal cutoff
     as.numeric(
       coords(
         roc_obj,
@@ -3285,23 +3329,26 @@ get_optimal_cutoff <- function(preds, truths) {
       )
     )
   }))
-
+  # Summarize optimal cutoff and performance across all iterations
   data.frame(
-    Cutoff = mean(res[,1]),
-    Sensitivity = mean(res[,2]),
-    Specificity = mean(res[,3]),
-    Cutoff_SD = sd(res[,1])
+    Cutoff      = mean(res[, 1]),
+    Sensitivity = mean(res[, 2]),
+    Specificity = mean(res[, 3]),
+    Cutoff_SD   = sd(res[, 1])
   )
 }
 ```
 
 ```{r}
+# Compute the optimal classification cutoff for each cancer type by applying
+# get_optimal_cutoff across all entries in cancer_results and combining
+# the per-cancer results into a single summary data frame
 optimal_cutoffs_all_cancers <- do.call(
   rbind,
   lapply(names(cancer_results), function(cancer_type) {
     
     cutoff_result <- get_optimal_cutoff(
-      preds = cancer_results[[cancer_type]]$predictions,
+      preds  = cancer_results[[cancer_type]]$predictions,
       truths = cancer_results[[cancer_type]]$truths
     )
     
@@ -3312,26 +3359,31 @@ optimal_cutoffs_all_cancers <- do.call(
     )
   })
 )
-
 optimal_cutoffs_all_cancers
 ```
 
-Now for all cancer types, to compare selected ones.
+Now for all cancer types to compare selected ones.
 ```{r, include=FALSE}
+# Extract all unique cancer type labels in alphabetical order
 cancer_types <- sort(unique(as.character(tumor_types)))
 
+# Run the full logistic regression pipeline for every cancer type;
+# each entry in the resulting list contains predictions, confusion matrices,
+# ROC data and performance metrics across all iterations
 cancer_results <- setNames(
   lapply(cancer_types, function(cancer_type) {
     perform_model(
       cancer_type = cancer_type,
-      iterations = 10
+      iterations  = 10
     )
   }),
   cancer_types
 )
 
+# Plot mean ROC curves for all cancer types and store the AUC summary
 auc_summary_all_cancers <- plot_mean_rocs(cancer_results)
 
+# Sort cancer types by descending mean AUC for ranked comparison
 auc_summary_all_cancers <- auc_summary[
   order(auc_summary$mean_auc, decreasing = TRUE),
 ]
