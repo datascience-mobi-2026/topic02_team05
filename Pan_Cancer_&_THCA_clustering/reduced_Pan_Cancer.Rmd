@@ -21,6 +21,7 @@ library(pROC)
 library(patchwork)
 library(tidyr)
 library(caret)
+library(kableExtra)
 ```
 
 ## Data Loading
@@ -34,7 +35,7 @@ tcga_annot <- readRDS("Data Cleaning/tcga_annot_clean_final.rds")
 tumor_types <- as.factor(tcga_annot$cancer_type_abbreviation)
 ```
 
-```{r}
+```{r, eval=FALSE}
 # DELETE LATER
 # Set working directory to the project folder
 setwd("C:/Users/joych/OneDrive/文档/Cancer Hallmarks/topic02_team05")
