@@ -1419,11 +1419,11 @@ k6_dotplot <- ggplot(
     alpha = 0.9
   ) +
   scale_size_continuous(range = c(2, 6)) +
-  # Diverging color scale centered at 0: blue = lower, red = higher activity
+  # Diverging color scale centered at 0: teal = lower, salmon = higher activity
   scale_color_gradient2(
-    low = "#4575B4",
-    mid = "#FFFFBF",
-    high = "#D73027",
+    low      = col_dark_teal,
+    mid      = "white",
+    high     = col_salmon,
     midpoint = 0
   ) +
   # Drop unused pathway levels but retain all cluster levels on x-axis
