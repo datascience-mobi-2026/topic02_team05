@@ -2541,3 +2541,117 @@ table(
   Actual = is_tall_cell
 )
 ```
+
+
+
+## Deleted from THCA reduced document
+
+```{r}
+# Test which cluster is most distinct
+
+diff_results_thca_k4 %>%
+  # keep only significant pathways (adj. p-value < 0.05)
+  filter(adj_p_value < 0.05) %>%
+  # group by cluster to compute summary stats per cluster
+  group_by(cluster) %>%
+  summarise(
+    # count how many pathways are significant for this cluster
+    significant_pathways = n(),
+    # average effect size (magnitude of activity difference, ignoring direction)
+    mean_abs_logFC = mean(abs(logFC))
+  ) %>%
+  # sort clusters by number of significant pathways, descending
+  arrange(desc(significant_pathways))
+```
+
+Cluster 3 had the highest number of significant pathways, closely followed by clusters 1 and 2. However, Cluster 2 showed by far the highest average absolute log fold change, indicating the strongest overall pathway activity differences compared to the remaining samples. Therefore, Cluster 2 was selected for a more detailed volcano plot analysis. Additionally, Cluster 3 was analyzed since it forms the other extreme in the PCA plot. 
+
+For Cluster 2:
+```{r fig.width=10, fig.height=6}
+# Volcano plot: THCA Cluster 2 vs remaining samples (k = 4)
+
+# select results for cluster 2 only
+volcano_thca_cluster2 <- diff_results_thca_k4 %>%
+  filter(cluster == 2) %>%
+  mutate(
+    # cap the (already safely computed) -log10 p-value for readability
+    neg_log10_adj_p_capped = pmin(neg_log10_adj_p, 100),
+    # classify pathways by significance and direction
+    pathway_direction = case_when(
+      adj_p_value >= 0.05 ~ "Not significant",
+      logFC > 0 ~ "Higher in Cluster 2",
+      logFC < 0 ~ "Lower in Cluster 2"
+    )
+  )
+
+# volcano plot for cluster 2 (red = higher in Cluster 2, blue = lower, grey = not significant)
+volcano_plot_thca_cluster2 <- ggplot(
+  volcano_thca_cluster2,
+  aes(x = logFC, y = neg_log10_adj_p_capped, color = pathway_direction)
+) +
+  geom_point(alpha = 1, size = 2) +
+  scale_color_manual(
+    values = c(
+      "Higher in Cluster 2" = "#b2182b",
+      "Lower in Cluster 2" = "#2166ac",
+      "Not significant" = "grey70"
+    )
+  ) +
+  geom_vline(xintercept = 0, linetype = "dashed") +
+  geom_hline(yintercept = -log10(0.05), linetype = 2) +
+  theme_bw() +
+  labs(
+    title = "Volcano plot: THCA Cluster 2 vs remaining samples (k = 4)",
+    x = "Mean pathway activity difference (Cluster 2 - Other)",
+    y = "-log10 adjusted p-value (capped at 100)",
+    color = "Pathway activity"
+  ) +
+  theme(plot.title = element_text(hjust = 0.5))
+
+volcano_plot_thca_cluster2
+```
+
+For Cluster 3: 
+```{r fig.width=10, fig.height=6}
+# Volcano plot: THCA Cluster 3 vs remaining samples (k = 4)
+
+# select results for cluster 3 only
+volcano_thca_cluster3 <- diff_results_thca_k4 %>%
+  filter(cluster == 3) %>%
+  mutate(
+    neg_log10_adj_p_capped = pmin(neg_log10_adj_p, 100),
+    pathway_direction = case_when(
+      adj_p_value >= 0.05 ~ "Not significant",
+      logFC > 0 ~ "Higher in Cluster 3",
+      logFC < 0 ~ "Lower in Cluster 3"
+    )
+  )
+
+# volcano plot for cluster 3 (red = higher in Cluster 3, blue = lower, grey = not significant)
+volcano_plot_thca_cluster3 <- ggplot(
+  volcano_thca_cluster3,
+  aes(x = logFC, y = neg_log10_adj_p_capped, color = pathway_direction)
+) +
+  geom_point(alpha = 1, size = 2) +
+  scale_color_manual(
+    values = c(
+      "Higher in Cluster 3" = "#b2182b",
+      "Lower in Cluster 3" = "#2166ac",
+      "Not significant" = "grey70"
+    )
+  ) +
+  geom_vline(xintercept = 0, linetype = "dashed") +
+  geom_hline(yintercept = -log10(0.05), linetype = 2) +
+  theme_bw() +
+  labs(
+    title = "Volcano plot: THCA Cluster 3 vs remaining samples (k = 4)",
+    x = "Mean pathway activity difference (Cluster 3 - Other)",
+    y = "-log10 adjusted p-value (capped at 100)",
+    color = "Pathway activity"
+  ) +
+  theme(plot.title = element_text(hjust = 0.5))
+
+volcano_plot_thca_cluster3
+```
+
+Clusters 2 and 3 showed near-opposite pathway activity patterns: nearly all tested pathways were significantly reduced in Cluster 2 (negative logFC) but significantly elevated in Cluster 3 (positive logFC) relative to the remaining samples. This mirrors the broadly opposite pathway activity profiles observed between the two major clusters in the k = 2 solution, suggesting that Clusters 2 and 3 represent the most extreme ends of the same underlying global activity gradient identified at k = 2.
