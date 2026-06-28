@@ -30,14 +30,14 @@ library(ggrepel)
 
 
 ## Data Loading
-```{r, eval=FALSE}
+```{r, include=FALSE}
 setwd("C:/Users/joych/OneDrive/文档/Cancer Hallmarks/topic02_team05")
 tcga_annot <- readRDS("Data Cleaning/tcga_annot_clean_final.rds")
 pathway_scores <- readRDS("Pan_Cancer_&_THCA_clustering/tcga_exp_pathway_scores.rds")
 pathway_scores_thca <- readRDS("Pan_Cancer_&_THCA_clustering/thca_pathway_scores.rds")
 ```
 
-```{r, include=FALSE}
+```{r, eval=FALSE}
 setwd("~/Documents/topic02_team05")
 tcga_annot <- readRDS("Data Cleaning/tcga_annot_clean_final.rds")
 pathway_scores <- readRDS("Pan_Cancer_&_THCA_clustering/tcga_exp_pathway_scores.rds") # Shortcut to load pathway scores directly
@@ -1157,117 +1157,7 @@ k4_dotplot_thca <- ggplot(
 k4_dotplot_thca
 ```
 
-Clusters 1 and 3 showed largely opposing activity patterns across several shared pathways, including TGF-beta signaling and DNA damage response, suggesting they represent the two most divergent pathway activity states among the k = 4 clusters (consistent with PCA findings). Cluster 2 was characterized by a distinct reduction in MAPK- and apoptosis-related pathway activity, while Cluster 4 showed comparatively modest differences across its top-ranked pathways.
-
-```{r}
-# Test which cluster is most distinct
-
-diff_results_thca_k4 %>%
-  # keep only significant pathways (adj. p-value < 0.05)
-  filter(adj_p_value < 0.05) %>%
-  # group by cluster to compute summary stats per cluster
-  group_by(cluster) %>%
-  summarise(
-    # count how many pathways are significant for this cluster
-    significant_pathways = n(),
-    # average effect size (magnitude of activity difference, ignoring direction)
-    mean_abs_logFC = mean(abs(logFC))
-  ) %>%
-  # sort clusters by number of significant pathways, descending
-  arrange(desc(significant_pathways))
-```
-
-Cluster 3 had the highest number of significant pathways, closely followed by clusters 1 and 2. However, Cluster 2 showed by far the highest average absolute log fold change, indicating the strongest overall pathway activity differences compared to the remaining samples. Therefore, Cluster 2 was selected for a more detailed volcano plot analysis. Additionally, Cluster 3 was analyzed since it forms the other extreme in the PCA plot. 
-
-For Cluster 2:
-```{r fig.width=10, fig.height=6}
-# Volcano plot: THCA Cluster 2 vs remaining samples (k = 4)
-
-# select results for cluster 2 only
-volcano_thca_cluster2 <- diff_results_thca_k4 %>%
-  filter(cluster == 2) %>%
-  mutate(
-    # cap the (already safely computed) -log10 p-value for readability
-    neg_log10_adj_p_capped = pmin(neg_log10_adj_p, 100),
-    # classify pathways by significance and direction
-    pathway_direction = case_when(
-      adj_p_value >= 0.05 ~ "Not significant",
-      logFC > 0 ~ "Higher in Cluster 2",
-      logFC < 0 ~ "Lower in Cluster 2"
-    )
-  )
-
-# volcano plot for cluster 2 (red = higher in Cluster 2, blue = lower, grey = not significant)
-volcano_plot_thca_cluster2 <- ggplot(
-  volcano_thca_cluster2,
-  aes(x = logFC, y = neg_log10_adj_p_capped, color = pathway_direction)
-) +
-  geom_point(alpha = 1, size = 2) +
-  scale_color_manual(
-    values = c(
-      "Higher in Cluster 2" = "#b2182b",
-      "Lower in Cluster 2" = "#2166ac",
-      "Not significant" = "grey70"
-    )
-  ) +
-  geom_vline(xintercept = 0, linetype = "dashed") +
-  geom_hline(yintercept = -log10(0.05), linetype = 2) +
-  theme_bw() +
-  labs(
-    title = "Volcano plot: THCA Cluster 2 vs remaining samples (k = 4)",
-    x = "Mean pathway activity difference (Cluster 2 - Other)",
-    y = "-log10 adjusted p-value (capped at 100)",
-    color = "Pathway activity"
-  ) +
-  theme(plot.title = element_text(hjust = 0.5))
-
-volcano_plot_thca_cluster2
-```
-
-For Cluster 3: 
-```{r fig.width=10, fig.height=6}
-# Volcano plot: THCA Cluster 3 vs remaining samples (k = 4)
-
-# select results for cluster 3 only
-volcano_thca_cluster3 <- diff_results_thca_k4 %>%
-  filter(cluster == 3) %>%
-  mutate(
-    neg_log10_adj_p_capped = pmin(neg_log10_adj_p, 100),
-    pathway_direction = case_when(
-      adj_p_value >= 0.05 ~ "Not significant",
-      logFC > 0 ~ "Higher in Cluster 3",
-      logFC < 0 ~ "Lower in Cluster 3"
-    )
-  )
-
-# volcano plot for cluster 3 (red = higher in Cluster 3, blue = lower, grey = not significant)
-volcano_plot_thca_cluster3 <- ggplot(
-  volcano_thca_cluster3,
-  aes(x = logFC, y = neg_log10_adj_p_capped, color = pathway_direction)
-) +
-  geom_point(alpha = 1, size = 2) +
-  scale_color_manual(
-    values = c(
-      "Higher in Cluster 3" = "#b2182b",
-      "Lower in Cluster 3" = "#2166ac",
-      "Not significant" = "grey70"
-    )
-  ) +
-  geom_vline(xintercept = 0, linetype = "dashed") +
-  geom_hline(yintercept = -log10(0.05), linetype = 2) +
-  theme_bw() +
-  labs(
-    title = "Volcano plot: THCA Cluster 3 vs remaining samples (k = 4)",
-    x = "Mean pathway activity difference (Cluster 3 - Other)",
-    y = "-log10 adjusted p-value (capped at 100)",
-    color = "Pathway activity"
-  ) +
-  theme(plot.title = element_text(hjust = 0.5))
-
-volcano_plot_thca_cluster3
-```
-
-Clusters 2 and 3 showed near-opposite pathway activity patterns: nearly all tested pathways were significantly reduced in Cluster 2 (negative logFC) but significantly elevated in Cluster 3 (positive logFC) relative to the remaining samples. This mirrors the broadly opposite pathway activity profiles observed between the two major clusters in the k = 2 solution, suggesting that Clusters 2 and 3 represent the most extreme ends of the same underlying global activity gradient identified at k = 2.
+The dot plot of top differential pathways across k = 4 clusters revealed a clear asymmetry: Cluster 3 showed consistently elevated activity across multiple pathways related to cell cycle regulation, DNA damage response, TGF-β signaling, and metabolic reprogramming, while Clusters 1 and 2 showed reduced activity across the same pathway groups, with Cluster 2 showing the strongest reduction. Cluster 4 showed only marginal pathway activity differences relative to the remaining samples, with its top-ranked pathways displaying near-zero effect sizes and low statistical significance, suggesting it represents the least molecularly distinct subgroup within the cohort. This pattern of progressively increasing pathway activity from Cluster 2 through Cluster 1 toward Cluster 3, with Cluster 4 occupying a peripheral intermediate position, is consistent across functionally diverse pathway programs, raising the hypothesis that the observed clustering axis may reflect a molecular dedifferentiation gradient analogous to the progression from differentiated papillary and follicular thyroid carcinoma toward the aggressive anaplastic subtype (ATC).
 
 ##### Hypothesis: Dedifferentiation Gradient
 
@@ -1333,6 +1223,25 @@ Autophagy related pathways promote tumor viability, metastatic disease, cancer s
 Autophagy <- list("REACTOME_SELECTIVE_AUTOPHAGY")
 ```
 
+```{r}
+# Test which cluster is most distinct
+
+diff_results_thca_k4 %>%
+  # keep only significant pathways (adj. p-value < 0.05)
+  filter(adj_p_value < 0.05) %>%
+  # group by cluster to compute summary stats per cluster
+  group_by(cluster) %>%
+  summarise(
+    # count how many pathways are significant for this cluster
+    significant_pathways = n(),
+    # average effect size (magnitude of activity difference, ignoring direction)
+    mean_abs_logFC = mean(abs(logFC))
+  ) %>%
+  # sort clusters by number of significant pathways, descending
+  arrange(desc(significant_pathways))
+```
+
+Cluster 3 had the highest number of significant pathways, closely followed by clusters 1 and 2. However, Cluster 2 showed by far the highest average absolute log fold change, indicating the strongest overall pathway activity differences compared to the remaining samples. Therefore, Cluster 2 was selected for a more detailed volcano plot analysis. Additionally, Cluster 3 was analyzed since it forms the other extreme in the PCA plot. 
 
 ```{r fig.width=10, fig.height=6}
 # Dedifferentiation pathways
@@ -2414,23 +2323,41 @@ To further investigate whether the histological subtypes can be distinguished ba
 For each THCA histological subtype the top 50 pathways by effect size were extracted for all THCA samples.
 
 ```{r}
+# Function to extract pathway score matrix for a given histological subtype
+# using only the top differentially active pathways identified for that subtype
 X_THCA_subtype <- function(thca_subtype) {
+
+  # retrieve the candidate pathway results for this subtype
   df <- candidate_pathways[[thca_subtype]]
+
+  # get the pathway names identified as top differential for this subtype
   paths <- df$Pathway
-  return(training_pathway_scores[,paths])
+
+  # subset the training pathway score matrix to only these subtype-specific pathways
+  return(training_pathway_scores[, paths])
 }
 ```
 
 Then, the samples were randomly divided into training and test sets using an 80/20 split. Stratified sampling was applied to ensure that the proportions of the different sample groups remained similar in both sets during each iteration of logistic regression model training.
 
 ```{r}
+# Function to split THCA pathway scores and outcome variable into training and test sets
 split_data <- function(object) {
+
+  # create stratified 80% training indices based on the outcome variable
+  # list = FALSE returns a vector of indices instead of a list
   train_idx <- createDataPartition(object, p = 0.8, list = FALSE)
-  
+
+  # assign training and test pathway score matrices to global environment (<<-)
+  # training set: 80% of samples
   training_pathway_scores <<- pathway_scores_thca[train_idx, ]
+  # test set: remaining 20% of samples
   testing_pathway_scores  <<- pathway_scores_thca[-train_idx, ]
-  
+
+  # assign training and test outcome vectors to global environment (<<-)
+  # training outcome: labels for the 80% training samples
   training_outcome <<- object[train_idx]
+  # test outcome: labels for the 20% test samples
   testing_outcome  <<- object[-train_idx]
 }
 ```
@@ -2438,37 +2365,51 @@ split_data <- function(object) {
 To reduce multicollinearity among the regression predictors, principal component analysis (PCA) was performed on the 50 pathways that most strongly differentiated each THCA histological subtype from the remaining samples. The resulting orthogonal principal components were then used as predictors in the logistic regression models.
 
 ```{r}
+# Function to compute a subtype-specific PCA on the top differential pathways
+# wraps X_THCA_subtype() to extract the relevant pathway subset before running PCA
 get_model_PCA <- function(thca_subtype) {
+
+  # run PCA on the subtype-specific pathway score matrix (training set only)
+  # scale. = TRUE standardizes each pathway to unit variance before PCA
   return(prcomp(X_THCA_subtype(thca_subtype), scale. = TRUE))
 }
 ```
 
 ```{r}
-#The following function applies the PCA transformation derived from the training data to the pathway scores of the test set
-
+# Apply the PCA transformation derived from the training data to the test set pathway scores. this ensures the test set is projected onto the same PCA space as the training set,preventing data leakage by using only the training-derived rotation matrix
 fit_testing_scores <- function(pca_model) {
-  
+
+  # project test set pathway scores onto the training PCA space
+  # predict() with a prcomp object applies the learned rotation matrix to new data
+  # rather than recomputing PCA on the test set (which would be data leakage)
   test_pcs <- predict(
     pca_model,
     newdata = testing_pathway_scores
   )
-  
+
   return(test_pcs)
 }
 ```
 
 ```{r}
+# Function to evaluate a fitted logistic regression model on the test set
+# returns a confusion matrix comparing predicted vs actual class labels
 evaluate_model <- function(
-    model,
-    truth,
-    cutoff
+    model,   # fitted glm model object
+    truth,   # true outcome labels for the test set
+    cutoff   # probability threshold for converting predicted probabilities to class labels
 ) {
+
+  # generate predicted probabilities for the test set
+  # newdata = test_df uses the held-out test data, not the training data
   pred <- predict(
     model,
     newdata = test_df,
-    type = "response"
+    type = "response"  # returns probabilities (0-1) rather than log-odds
   )
 
+  # classify samples as TRUE/FALSE based on the optimal cutoff
+  # and compare against true labels in a confusion matrix
   table(
     Predicted = pred > cutoff,
     Actual = truth
@@ -2477,27 +2418,28 @@ evaluate_model <- function(
 ```
 
 #### Logistic Regression Models for each THCA Histological Subtype
+
 Using the principal components retained for each subtype-specific PCA, separate logistic regression models were built to classify each histological subtype against all remaining samples. This approach allows direct comparison of how well subtype membership can be predicted.
 
 Classical:
 ```{r}
-# create model
-# binary response
-is_Classical <- factor(
-  histological_types == "Thyroid Papillary Carcinoma - Classical/usual"
-)
+# Binary outcome: Classical/usual vs all other subtypes
+is_Classical <- factor(histological_types == "Thyroid Papillary Carcinoma - Classical/usual")
 
+# storage for predictions, true labels, and confusion matrices across iterations
 preds_Classical <- list()
 truths_Classical <- list()
 confusion_matrix_list <- list()
 
 set.seed(123)
 
+# repeat 100x with different train/test splits for robust performance estimation
 for (i in 1:100) {
-  split_data(is_Classical)
-  pca_model_Classical <- get_model_PCA("Thyroid Papillary Carcinoma - Classical/usual")
-  test_pcs_Classical <- fit_testing_scores(pca_model_Classical)
+  split_data(is_Classical) # 80/20 stratified split
+  pca_model_Classical <- get_model_PCA("Thyroid Papillary Carcinoma - Classical/usual") # PCA on training pathways
+  test_pcs_Classical <- fit_testing_scores(pca_model_Classical) # project test set onto training PCA space
 
+  # test set: top 5 PCs as predictors
   test_df <- data.frame(
     PC1 = test_pcs_Classical[,1],
     PC2 = test_pcs_Classical[,2],
@@ -2505,85 +2447,62 @@ for (i in 1:100) {
     PC4 = test_pcs_Classical[,4],
     PC5 = test_pcs_Classical[,5])
 
-  # logistic regression
+  # training set: top 5 PCs + outcome label
   train_df <- data.frame(
-  outcome = training_outcome,
-  PC1 = pca_model_Classical$x[,1],
-  PC2 = pca_model_Classical$x[,2],
-  PC3 = pca_model_Classical$x[,3],
-  PC4 = pca_model_Classical$x[,4],
-  PC5 = pca_model_Classical$x[,5]
-)
+    outcome = training_outcome,
+    PC1 = pca_model_Classical$x[,1],
+    PC2 = pca_model_Classical$x[,2],
+    PC3 = pca_model_Classical$x[,3],
+    PC4 = pca_model_Classical$x[,4],
+    PC5 = pca_model_Classical$x[,5])
 
-model_Classical <- glm(
-  outcome ~ PC1 + PC2 + PC3 + PC4 + PC5,
-  data = train_df,
-  family = binomial
-)
-  
-  preds_Classical[[i]] <- predict(model_Classical,newdata = test_df,type = "response")
+  # fit logistic regression on training PCs
+  model_Classical <- glm(outcome ~ PC1 + PC2 + PC3 + PC4 + PC5, data = train_df, family = binomial)
+
+  # store predictions, true labels, and confusion matrix for this iteration
+  preds_Classical[[i]] <- predict(model_Classical, newdata = test_df, type = "response")
   truths_Classical[[i]] <- testing_outcome
-  confusion_matrix_list[[i]] <- evaluate_model(model_Classical,testing_outcome, 0.71)
-  }
-
-extract_metrics <- function(cm) {
-  
-  cm <- as.matrix(cm)
-  
-  full_cm <- matrix(
-    0,
-    nrow = 2,
-    ncol = 2,
-    dimnames = list(
-      Predicted = c("FALSE", "TRUE"),
-      Actual = c("FALSE", "TRUE")
-    )
-  )
-  
-  full_cm[rownames(cm), colnames(cm)] <- cm
-  
-  c(
-    TN = full_cm["FALSE", "FALSE"],
-    FP = full_cm["TRUE",  "FALSE"],
-    FN = full_cm["FALSE", "TRUE"],
-    TP = full_cm["TRUE",  "TRUE"]
-  )
+  confusion_matrix_list[[i]] <- evaluate_model(model_Classical, testing_outcome, 0.71) # cutoff = 0.71
 }
 
+# extract TN/FP/FN/TP from each confusion matrix, handling missing cells
+extract_metrics <- function(cm) {
+  cm <- as.matrix(cm)
+  full_cm <- matrix(0, nrow = 2, ncol = 2, # initialize full 2x2 matrix with zeros
+    dimnames = list(Predicted = c("FALSE", "TRUE"), Actual = c("FALSE", "TRUE")))
+  full_cm[rownames(cm), colnames(cm)] <- cm # fill in observed cells
+  c(TN = full_cm["FALSE", "FALSE"], FP = full_cm["TRUE", "FALSE"],
+    FN = full_cm["FALSE", "TRUE"],  TP = full_cm["TRUE", "TRUE"])
+}
+
+# apply metric extraction across all 100 iterations
 metrics <- t(sapply(confusion_matrix_list, extract_metrics))
 metrics <- as.data.frame(metrics)
 
-matrix(
-  colMeans(metrics)[c("TN", "FN", "FP", "TP")],
-  nrow = 2,
-  ncol = 2,
-  byrow = TRUE,
-  dimnames = list(
-    Predicted = c("FALSE", "TRUE"),
-    Actual    = c("FALSE", "TRUE")
-  )
-)
+# average confusion matrix across all 100 iterations
+matrix(colMeans(metrics)[c("TN", "FN", "FP", "TP")], nrow = 2, ncol = 2, byrow = TRUE,
+  dimnames = list(Predicted = c("FALSE", "TRUE"), Actual = c("FALSE", "TRUE")))
 ```
 
 Follicular:
 ```{r}
-# create model
-# binary response
-is_Follicular <- factor(
-  histological_types == "Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)"
-)
+# Binary outcome: Follicular vs all other subtypes
+is_Follicular <- factor(histological_types == "Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)")
 
+# storage for predictions, true labels, and confusion matrices across iterations
 preds_Follicular <- list()
 truths_Follicular <- list()
 confusion_matrix_list <- list()
 
 set.seed(123)
 
+# repeat 100x with different train/test splits for robust performance estimation
 for (i in 1:100) {
-  split_data(is_Follicular)
-  pca_model_Follicular <- get_model_PCA("Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)")
-  test_pcs_Follicular <- fit_testing_scores(pca_model_Follicular)
+  split_data(is_Follicular) # 80/20 stratified split
+  pca_model_Follicular <- get_model_PCA("Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)") # PCA on training pathways
+  test_pcs_Follicular <- fit_testing_scores(pca_model_Follicular) # project test set onto training PCA space
 
+  # test set: top 5 PCs as predictors
   test_df <- data.frame(
     PC1 = test_pcs_Follicular[,1],
     PC2 = test_pcs_Follicular[,2],
@@ -2591,85 +2510,62 @@ for (i in 1:100) {
     PC4 = test_pcs_Follicular[,4],
     PC5 = test_pcs_Follicular[,5])
 
-  # logistic regression
+  # training set: top 5 PCs + outcome label
   train_df <- data.frame(
-  outcome = training_outcome,
-  PC1 = pca_model_Follicular$x[,1],
-  PC2 = pca_model_Follicular$x[,2],
-  PC3 = pca_model_Follicular$x[,3],
-  PC4 = pca_model_Follicular$x[,4],
-  PC5 = pca_model_Follicular$x[,5]
-)
+    outcome = training_outcome,
+    PC1 = pca_model_Follicular$x[,1],
+    PC2 = pca_model_Follicular$x[,2],
+    PC3 = pca_model_Follicular$x[,3],
+    PC4 = pca_model_Follicular$x[,4],
+    PC5 = pca_model_Follicular$x[,5])
 
-model_Follicular <- glm(
-  outcome ~ PC1 + PC2 + PC3 + PC4 + PC5,
-  data = train_df,
-  family = binomial
-)
-  
-  preds_Follicular[[i]] <- predict(model_Follicular,newdata = test_df,type = "response")
+  # fit logistic regression on training PCs
+  model_Follicular <- glm(outcome ~ PC1 + PC2 + PC3 + PC4 + PC5, data = train_df, family = binomial)
+
+  # store predictions, true labels, and confusion matrix for this iteration
+  preds_Follicular[[i]] <- predict(model_Follicular, newdata = test_df, type = "response")
   truths_Follicular[[i]] <- testing_outcome
-  confusion_matrix_list[[i]] <- evaluate_model(model_Follicular,testing_outcome, 0.195)
-  }
-
-extract_metrics <- function(cm) {
-  
-  cm <- as.matrix(cm)
-  
-  full_cm <- matrix(
-    0,
-    nrow = 2,
-    ncol = 2,
-    dimnames = list(
-      Predicted = c("FALSE", "TRUE"),
-      Actual = c("FALSE", "TRUE")
-    )
-  )
-  
-  full_cm[rownames(cm), colnames(cm)] <- cm
-  
-  c(
-    TN = full_cm["FALSE", "FALSE"],
-    FP = full_cm["TRUE",  "FALSE"],
-    FN = full_cm["FALSE", "TRUE"],
-    TP = full_cm["TRUE",  "TRUE"]
-  )
+  confusion_matrix_list[[i]] <- evaluate_model(model_Follicular, testing_outcome, 0.195) # cutoff = 0.195
 }
 
+# extract TN/FP/FN/TP from each confusion matrix, handling missing cells
+extract_metrics <- function(cm) {
+  cm <- as.matrix(cm)
+  full_cm <- matrix(0, nrow = 2, ncol = 2, # initialize full 2x2 matrix with zeros
+    dimnames = list(Predicted = c("FALSE", "TRUE"), Actual = c("FALSE", "TRUE")))
+  full_cm[rownames(cm), colnames(cm)] <- cm # fill in observed cells
+  c(TN = full_cm["FALSE", "FALSE"], FP = full_cm["TRUE", "FALSE"],
+    FN = full_cm["FALSE", "TRUE"],  TP = full_cm["TRUE", "TRUE"])
+}
+
+# apply metric extraction across all 100 iterations
 metrics <- t(sapply(confusion_matrix_list, extract_metrics))
 metrics <- as.data.frame(metrics)
 
-matrix(
-  colMeans(metrics)[c("TN", "FN", "FP", "TP")],
-  nrow = 2,
-  ncol = 2,
-  byrow = TRUE,
-  dimnames = list(
-    Predicted = c("FALSE", "TRUE"),
-    Actual    = c("FALSE", "TRUE")
-  )
-)
+# average confusion matrix across all 100 iterations
+matrix(colMeans(metrics)[c("TN", "FN", "FP", "TP")], nrow = 2, ncol = 2, byrow = TRUE,
+  dimnames = list(Predicted = c("FALSE", "TRUE"), Actual = c("FALSE", "TRUE")))
 ```
 
 Tall Cell:
 ```{r}
-# create model
-# binary response
-is_Tall_cell <- factor(
-  histological_types == "Thyroid Papillary Carcinoma - Tall Cell (>= 50% tall cell features)"
-)
+# Binary outcome: Tall Cell vs all other subtypes
+is_Tall_cell <- factor(histological_types == "Thyroid Papillary Carcinoma - Tall Cell (>= 50% tall cell features)")
 
+# storage for predictions, true labels, and confusion matrices across iterations
 preds_Tall_cell <- list()
 truths_Tall_cell <- list()
 confusion_matrix_list <- list()
 
 set.seed(123)
 
+# repeat 100x with different train/test splits for robust performance estimation
 for (i in 1:100) {
-  split_data(is_Tall_cell)
-  pca_model_Tall_cell <- get_model_PCA("Thyroid Papillary Carcinoma - Tall Cell (>= 50% tall cell features)")
-  test_pcs_Tall_cell <- fit_testing_scores(pca_model_Tall_cell)
+  split_data(is_Tall_cell) # 80/20 stratified split
+  pca_model_Tall_cell <- get_model_PCA("Thyroid Papillary Carcinoma - Tall Cell (>= 50% tall cell features)") # PCA on training pathways
+  test_pcs_Tall_cell <- fit_testing_scores(pca_model_Tall_cell) # project test set onto training PCA space
 
+  # test set: top 5 PCs as predictors
   test_df <- data.frame(
     PC1 = test_pcs_Tall_cell[,1],
     PC2 = test_pcs_Tall_cell[,2],
@@ -2677,212 +2573,151 @@ for (i in 1:100) {
     PC4 = test_pcs_Tall_cell[,4],
     PC5 = test_pcs_Tall_cell[,5])
 
-  # logistic regression
+  # training set: top 5 PCs + outcome label
   train_df <- data.frame(
-  outcome = training_outcome,
-  PC1 = pca_model_Tall_cell$x[,1],
-  PC2 = pca_model_Tall_cell$x[,2],
-  PC3 = pca_model_Tall_cell$x[,3],
-  PC4 = pca_model_Tall_cell$x[,4],
-  PC5 = pca_model_Tall_cell$x[,5]
-)
+    outcome = training_outcome,
+    PC1 = pca_model_Tall_cell$x[,1],
+    PC2 = pca_model_Tall_cell$x[,2],
+    PC3 = pca_model_Tall_cell$x[,3],
+    PC4 = pca_model_Tall_cell$x[,4],
+    PC5 = pca_model_Tall_cell$x[,5])
 
-model_Tall_cell <- glm(
-  outcome ~ PC1 + PC2 + PC3 + PC4 + PC5,
-  data = train_df,
-  family = binomial
-)
-  
-  preds_Tall_cell[[i]] <- predict(model_Tall_cell,newdata = test_df,type = "response")
+  # fit logistic regression on training PCs
+  model_Tall_cell <- glm(outcome ~ PC1 + PC2 + PC3 + PC4 + PC5, data = train_df, family = binomial)
+
+  # store predictions, true labels, and confusion matrix for this iteration
+  preds_Tall_cell[[i]] <- predict(model_Tall_cell, newdata = test_df, type = "response")
   truths_Tall_cell[[i]] <- testing_outcome
-  confusion_matrix_list[[i]] <- evaluate_model(model_Tall_cell,testing_outcome, 0.075)
-  }
-
-extract_metrics <- function(cm) {
-  
-  cm <- as.matrix(cm)
-  
-  full_cm <- matrix(
-    0,
-    nrow = 2,
-    ncol = 2,
-    dimnames = list(
-      Predicted = c("FALSE", "TRUE"),
-      Actual = c("FALSE", "TRUE")
-    )
-  )
-  
-  full_cm[rownames(cm), colnames(cm)] <- cm
-  
-  c(
-    TN = full_cm["FALSE", "FALSE"],
-    FP = full_cm["TRUE",  "FALSE"],
-    FN = full_cm["FALSE", "TRUE"],
-    TP = full_cm["TRUE",  "TRUE"]
-  )
+  confusion_matrix_list[[i]] <- evaluate_model(model_Tall_cell, testing_outcome, 0.075) # cutoff = 0.075
 }
 
+# extract TN/FP/FN/TP from each confusion matrix, handling missing cells
+extract_metrics <- function(cm) {
+  cm <- as.matrix(cm)
+  full_cm <- matrix(0, nrow = 2, ncol = 2, # initialize full 2x2 matrix with zeros
+    dimnames = list(Predicted = c("FALSE", "TRUE"), Actual = c("FALSE", "TRUE")))
+  full_cm[rownames(cm), colnames(cm)] <- cm # fill in observed cells
+  c(TN = full_cm["FALSE", "FALSE"], FP = full_cm["TRUE", "FALSE"],
+    FN = full_cm["FALSE", "TRUE"],  TP = full_cm["TRUE", "TRUE"])
+}
+
+# apply metric extraction across all 100 iterations
 metrics <- t(sapply(confusion_matrix_list, extract_metrics))
 metrics <- as.data.frame(metrics)
 
-matrix(
-  colMeans(metrics)[c("TN", "FN", "FP", "TP")],
-  nrow = 2,
-  ncol = 2,
-  byrow = TRUE,
-  dimnames = list(
-    Predicted = c("FALSE", "TRUE"),
-    Actual    = c("FALSE", "TRUE")
-  )
-)
+# average confusion matrix across all 100 iterations
+matrix(colMeans(metrics)[c("TN", "FN", "FP", "TP")], nrow = 2, ncol = 2, byrow = TRUE,
+  dimnames = list(Predicted = c("FALSE", "TRUE"), Actual = c("FALSE", "TRUE")))
 ```
 
-ROC curve plot
+Next, the ROC curve plot was generated.
 
 ```{r}
+# Function to plot individual ROC curves for all 100 iterations per subtype
 plot_rocs <- function(thca_subtypes_vect) {
-  
-  roc_list <- list()
-  
+
+  roc_list <- list() # stores all ROC objects per subtype
+
   for (subtype in thca_subtypes_vect) {
-    
-    preds  <- get(paste0("preds_", subtype))
-    truths <- get(paste0("truths_", subtype))
-    
+
+    preds  <- get(paste0("preds_",  subtype)) # retrieve stored predictions
+    truths <- get(paste0("truths_", subtype)) # retrieve stored true labels
+
     iter_rocs <- list()
-    
+
     for (i in seq_along(preds)) {
-      
-      truth <- droplevels(truths[[i]])
+      truth <- droplevels(truths[[i]]) # drop unused factor levels
       pred  <- preds[[i]]
-      
-      if (nlevels(truth) < 2) {
+
+      if (nlevels(truth) < 2) { # skip if only one class present in this split
         warning(paste("Skipping", subtype, "iteration", i, "- only one truth level"))
         next
       }
-      
-      iter_rocs[[length(iter_rocs) + 1]] <- roc(
-        truth,
-        pred,
-        quiet = TRUE
-      )
+
+      iter_rocs[[length(iter_rocs) + 1]] <- roc(truth, pred, quiet = TRUE) # compute ROC
     }
-    
+
     roc_list[[subtype]] <- iter_rocs
   }
-  
-  cols <- seq_along(roc_list)
+
+  cols  <- seq_along(roc_list) # one color per subtype
   first <- TRUE
-  
+
   for (i in seq_along(roc_list)) {
     for (j in seq_along(roc_list[[i]])) {
-      plot(
-        roc_list[[i]][[j]],
-        col = cols[i],
-        lwd = 1,
-        add = !first,
-        main = "ROC curves"
-      )
+      plot(roc_list[[i]][[j]], col = cols[i], lwd = 1,
+           add = !first, main = "ROC curves") # overlay all iterations
       first <- FALSE
     }
   }
-  
-  mean_aucs <- sapply(
-    roc_list,
-    function(rocs) mean(sapply(rocs, auc))
-  )
-  
-  legend(
-    "bottomright",
-    legend = paste(names(roc_list), round(mean_aucs, 3)),
-    col = cols,
-    lwd = 2
-  )
+
+  # compute mean AUC across 100 iterations per subtype
+  mean_aucs <- sapply(roc_list, function(rocs) mean(sapply(rocs, auc)))
+
+  legend("bottomright",
+         legend = paste(names(roc_list), round(mean_aucs, 3)),
+         col = cols, lwd = 2)
 }
+
+
+# Function to plot mean ROC curves with ± 1 SD shading across 100 iterations
 plot_mean_rocs <- function(thca_subtypes_vect) {
-  
-  cols <- c(
-  Classical  = col_dark_teal,
-  Follicular = col_dark_red,
-  Tall_cell  = col_salmon
-)
-  
-  spec_grid <- seq(0, 1, length.out = 200)
-  
-  plot(
-    NA,
-    xlim = c(1, 0),
-    ylim = c(0, 1),
-    xlab = "Specificity",
-    ylab = "Sensitivity",
-    main = "Mean ROC curves"
-  )
-  
-  abline(a = 1, b = -1, col = "grey70")
-  
+
+  # project palette colors per subtype
+  cols <- c(Classical  = col_dark_teal,
+            Follicular = col_dark_red,
+            Tall_cell  = col_salmon)
+
+  spec_grid <- seq(0, 1, length.out = 200) # common specificity grid for interpolation
+
+  # empty plot canvas with correct axis orientation (specificity decreasing left to right)
+  plot(NA, xlim = c(1, 0), ylim = c(0, 1),
+       xlab = "Specificity", ylab = "Sensitivity", main = "Mean ROC curves")
+
+  abline(a = 1, b = -1, col = "grey70") # diagonal reference line (random classifier)
+
   mean_auc <- c()
-  sd_auc <- c()
-  
+  sd_auc   <- c()
+
   for (subtype in thca_subtypes_vect) {
-    
-    preds <- get(paste0("preds_", subtype))
+
+    preds  <- get(paste0("preds_",  subtype))
     truths <- get(paste0("truths_", subtype))
-    
+
+    # compute ROC for each of the 100 iterations
     rocs <- lapply(seq_along(preds), function(i) {
-      roc(
-        droplevels(truths[[i]]),
-        preds[[i]],
-        quiet = TRUE
-      )
+      roc(droplevels(truths[[i]]), preds[[i]], quiet = TRUE)
     })
-    
+
+    # interpolate sensitivity at each point on the common specificity grid
     sens_mat <- sapply(rocs, function(r) {
-      coords(
-        r,
-        x = spec_grid,
-        input = "specificity",
-        ret = "sensitivity",
-        transpose = FALSE
-      )$sensitivity
+      coords(r, x = spec_grid, input = "specificity",
+             ret = "sensitivity", transpose = FALSE)$sensitivity
     })
-    
-    mean_sens <- rowMeans(sens_mat, na.rm = TRUE)
-    sd_sens <- apply(sens_mat, 1, sd, na.rm = TRUE)
-    
-    polygon(
-    c(spec_grid, rev(spec_grid)),
-    c(
-      pmax(mean_sens - sd_sens, 0),
-     rev(pmin(mean_sens + sd_sens, 1))
-     ),
-     col = adjustcolor(cols[subtype], alpha.f = 0.2),
-     border = NA
-     )
-    
-    lines(
-      spec_grid,
-      mean_sens,
-      col = cols[subtype],
-      lwd = 2
-    )
-    
+
+    mean_sens <- rowMeans(sens_mat, na.rm = TRUE) # mean sensitivity across iterations
+    sd_sens   <- apply(sens_mat, 1, sd, na.rm = TRUE) # SD of sensitivity across iterations
+
+    # shade ± 1 SD band around mean ROC curve
+    polygon(c(spec_grid, rev(spec_grid)),
+            c(pmax(mean_sens - sd_sens, 0), rev(pmin(mean_sens + sd_sens, 1))),
+            col = adjustcolor(cols[subtype], alpha.f = 0.2), border = NA)
+
+    # draw mean ROC curve
+    lines(spec_grid, mean_sens, col = cols[subtype], lwd = 2)
+
+    # compute mean and SD of AUC across iterations
     aucs <- sapply(rocs, auc)
     mean_auc[subtype] <- mean(aucs)
-    sd_auc[subtype] <- sd(aucs)
+    sd_auc[subtype]   <- sd(aucs)
   }
-  
-  legend(
-    "bottomright",
-    legend = paste0(
-      thca_subtypes_vect,
-      " AUC ",
-      round(mean_auc[thca_subtypes_vect], 3),
-      " ± ",
-      round(sd_auc[thca_subtypes_vect], 3)
-    ),
-    col = cols[thca_subtypes_vect],
-    lwd = 2
-  )
+
+  # legend with mean AUC ± SD per subtype
+  legend("bottomright",
+         legend = paste0(thca_subtypes_vect, " AUC ",
+                         round(mean_auc[thca_subtypes_vect], 3), " ± ",
+                         round(sd_auc[thca_subtypes_vect], 3)),
+         col = cols[thca_subtypes_vect], lwd = 2)
 }
 ```
 
@@ -2890,59 +2725,38 @@ plot_mean_rocs <- function(thca_subtypes_vect) {
 #plot_rocs(c("Classical", "Follicular", "Tall_cell"))
 plot_mean_rocs(c("Classical", "Follicular", "Tall_cell"))
 ```
+
 Logistic-regression models based on the first five PCA components showed robust discrimination of Follicular and Tall-cell variants (mean AUC 0.871 and 0.843, respectively), whereas performance for the Classical subtype was substantially lower (mean AUC 0.708). Repeated random train-test splitting (100 iterations) demonstrated moderate variability across runs, with standard deviations ranging from 0.042 to 0.052.
 
 The ROC analysis suggested following optimal cutoffs, used earlier to evaluate each model.
 ```{r}
+# Function to compute the optimal classification cutoff across 100 iterations
+# uses Youden's index (maximizes sensitivity + specificity - 1) per iteration
 get_optimal_cutoff <- function(preds, truths) {
 
+  # for each iteration: compute ROC and extract optimal threshold + metrics
   res <- t(sapply(seq_along(preds), function(i) {
-
-    roc_obj <- roc(
-      truths[[i]],
-      preds[[i]],
-      quiet = TRUE
-    )
-
-    as.numeric(
-      coords(
-        roc_obj,
-        "best",
-        best.method = "youden",
-        ret = c(
-          "threshold",
-          "sensitivity",
-          "specificity"
-        )
-      )
-    )
+    roc_obj <- roc(truths[[i]], preds[[i]], quiet = TRUE) # compute ROC for this iteration
+    as.numeric(coords(roc_obj, "best", best.method = "youden", # find optimal cutoff via Youden
+                      ret = c("threshold", "sensitivity", "specificity")))
   }))
 
+  # average optimal cutoff and performance metrics across all 100 iterations
   data.frame(
-    Cutoff = mean(res[,1]),
-    Sensitivity = mean(res[,2]),
-    Specificity = mean(res[,3]),
-    Cutoff_SD = sd(res[,1])
+    Cutoff      = mean(res[,1]), # mean optimal probability threshold
+    Sensitivity = mean(res[,2]), # mean sensitivity at optimal cutoff
+    Specificity = mean(res[,3]), # mean specificity at optimal cutoff
+    Cutoff_SD   = sd(res[,1])    # SD of cutoff across iterations (stability indicator)
   )
 }
 ```
 
 ```{r}
+# Compute and compare optimal cutoffs and mean performance metrics across all three subtypes
 rbind(
-  Classical = get_optimal_cutoff(
-    preds_Classical,
-    truths_Classical
-  ),
-  
-  Follicular = get_optimal_cutoff(
-    preds_Follicular,
-    truths_Follicular
-  ),
-  
-  Tall_cell = get_optimal_cutoff(
-    preds_Tall_cell,
-    truths_Tall_cell
-  )
+  Classical  = get_optimal_cutoff(preds_Classical,  truths_Classical),  # Classical/usual
+  Follicular = get_optimal_cutoff(preds_Follicular, truths_Follicular), # Follicular
+  Tall_cell  = get_optimal_cutoff(preds_Tall_cell,  truths_Tall_cell)   # Tall Cell
 )
 ```
 
