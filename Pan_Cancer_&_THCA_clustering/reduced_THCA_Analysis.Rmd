@@ -1426,7 +1426,6 @@ volcano_plot_thca_cluster2
 ``` 
 
 The progressive increase in effect sizes of literature-derived pathways associated with thyroid cancer dedifferentiation and progression toward anaplastic thyroid carcinoma supports the interpretation that the PCA/K-means gradient reflects an increasingly ATC-like molecular state. Because most pathway programs were defined a priori from published literature, the observed enrichment is unlikely to result solely from post hoc pathway selection. Nevertheless, the gradient should be interpreted as a molecular progression axis rather than direct evidence of temporal tumor evolution.
- 
 
 #### Leiden Clustering
 
@@ -1982,10 +1981,11 @@ summary_annotation_df <- data.frame(
 rownames(summary_annotation_df) <- rownames(thca_heatmap)
 
 # define color breaks: cap the color scale at -2 and +2 (after column-wise z-scoring)
-# values outside this range are shown in the most extreme colors (dark teal / salmon)
-# this compresses the color gradient into a biologically meaningful range,
-# making subtle but consistent differences more visible
 breaks <- seq(-2, 2, length.out = length(heatmap_colors) + 1)
+
+# define legend labels with z-score unit explicitly stated
+legend_breaks <- c(-2, -1, 0, 1, 2)
+legend_labels <- c("-2", "-1", "0", "1", "2 (z-score)")
 
 # Generate summary heatmap with all clustering solutions as row annotations
 pheatmap(
@@ -1999,6 +1999,8 @@ pheatmap(
   show_colnames = FALSE,                  # hide pathway names
   color = heatmap_colors,                 # dark teal -> white -> salmon gradient
   breaks = breaks,                        # cap color scale at -2/+2 for stronger colors
+  legend_breaks = legend_breaks,          # explicit z-score tick marks on legend
+  legend_labels = legend_labels,          # label top value with z-score unit
   main = "THCA samples clustered by pathway activity, annotated with all clustering solutions"
 )
 ```
