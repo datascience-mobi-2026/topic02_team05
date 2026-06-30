@@ -1745,11 +1745,11 @@ pathway_cols <- c(
 
 # Jetzt waehlen wir die Normalproben aus, die besonders oft falsch klassifiziert wurden.
 # outcome == "Normal" bedeutet: Die Probe ist in Wirklichkeit normal.
-# misclass_rate >= 0.8 bedeutet: Die Probe wurde in mindestens 80 Prozent der Iterationen falsch klassifiziert.
+# misclass_rate >= 0.5 bedeutet: Die Probe wurde in mindestens 50 Prozent der Iterationen falsch klassifiziert.
 # Da es Normalproben sind, heisst falsch klassifiziert hier: Sie wurden als Tumor vorhergesagt.
 strong_misclassified_normals <- misclassified_with_pathways[
   misclassified_with_pathways$outcome == "Normal" &
-    misclassified_with_pathways$misclass_rate >= 0.8,
+    misclassified_with_pathways$misclass_rate >= 0.5,
 ]
 
 # Aus diesen stark falsch klassifizierten Normalproben speichern wir die Sample IDs.
@@ -2422,7 +2422,106 @@ False-negative cases are particularly relevant because they represent tumor samp
 
 If the goal were to minimize missed tumor samples, the classification threshold could be adjusted to increase sensitivity, or additional pathway features could be included.
 
-##DAS SAGEN??
+#### GSEA: Misclassified normal vs. misclassified tumor samples
+
+To better understand why these samples were repeatedly misclassified, we performed a gene set enrichment analysis (GSEA) directly comparing the misclassified normal samples (true normal, predicted as tumor) to the misclassified tumor samples (true tumor, predicted as normal). For each gene, we calculated the median expression difference between the two error groups and used this ranking as input for fgsea(), following the same procedure as in the original tumor-vs-normal GSEA above. This analysis is purely exploratory and intended to characterize the biological profile of the model's errors, rather than to derive new predictors for the classification model. Given the small number of samples in each group (n = 4–6), the results should be interpreted with caution and not as a robust, generalizable finding.
+
+```{r}
+# GSEA: Misklassifizierte Normalproben vs. misklassifizierte Tumorproben
+# Ziel: NICHT ein neues Feature fürs Modell finden, sondern verstehen, welche biologischen Pathways die beiden "Fehlerrichtungen" unterscheiden. Diese Analyse dient ausschließlich der Interpretation der bestehenden Modellfehler (vgl. Diskussion oben zu Overfitting/Data Leakage).
+
+library(fgsea)
+# Stark falsch klassifizierte Samples aus den beiden Fehlerrichtungen
+# (siehe oben: misclassified_with_pathways, misclass_rate >= 0.8 als Schwelle
+
+misclassified_normals_ids <- misclassified_with_pathways$Sample_ID[
+  misclassified_with_pathways$outcome == "Normal"
+]
+
+misclassified_tumors_ids <- misclassified_with_pathways$Sample_ID[
+  misclassified_with_pathways$outcome == "Tumor"
+]
+
+# Nur die Expressionsspalten dieser Samples extrahieren
+expr_misclass <- expr_pathway[, c(misclassified_normals_ids, misclassified_tumors_ids)]
+
+# Gruppenzuordnung für den Vergleich definieren
+error_group <- c(
+  rep("Normal_misclassified", length(misclassified_normals_ids)),
+  rep("Tumor_misclassified",  length(misclassified_tumors_ids))
+)
+```
+
+
+```{r}
+# Wilcoxon-Test pro Gen: Normal_misclassified vs. Tumor_misclassified
+gene_results_error <- data.frame(
+  Gene              = rownames(expr_misclass),
+  median_difference = NA,
+  p_value           = NA
+)
+
+for (i in 1:nrow(expr_misclass)) {
+
+  tumor_mis_values  <- as.numeric(expr_misclass[i, error_group == "Tumor_misclassified"])
+  normal_mis_values <- as.numeric(expr_misclass[i, error_group == "Normal_misclassified"])
+
+  wt <- wilcox.test(tumor_mis_values, normal_mis_values, exact = FALSE)
+
+  # Positive Werte: höher in den falsch klassifizierten Tumorproben
+  # Negative Werte: höher in den falsch klassifizierten Normalproben
+  gene_results_error$median_difference[i] <- median(tumor_mis_values) - median(normal_mis_values)
+  gene_results_error$p_value[i] <- wt$p.value
+}
+
+head(gene_results_error)
+
+# Ranking erstellen
+ranking_error <- gene_results_error$median_difference
+names(ranking_error) <- gene_results_error$Gene
+
+set.seed(123)
+ranking_error <- ranking_error + rnorm(length(ranking_error), mean = 0, sd = 1e-10)
+
+ranking_error <- ranking_error[!is.na(ranking_error) & is.finite(ranking_error)]
+ranking_error <- sort(ranking_error, decreasing = TRUE)
+
+head(ranking_error, 10)
+```
+
+
+```{r}
+#GSEA
+fgsea_results_error <- fgsea(
+  pathways = pathway_list_filtered,
+  stats    = ranking_error,
+  minSize  = 5,
+  maxSize  = 500
+)
+
+fgsea_results_error <- fgsea_results_error[order(fgsea_results_error$padj)]
+
+head(fgsea_results_error, 20)
+
+# Wie viele Pathways sind signifikant?
+sum(fgsea_results_error$padj < 0.05, na.rm = TRUE)
+
+sig_gsea_error <- fgsea_results_error[
+  !is.na(fgsea_results_error$padj) &
+  fgsea_results_error$padj < 0.05,
+]
+
+sig_gsea_error[, c("pathway", "NES", "padj")]
+
+```
+
+
+
+
+
+
+
+
 
 
 ### Summary of the logistic regression analysis
