@@ -2431,90 +2431,128 @@ To better understand why these samples were repeatedly misclassified, we perform
 # Ziel: NICHT ein neues Feature fürs Modell finden, sondern verstehen, welche biologischen Pathways die beiden "Fehlerrichtungen" unterscheiden. Diese Analyse dient ausschließlich der Interpretation der bestehenden Modellfehler (vgl. Diskussion oben zu Overfitting/Data Leakage).
 
 library(fgsea)
-# Stark falsch klassifizierte Samples aus den beiden Fehlerrichtungen
-# (siehe oben: misclassified_with_pathways, misclass_rate >= 0.8 als Schwelle
 
-misclassified_normals_ids <- misclassified_with_pathways$Sample_ID[
-  misclassified_with_pathways$outcome == "Normal"
-]
+# Wir verwenden die beiden Tabellen, die wir oben mit der Schwelle misclass_rate >= 0.5 erstellt haben:
+# - strong_misclassified_normals: echte Normalproben, die in mind. 50% der  Monte-Carlo-Iterationen faelschlich als Tumor klassifiziert wurden
+# - strong_misclassified_tumors: echte Tumorproben, die in mind. 50% der Monte-Carlo-Iterationen faelschlich als Normal klassifiziert wurden
+misclassified_normals_ids <- strong_misclassified_normals$Sample_ID
+misclassified_tumors_ids  <- strong_misclassified_tumors$Sample_ID
 
-misclassified_tumors_ids <- misclassified_with_pathways$Sample_ID[
-  misclassified_with_pathways$outcome == "Tumor"
-]
-
-# Nur die Expressionsspalten dieser Samples extrahieren
+# Aus der vollstaendigen Expressionsmatrix (Gene x alle Samples)  nur die Spalten der beiden Fehlergruppen herausfiltern.
+# Dadurch enthaelt expr_misclass nur noch die Gene-Expressionswerte der ausgewaehlten misklassifizierten Normal- und Tumorproben.
 expr_misclass <- expr_pathway[, c(misclassified_normals_ids, misclassified_tumors_ids)]
 
-# Gruppenzuordnung für den Vergleich definieren
+# Gruppenzuordnung (Labels) fuer jede Spalte in expr_misclass erstellen.
+# Die Reihenfolge muss exakt der Reihenfolge der Spalten in expr_misclass  entsprechen: zuerst alle Normal_misclassified-Samples, dann alle Tumor_misclassified-Samples.
 error_group <- c(
   rep("Normal_misclassified", length(misclassified_normals_ids)),
   rep("Tumor_misclassified",  length(misclassified_tumors_ids))
 )
 ```
 
+#### Wilcoxon-Test pro Gen: Normal_misclassified vs. Tumor_misclassified
+For each individual gene, we test whether its expression differs between the two error groups. The result forms the basis for the ranking that is subsequently used as input for the GSEA.
 
 ```{r}
 # Wilcoxon-Test pro Gen: Normal_misclassified vs. Tumor_misclassified
+# Leere Ergebnistabelle anlegen: eine Zeile pro Gen, mit Platz fuer die Median-Differenz und den p-Wert aus dem Wilcoxon-Test
 gene_results_error <- data.frame(
   Gene              = rownames(expr_misclass),
   median_difference = NA,
   p_value           = NA
 )
 
+# Schleife ueber alle Gene (Zeilen der Expressionsmatrix)
 for (i in 1:nrow(expr_misclass)) {
 
+  # Expressionswerte des aktuellen Gens in den misklassifizierten Tumorproben extrahieren
   tumor_mis_values  <- as.numeric(expr_misclass[i, error_group == "Tumor_misclassified"])
+
+  # Expressionswerte des aktuellen Gens in den misklassifizierten Normalproben extrahieren
   normal_mis_values <- as.numeric(expr_misclass[i, error_group == "Normal_misclassified"])
 
+  # Wilcoxon-Rangsummentest durchfuehren, um zu pruefen, ob sich die  Expression des Gens zwischen den beiden Fehlergruppen unterscheidet
+  # exact = FALSE vermeidet Warnungen bei Bindungen (Ties) in den Raengen
   wt <- wilcox.test(tumor_mis_values, normal_mis_values, exact = FALSE)
 
+  # Median-Differenz berechnen (Tumor_misclassified - Normal_misclassified)
   # Positive Werte: höher in den falsch klassifizierten Tumorproben
   # Negative Werte: höher in den falsch klassifizierten Normalproben
   gene_results_error$median_difference[i] <- median(tumor_mis_values) - median(normal_mis_values)
+
+  # p-Wert des Tests fuer dieses Gen in der Ergebnistabelle speichern
   gene_results_error$p_value[i] <- wt$p.value
 }
 
+# Erste Zeilen der Ergebnistabelle zur Qualitaetskontrolle ausgeben
 head(gene_results_error)
+```
+The table shows the per-gene Wilcoxon test results for the first six genes (in the order they appear in the expression matrix, not ranked by significance). For each gene, median_difference reflects the difference in median expression between the misclassified tumor samples and the misclassified normal samples (Tumor_misclassified − Normal_misclassified). Most of these genes (RAB4B, TIGAR, RPL23A, ZNF708, PHEX) show negative median differences, indicating higher expression in the misclassified normal samples, while MOGAT2 shows a positive difference, indicating higher expression in the misclassified tumor samples. None of these six genes reach statistical significance individually (all p-values > 0.03, several close to 1), which is expected given the small sample size per group; this is exactly why GSEA, which aggregates signal across many genes within a pathway, is more appropriate here than relying on individual gene-level significance.
 
-# Ranking erstellen
+#### Ranking fuer die GSEA erstellen
+```{r}
+# fgsea() braucht einen benannten, absteigend sortierten Vektor:
+# Name = Gen, Wert = Median-Differenz (Mass fuer die Effektrichtung/-staerke)
+
+# Ranking-Vektor aus der Median-Differenz erstellen, Gennamen als Labels setzen
 ranking_error <- gene_results_error$median_difference
 names(ranking_error) <- gene_results_error$Gene
 
+# Zufallszahlen-Generator fixieren, damit die folgenden Zufallswerte reproduzierbar sind (wichtig fuer Nachvollziehbarkeit der Ergebnisse)
 set.seed(123)
+
+# Minimales Rauschen hinzufuegen, um identische Rangwerte (Ties) aufzuloesen.
+# GSEA benoetigt eine eindeutige Sortierung ohne Bindungen, sonst gibt fgsea() Warnungen oder instabile Ergebnisse
 ranking_error <- ranking_error + rnorm(length(ranking_error), mean = 0, sd = 1e-10)
 
+# Fehlende und nicht-finite Werte entfernen (NA, Inf, -Inf), da diese in der GSEA nicht verarbeitet werden koennen
 ranking_error <- ranking_error[!is.na(ranking_error) & is.finite(ranking_error)]
+
+# Ranking absteigend sortieren: oben Gene mit hoeherer Expression in  Tumor_misclassified, unten Gene mit hoeherer Expression in Normal_misclassified
 ranking_error <- sort(ranking_error, decreasing = TRUE)
 
+# Erste 10 Gene des Rankings zur Qualitaetskontrolle ausgeben
 head(ranking_error, 10)
 ```
+The ranking is dominated at the top by genes with strongly positive median differences, indicating much higher expression in the misclassified tumor samples compared to the misclassified normal samples (e.g., APOA2, CDSN, PLA2G12B, COX8C). Several genes share an identical value (5.3576), which likely reflects genes with very low or zero expression in most samples but a single non-zero value driving the median difference — a common pattern when only 6-7 samples are compared per group. This top-of-ranking gene list is the input that subsequently drives the GSEA enrichment results.
 
 
+#### GSEA
 ```{r}
-#GSEA
+# fgsea() prueft fuer jeden Pathway, ob die zugehoerigen Gene systematisch am oberen oder unteren Ende des Rankings (ranking_error) konzentriert sind.
+# Dabei berechnet fgsea() automatisch sowohl den rohen p-Wert (pval) als auch den FDR-korrigierten p-Wert (padj, Benjamini-Hochberg-Korrektur ueber alle getesteten Pathways). Fuer die Interpretation verwenden wir ausschliesslich padj, um Probleme durch Mehrfachtestung zu vermeiden.
 fgsea_results_error <- fgsea(
-  pathways = pathway_list_filtered,
-  stats    = ranking_error,
-  minSize  = 5,
-  maxSize  = 500
+  pathways = pathway_list_filtered,  # gefilterte Pathway-Genesets
+  stats    = ranking_error,          # absteigend sortiertes Ranking (Median-Differenz)
+  minSize  = 5,                      # Pathways mit weniger als 5 Genen werden ausgeschlossen  -> zu kleine Pathways liefern instabile Ergebnisse
+  maxSize  = 500                     # Pathways mit mehr als 500 Genen werden ausgeschlossen  -> zu grosse Pathways sind biologisch schwer interpretierbar
 )
 
+# Ergebnisse nach FDR-korrigiertem p-Wert (padj) aufsteigend sortieren,
+# damit die statistisch signifikantesten Pathways oben stehen
 fgsea_results_error <- fgsea_results_error[order(fgsea_results_error$padj)]
 
-head(fgsea_results_error, 20)
+#visualisation
+par(mar = c(5, 22, 4, 2))
+gsea_plot_error <- sig_gsea_error[order(sig_gsea_error$NES), ]
+bar_colors_error <- ifelse(gsea_plot_error$NES > 0, "#841E14", "#467F81")
 
-# Wie viele Pathways sind signifikant?
-sum(fgsea_results_error$padj < 0.05, na.rm = TRUE)
-
-sig_gsea_error <- fgsea_results_error[
-  !is.na(fgsea_results_error$padj) &
-  fgsea_results_error$padj < 0.05,
-]
-
-sig_gsea_error[, c("pathway", "NES", "padj")]
-
+barplot(
+  gsea_plot_error$NES,
+  names.arg = gsea_plot_error$pathway,
+  horiz     = TRUE,
+  las       = 1,
+  cex.names = 0.6,
+  col       = bar_colors_error,
+  main      = "Significant GSEA Pathways:\nMisclassified Normal vs. Tumor",
+  xlab      = "Normalized Enrichment Score (NES)"
+)
 ```
+These samples indeed exhibit an atypical, tumor-like activity profile. This represents a meaningful interpretive gain, showing that the model's errors are not random but follow a biologically consistent pattern. If anything, this strengthens confidence in the model (it appears to be learning genuine biological signal, even though it errs on these borderline cases), rather than undermining it.
 
+ As discussed earlier, this result is not suitable for deriving new features for the classification model, since doing so would be circular (overfitting to exactly the samples the existing model already misclassified) and statistically unstable given the small group sizes (n = 4-7 per group). Furthermore, the underlying cause (why these particular samples show this profile) remains speculative without additional metadata.
+ 
+ This analysis was valuable as an interpretation and discussion tool, providing a biologically plausible characterization of the model's errors, but the underlying cause remains unclear and should not be over-interpreted or used to improve the model.
 
 
 
