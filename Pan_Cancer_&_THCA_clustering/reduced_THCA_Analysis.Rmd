@@ -106,6 +106,9 @@ dim(pathway_scores_thca)
 head(pathway_scores_thca[, 1:5])
 ```
 
+
+It is noted that pathway activity scores were derived relative to the pan-cancer cohort. While this means absolute activity levels reflect each sample's position relative to the broader pan-cancer reference, this does not affect the clustering structure (PCA/K-means results are scale-invariant under this transformation) or the relative statistical comparisons between THCA subgroups. This reference frame is considered consistent with the goal of contextualizing THCA-specific findings within the broader cancer landscape established in the pan-cancer analysis.
+
 ```{r, eval=FALSE}
 # Save Pathway Scores THCA
 saveRDS(pathway_scores_thca, file = "thca_pathway_scores.rds")
@@ -639,6 +642,7 @@ head(thca_clusters)
 ```
 
 ##### Analysis of Clusters for different k
+
 This analysis was done for both k = 2, k = 3 and k = 4 in two parts: 
 
 1. Visualisation of clusters using PCA
@@ -734,11 +738,11 @@ legend("topright",
 # get actual x-axis range of the plot for arrow placement
 x_range <- par("usr")[1:2]
 
-# add dedifferentiation gradient arrow below the plot area
+# add overall pathway activity gradient arrow below the plot area
 arrows(
-  x0 = x_range[1],  # start at left edge of plot
-  y0 = par("usr")[3] - diff(par("usr")[3:4]) * 0.25,  # 25% below bottom of plot
-  x1 = x_range[2],  # end at right edge of plot
+  x0 = x_range[1],
+  y0 = par("usr")[3] - diff(par("usr")[3:4]) * 0.25,
+  x1 = x_range[2],
   y1 = par("usr")[3] - diff(par("usr")[3:4]) * 0.25,
   length = 0.15,
   lwd = 2,
@@ -746,20 +750,19 @@ arrows(
   xpd = TRUE
 )
 
-# add labels at each end of the arrow
+# add labels reflecting overall pathway activity magnitude (not dedifferentiation per se)
 text(
   x = x_range[1],
   y = par("usr")[3] - diff(par("usr")[3:4]) * 0.35,
-  labels = "Differentiated (RAS-like)",
+  labels = "Lower overall pathway activity",
   cex = 0.7,
   adj = 0,
   xpd = TRUE
 )
-
 text(
   x = x_range[2],
   y = par("usr")[3] - diff(par("usr")[3:4]) * 0.35,
-  labels = "Dedifferentiated (BRAF-like/ATC-like)",
+  labels = "Higher overall pathway activity",
   cex = 0.7,
   adj = 1,
   xpd = TRUE
@@ -775,19 +778,15 @@ As in the pan-cancer analysis, pathways differentiating the K-means clusters wer
 
 ```{r, fig.width=10, fig.height=6}
 # Volcano plot for THCA k = 2 (Cluster 2 vs Cluster 1)
-
 # combine pathway score matrix with k=2 cluster assignment per sample
 cluster_scores_k2_thca <- as.data.frame(thca_kmeans_data)
 cluster_scores_k2_thca$cluster <- factor(kmeans_thca_2$cluster)
-
 # get all pathway column names, excluding the "cluster" column
 pathway_names_thca <- colnames(cluster_scores_k2_thca)[
   colnames(cluster_scores_k2_thca) != "cluster"
 ]
-
 # empty table to collect logFC and p-value per pathway
 volcano_k2_thca <- data.frame()
-
 # loop through each pathway and test for cluster differences
 for (pathway in pathway_names_thca) {
   values <- cluster_scores_k2_thca[[pathway]]
@@ -809,13 +808,11 @@ for (pathway in pathway_names_thca) {
     )
   )
 }
-
 # correct p-values for multiple testing using Benjamini-Hochberg
 volcano_k2_thca$adj_p_value <- p.adjust(
   volcano_k2_thca$p_value,
   method = "BH"
 )
-
 # add columns needed for plotting
 volcano_k2_thca <- volcano_k2_thca %>%
   mutate(
@@ -827,18 +824,12 @@ volcano_k2_thca <- volcano_k2_thca %>%
       logFC < 0 ~ "Higher in Cluster 1"
     )
   )
-
 # manually selected pathways for labeling
 label_pathways <- c(
-  # BRAF-consistent: MAPK activation (Higher in Cluster 1)
   "REACTOME_NEGATIVE_FEEDBACK_REGULATION_OF_MAPK_PATHWAY",
-  # BRAF-inconsistent: TCA/metabolism (Higher in Cluster 1, unexpected for BRAF-like)
   "REACTOME_PDH_COMPLEX_SYNTHESIZES_ACETYL_COA_FROM_PYR",
-  # RAS-consistent: OXPHOS (Higher in Cluster 2)
   "WP_OXIDATIVE_PHOSPHORYLATION"
 )
-
-# add label column and reset label column completely before reassigning
 volcano_k2_thca$label <- ""
 volcano_k2_thca$pathway_short <- str_remove(volcano_k2_thca$pathway, "REACTOME_|WP_")
 volcano_k2_thca$label <- ifelse(
@@ -846,7 +837,6 @@ volcano_k2_thca$label <- ifelse(
   volcano_k2_thca$pathway_short,
   ""
 )
-
 # build the volcano plot with pathway labels
 volcano_plot_k2_thca <- ggplot(
   volcano_k2_thca,
@@ -891,6 +881,7 @@ volcano_plot_k2_thca <- ggplot(
   ) +
   geom_vline(xintercept = 0, linetype = "dashed") +
   geom_hline(yintercept = -log10(0.05), linetype = 2) +
+  scale_x_continuous(limits = c(min(volcano_k2_thca$logFC) * 1.05, 0.5)) + # extend slightly past 0
   theme_bw() +
   labs(
     title = "Volcano plot: THCA k = 2 clusters",
@@ -899,7 +890,6 @@ volcano_plot_k2_thca <- ggplot(
     color = "Pathway activity"
   ) +
   theme(plot.title = element_text(hjust = 0.5))
-
 volcano_plot_k2_thca
 ```
 
@@ -1159,11 +1149,64 @@ k4_dotplot_thca
 
 The dot plot of top differential pathways across k = 4 clusters revealed a clear asymmetry: Cluster 3 showed consistently elevated activity across multiple pathways related to cell cycle regulation, DNA damage response, TGF-β signaling, and metabolic reprogramming, while Clusters 1 and 2 showed reduced activity across the same pathway groups, with Cluster 2 showing the strongest reduction. Cluster 4 showed only marginal pathway activity differences relative to the remaining samples, with its top-ranked pathways displaying near-zero effect sizes and low statistical significance, suggesting it represents the least molecularly distinct subgroup within the cohort. This pattern of progressively increasing pathway activity from Cluster 2 through Cluster 1 toward Cluster 3, with Cluster 4 occupying a peripheral intermediate position, is consistent across functionally diverse pathway programs, raising the hypothesis that the observed clustering axis may reflect a molecular dedifferentiation gradient analogous to the progression from differentiated papillary and follicular thyroid carcinoma toward the aggressive anaplastic subtype (ATC).
 
+##### Analysis: Gradient along PC1
+
+Since all k-means solutions show a gradient along PC1, the top loadings for PC1 were analyzed. 
+
+```{r}
+# get PC1 loadings, sorted by absolute value
+pc1_loadings <- data.frame(
+  Pathway = rownames(thca_pca$rotation),
+  Loading = thca_pca$rotation[, 1]
+) %>%
+  arrange(desc(Loading)) %>%
+  mutate(rank = row_number())
+
+# Top 20 positive PC1 loadings, formatted as table
+top_positive_pc1 <- pc1_loadings %>%
+  slice_head(n = 20) %>%
+  mutate(Loading = round(Loading, 4)) %>%
+  select(Pathway, Loading, rank)
+
+top_positive_pc1 %>%
+  kable(
+    col.names = c("Pathway", "Loading", "Rank"),
+    caption = "Top 15 pathways driving PC1 (positive loadings)",
+    row.names = FALSE
+  ) %>%
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"), full_width = FALSE)
+```
+
+```{r}
+# calculate mean pathway activity across ALL pathways per sample
+overall_activity <- rowMeans(pathway_scores_thca, na.rm = TRUE)
+
+# correlate with PC1
+cor.test(thca_pca$x[,1], overall_activity)
+
+# visualize
+plot(thca_pca$x[,1], overall_activity,
+     col = adjustcolor(col_dark_teal, alpha.f = 0.6),
+     pch = 16, cex = 0.7,
+     xlab = "PC1",
+     ylab = "Mean activity across all 611 pathways",
+     main = "PC1 vs. overall pathway activity magnitude")
+abline(lm(overall_activity ~ thca_pca$x[,1]), col = col_dark_red, lwd = 2)
+```
+
+
+PC1 was found to be nearly perfectly correlated with the mean pathway activity score across all 611 tested pathways (r = 0.9997), confirming that PC1 represents a global pathway activity magnitude axis rather than a biologically specific gradient. 
+
+Despite this global character, the strongest individual contributors to PC1 were thematically dominated by proliferation- and growth factor signaling-related pathways (e.g., Growth_AACR, Prol_MAPK, VEGF/VEGFR2 signaling, EGF/EGFR signaling), suggesting that samples with high overall pathway activity are particularly driven by elevated proliferative and growth signaling capacity, consistent with increased proliferative and growth factor signaling capacity being a well-established hallmark of cancer progression (Hanahan & Weinberg, 2011). 
+
+Among THCA subtypes, Anaplastic THCA is characterized by markedly greater proliferative capacity and aggressiveness compared to the well-differentiated Papillary and Follicular THCA subtypes. This motivated testing whether samples at the high-PC1 end of the gradient specifically show enrichment of literature-derived ATC progression pathway programs, presented in the cluster-specific differential pathway analysis (volcano plots) below.
+
+
 ##### Hypothesis: Dedifferentiation Gradient
 
 Thyroid carcinoma progresses from well differentiated carcinomas, Papillary THCA (PTC) and Follicular THCA (FTC) to a more aggressive dedifferentiated Anaplastic THCA (ATC). Where PTC is mostly driven by BRAF V600E mutations and FTC mostly by RAS mutations (He, You et al., 2025). 
 
-Several literature sources suggests following hallmark and metabolic programms as the most relevant key drivers for THCA progression into the anaplastic state (ATC):
+Several literature sources suggests following hallmark and metabolic programs as the most relevant key drivers for THCA progression into the anaplastic state (ATC):
 
 A. Hebrant et al (2012) showed that Warburg Effect related metabolic reprogramming is a substantial part of ATC progression.
 ```{r}
@@ -1426,6 +1469,8 @@ volcano_plot_thca_cluster2
 ``` 
 
 The progressive increase in effect sizes of literature-derived pathways associated with thyroid cancer dedifferentiation and progression toward anaplastic thyroid carcinoma supports the interpretation that the PCA/K-means gradient reflects an increasingly ATC-like molecular state. Because most pathway programs were defined a priori from published literature, the observed enrichment is unlikely to result solely from post hoc pathway selection. Nevertheless, the gradient should be interpreted as a molecular progression axis rather than direct evidence of temporal tumor evolution.
+
+
 
 #### Leiden Clustering
 
