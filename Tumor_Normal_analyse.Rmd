@@ -39,6 +39,8 @@ library(pheatmap)
 library(grid)
 library(pROC)
 library(caret)
+library(tidyr)
+library(dplyr)
 ```
 
 
@@ -1297,6 +1299,109 @@ head(mc_results)
 
 Model performance was stored for each iteration, allowing us to summarize both the average performance and its variability across different patient-level splits.
 
+
+#### Pathway weights from the final logistic regression model
+
+To better interpret the model, we inspected the coefficients of the final logistic regression model. These coefficients represent the model weights of the three pathway activity scores. Positive coefficients indicate that higher pathway activity shifts the prediction towards tumor, whereas negative coefficients shift the prediction towards normal.
+
+```{r}
+class(fit_final)
+summary(fit_final)
+coef(fit_final)
+```
+
+```{r}
+# Pathway weights from the final logistic regression model
+
+# Koeffizienten aus dem finalen logistischen Regressionsmodell extrahieren.
+coef_table <- data.frame(
+  Pathway = names(coef(fit_final)),
+  Coefficient = as.numeric(coef(fit_final))
+)
+
+# Intercept entfernen, weil er keine Pathway-Gewichtung ist.
+coef_table <- coef_table[
+  coef_table$Pathway != "(Intercept)",
+]
+
+# Technische Pathway-Namen in lesbare Namen umwandeln.
+coef_table$Pathway <- factor(
+  coef_table$Pathway,
+  levels = pathway_cols,
+  labels = c(
+    "Fatty acid omega oxidation",
+    "Amino acid metabolism",
+    "P53 pathway"
+  )
+)
+
+# Farben passend zur Richtung der Koeffizienten:
+# positiv = tumor-foerdernd
+# negativ = normal-foerdernd
+coef_table$Direction <- ifelse(
+  coef_table$Coefficient > 0,
+  "Toward tumor",
+  "Toward normal"
+)
+
+# Zahlen fuer die Beschriftung runden
+coef_table$Label <- round(coef_table$Coefficient, 2)
+
+# Plot
+ggplot(coef_table, aes(x = Pathway, y = Coefficient, fill = Direction)) +
+  
+  # Balken
+  geom_col(width = 0.65) +
+  
+  # Nulllinie
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  
+  # Koeffizientenwerte direkt auf den Balken schreiben
+  geom_text(
+    aes(
+      label = Label,
+      hjust = ifelse(Coefficient > 0, -0.15, 1.15)
+    ),
+    size = 4.2
+  ) +
+  
+  # horizontaler Plot
+  coord_flip() +
+  
+  # Farben passend zu euren bisherigen Plots
+  scale_fill_manual(
+    values = c(
+      "Toward normal" = "#F4A09C",   # rosa / normal
+      "Toward tumor"  = "#4DD0D8"    # türkis / tumor
+    )
+  ) +
+  
+  # Achsenbereich etwas erweitern, damit die Zahlen nicht abgeschnitten werden
+  expand_limits(y = c(-8, 7)) +
+  
+  labs(
+    title = "Pathway weights in the logistic regression model",
+    subtitle = "Positive coefficients shift predictions toward tumor;\nnegative coefficients shift predictions toward normal",
+    x = "Pathway",
+    y = "Model coefficient",
+    fill = "Effect direction"
+  ) +
+  
+  theme_bw() +
+  theme(
+    plot.title = element_text(face = "bold"),
+    plot.subtitle = element_text(size = 11),
+    axis.text.y = element_text(size = 11),
+    legend.position = "top",
+    plot.margin = margin(10, 30, 10, 10)
+  )
+```
+
+The P53 pathway had a positive coefficient, meaning that higher P53 pathway activity increased the predicted probability of a tumor classification. In contrast, fatty acid omega oxidation and amino acid metabolism had negative coefficients, meaning that higher activity values in these pathways shifted the prediction towards the normal class.
+
+The strongest model contributions came from fatty acid omega oxidation and the P53 pathway, as these had the largest absolute coefficient values. This indicates that these two pathways had the strongest influence on the classification decision in the final model.
+
+
 #### Representative ROC curve
 Monte Carlo cross-validation produces one ROC curve for each train-test split. Therefore, we selected one representative iteration for visualization. The representative iteration was defined as the split whose AUC was closest to the median AUC across all 100 Monte Carlo iterations. This avoids showing an overly optimistic or overly pessimistic split.
 
@@ -1397,6 +1502,148 @@ legend(
   cex = 0.9
 )
 ```
+###fuer poster
+
+```{r}
+png(
+  "ROC_curve_with_weights.png",
+  width = 2400,
+  height = 1500,
+  res = 300
+)
+
+# ------------------------------------------------------------
+# ROC curve with pathway weights and Monte Carlo AUC summary
+# ------------------------------------------------------------
+# Einheitliche Schriftart fuer den gesamten Base-R-Plot festlegen.
+# "sans" verwendet eine serifenlose Standardschrift.
+par(family = "sans")
+
+# xaxs/yaxs auf "i" setzen, damit R keinen automatischen 4%-Puffer
+# an den Achsenenden hinzufuegt (der sonst z.B. bis 1.5/-0.5 reichen wuerde).
+par(xaxs = "i", yaxs = "i")
+
+# ROC-Kurve der finalen bzw. repraesentativen Modelliteration plotten.
+# roc_final ist das ROC-Objekt, das vorher mit pROC erstellt wurde.
+# Die AUC wird direkt im Titel angezeigt.
+# xlim/ylim werden minimal ueber den Datenbereich hinaus erweitert
+# (0.03 Puffer), damit die Kurve nicht direkt am Rand der Box klebt,
+# aber trotzdem kein unnoetig grosser Bereich wie 1.5/-0.5 entsteht.
+# Die abnehmende x-Achse (1 -> 0) ist bei ROC-Kurven mit pROC ueblich,
+# damit die Kurve weiterhin oben links das "gute" Ergebnis zeigt.
+# xlab/ylab werden explizit gesetzt, um die Achsen klar zu benennen.
+plot(
+  roc_final,
+  main = "Pathway-Based Model Distinguishes Tumor from Normal Tissue",
+  col = "steelblue",   # Farbe der ROC-Kurve
+  lwd = 2,              # Linienbreite der ROC-Kurve
+  xlim = c(1.03, -0.03),  # Spezifitaet mit kleinem Puffer, statt bis 1.5/-0.5
+  ylim = c(-0.03, 1.03),  # Sensitivitaet mit kleinem Puffer, statt bis -0.? / >1
+  xlab = "False Positive Rate (1 - Specificity)",
+  ylab = "True Positive Rate (Sensitivity)"
+)
+
+# Empirisches 95%-Intervall der AUC aus allen Monte-Carlo-Iterationen berechnen.
+# Dafür werden das 2.5%- und das 97.5%-Quantil der AUC-Werte verwendet.
+# Dieses Intervall zeigt, wie stark die Modellleistung ueber die Wiederholungen schwankt.
+auc_ci_low <- quantile(
+  mc_results$AUC,
+  0.025,
+  na.rm = TRUE
+)
+auc_ci_high <- quantile(
+  mc_results$AUC,
+  0.975,
+  na.rm = TRUE
+)
+
+# Koeffizienten aus dem finalen logistischen Regressionsmodell extrahieren.
+# Diese Koeffizienten entsprechen den Modellgewichtungen der Pathways.
+# Positive Koeffizienten verschieben die Vorhersage Richtung Tumor.
+# Negative Koeffizienten verschieben die Vorhersage Richtung Normal.
+coef_table <- data.frame(
+  Pathway = names(coef(fit_final)),
+  Coefficient = as.numeric(coef(fit_final))
+)
+
+# Den Intercept entfernen.
+# Der Intercept ist kein Pathway-Gewicht, sondern der Basiswert des Modells.
+coef_table <- coef_table[
+  coef_table$Pathway != "(Intercept)",
+]
+
+# Technische Pathway-Namen durch besser lesbare Namen ersetzen.
+# Die Reihenfolge entspricht der Reihenfolge der Modellvariablen in pathway_cols.
+coef_table$Pathway <- factor(
+  coef_table$Pathway,
+  levels = pathway_cols,
+  labels = c(
+    "Fatty acid omega oxidation",
+    "Amino acid metabolism",
+    "P53 pathway"
+  )
+)
+
+# Text fuer die Pathway-Gewichte vorbereiten.
+# Jeder Pathway wird zusammen mit seinem gerundeten Koeffizienten angezeigt.
+pathway_legend_text <- paste0(
+  as.character(coef_table$Pathway),
+  ": ",
+  round(coef_table$Coefficient, 2)
+)
+
+# --- Erster Legendenblock: Pathway-Gewichte ---
+# Wird oben im unteren rechten Bereich platziert (etwas nach oben verschoben
+# via inset), damit darunter noch Platz fuer den zweiten Block bleibt.
+legend(
+  "bottomright",
+  inset = c(0.02, 0.18),
+  legend = c(
+    "Pathway weights",
+    pathway_legend_text,
+    "+ = toward tumor; - = toward normal"
+  ),
+  bty = "n",
+  cex = 0.85,
+  y.intersp = 1.1,
+  text.font = c(
+    2,
+    rep(1, length(pathway_legend_text) + 1)
+  )
+)
+
+# --- Zweiter Legendenblock: Median-AUC und 95%-Intervall ---
+# Kein extra Leerzeichen-Trick mehr noetig; der Abstand zum ersten Block
+# wird direkt ueber "inset" (Abstand vom unteren Rand) kontrolliert.
+legend(
+  "bottomright",
+  inset = c(0.02, 0.02),
+  legend = c(
+    paste0(
+      "Median AUC (100 iterations) = ",
+      round(median_auc, 3)
+    ),
+    paste0(
+      "95% interval: [",
+      round(auc_ci_low, 3),
+      " - ",
+      round(auc_ci_high, 3),
+      "]"
+    )
+  ),
+  bty = "n",
+  cex = 0.85,
+  y.intersp = 1.1
+)
+
+# xaxs/yaxs wieder auf Standard zuruecksetzen, damit spaetere Plots
+# in diesem Skript nicht ungewollt beeinflusst werden.
+par(xaxs = "r", yaxs = "r")
+
+dev.off()
+```
+
+
 
 #### Summary of Monte Carlo performance
 
@@ -1441,9 +1688,76 @@ performance_summary
 Across the 100 patient-level Monte Carlo iterations, the logistic regression model showed strong and stable classification performance. The median AUC was 0.951, with an empirical 95% interval from 0.889 to 0.994. Median accuracy was 0.889, meaning that approximately 89% of test samples were correctly classified in a typical split. Median sensitivity and specificity were both 0.889, indicating that tumor and normal samples were classified with similar performance. Overall, these results suggest that the selected pathway activity scores contain strong information for separating THCA tumor and normal samples.
 
 
+##fuer poster 
+
+```{r}
+# Einheitliche Schriftart für den ganzen Plot festlegen
+par(family = "sans")
+
+# ROC-Kurve plotten
+plot(
+  roc_final,
+  main = paste0(
+    "ROC Curve (AUC = ",
+    round(auc(roc_final), 3),
+    ")"
+  ),
+  col = "steelblue",
+  lwd = 2
+)
+
+# Empirisches Intervall berechnen
+auc_ci_low  <- quantile(mc_results$AUC, 0.025)
+auc_ci_high <- quantile(mc_results$AUC, 0.975)
+
+# Pathway-Koeffizienten holen
+coef_table <- data.frame(
+  Pathway = names(coef(fit_final)),
+  Coefficient = as.numeric(coef(fit_final))
+)
+coef_table <- coef_table[coef_table$Pathway != "(Intercept)", ]
+
+coef_table$Pathway <- factor(
+  coef_table$Pathway,
+  levels = pathway_cols,
+  labels = c(
+    "Fatty acid omega oxidation",
+    "Amino acid metabolism",
+    "P53 pathway"
+  )
+)
+
+pathway_legend_text <- paste0(
+  as.character(coef_table$Pathway), ": ",
+  round(coef_table$Coefficient, 2)
+)
+
+# --- Alles zusammen in EINE Legende, unten rechts, gleiche Schrift ---
+legend(
+  "bottomright",
+  legend = c(
+    "Pathway weights",
+    pathway_legend_text,
+    "",  # Leerzeile als Abstand
+    paste0("Median AUC (100 iterations) = ", round(median_auc, 3)),
+    paste0("95% interval: [", round(auc_ci_low, 3), " - ", round(auc_ci_high, 3), "]")
+  ),
+  bty = "n",
+  cex = 0.85,
+  text.font = c(2, 1, 1, 1, 1, 1, 1),  # "Pathway weights" fett (2), Rest normal (1)
+  y.intersp = 1.1
+)
+```
+
+
+
+
 
 ### Error analysis across Monte Carlo iterations
 After evaluating the overall model performance, we investigated which samples were repeatedly misclassified across the 100 Monte Carlo iterations. This analysis helps to distinguish occasional classification errors from samples that were systematically difficult to classify. For each sample, we counted how often it appeared in a test set and how often it was incorrectly classified. The resulting misclassification rate describes the proportion of test occurrences in which the sample was assigned to the wrong class.
+```{r}
+
+```
 
 ```{r}
 # ------------------------------------------------------------
@@ -1556,12 +1870,9 @@ In total, 19 samples were misclassified at least once across the 100 Monte Carlo
 
 We first investigated false-positive classifications, meaning true normal samples that were repeatedly predicted as tumor. These cases are interesting because they may show pathway activity profiles that are more tumor-like than typical normal samples.
 
-To focus on systematic rather than occasional errors, we selected normal samples with a misclassification rate of at least 0.8. This means that these samples were incorrectly classified in at least 80% of the Monte Carlo test iterations in which they appeared.
+To focus on recurring rather than single random errors, we selected normal samples with a misclassification rate of at least 0.5. This means that these samples were incorrectly classified in at least 50% of the Monte Carlo test iterations in which they appeared.
 
 ```{r}
-# Falsch klassifizierte Normalproben identifizieren
-library(ggplot2)
-library(tidyr)
 
 # Die drei Pathways, die im logistischen Regressionsmodell verwendet wurden
 pathway_cols <- c(
@@ -1581,17 +1892,17 @@ misclassified_normals <- misclassified_with_pathways[
 
 misclassified_normals
 
-# Stark falsch klassifizierte Normalproben auswählen
-# misclass_rate >= 0.8 bedeutet:
-# Diese Normalproben wurden in mindestens 80% ihrer Test-Vorkommen
+# Frequently misclassified normal samples auswählen
+# misclass_rate >= 0.5 bedeutet:
+# Diese Normalproben wurden in mindestens 50% ihrer Test-Vorkommen
 # falsch als Tumor klassifiziert.
 strong_misclassified_normals <- misclassified_with_pathways[
   misclassified_with_pathways$outcome == "Normal" &
-    misclassified_with_pathways$misclass_rate >= 0.8,
+    misclassified_with_pathways$misclass_rate >= 0.5,
 ]
 
 # Diese Tabelle zeigt die Normalproben,
-# die wiederholt als Tumor vorhergesagt wurden.
+# die in mindestens 50% ihrer Test-Vorkommen als Tumor vorhergesagt wurden.
 strong_misclassified_normals
 ```
 
@@ -1622,41 +1933,28 @@ class_summary_median
 
 Mean and median pathway activities were calculated for all normal and tumor samples to provide a reference for interpreting the misclassified normal samples. This helps determine whether repeatedly misclassified normal samples are shifted toward the tumor distribution in one or more model pathways.
 
-
 ```{r}
+
 # ------------------------------------------------------------
-# Pathway-Profile der stark falsch klassifizierten Normalproben visualisieren
+# Pathway profiles of frequently misclassified normal samples
 # ------------------------------------------------------------
 
-# Plot-Datensatz erstellen:
-# outcome und die drei Modell-Pathways werden aus model_data übernommen.
+# Plot-Datensatz erstellen
 plot_data <- model_data[, c("outcome", pathway_cols)]
-
-# Sample-IDs als eigene Spalte speichern,
-# damit die stark falsch klassifizierten Normalproben markiert werden können.
 plot_data$Sample_ID <- rownames(model_data)
 
-# Neue Gruppe fuer den Plot erstellen.
-# Zuerst entspricht die Gruppe der echten Klasse:
-# Normal oder Tumor.
+# Gruppen definieren
 plot_data$Group <- as.character(plot_data$outcome)
-
-# Die stark falsch klassifizierten Normalproben bekommen eine eigene Gruppe.
-# Dadurch koennen sie direkt mit den restlichen Normalproben
-# und den Tumorproben verglichen werden.
 plot_data$Group[
   plot_data$Sample_ID %in% strong_misclassified_normals$Sample_ID
 ] <- "Misclassified normal"
 
-# Reihenfolge der Gruppen im Plot festlegen
 plot_data$Group <- factor(
   plot_data$Group,
   levels = c("Normal", "Misclassified normal", "Tumor")
 )
 
-# Daten ins Long-Format bringen:
-# Eine Zeile pro Sample und Pathway.
-# Dieses Format wird fuer ggplot mit facet_wrap benötigt.
+# Long-Format
 plot_data_long <- pivot_longer(
   plot_data,
   cols = all_of(pathway_cols),
@@ -1664,6 +1962,7 @@ plot_data_long <- pivot_longer(
   values_to = "Pathway_score"
 )
 
+# Kurze Pathway-Namen
 plot_data_long$Pathway <- factor(
   plot_data_long$Pathway,
   levels = pathway_cols,
@@ -1674,6 +1973,19 @@ plot_data_long$Pathway <- factor(
   )
 )
 
+# Koeffizienten aus dem finalen Modell
+coef_values <- coef(fit_final)[pathway_cols]
+
+# Schoener Subtitle mit Zeilenumbruch
+coef_subtitle <- paste0(
+  "Logistic-regression coefficients: ",
+  "FA oxidation = ", sprintf("%.2f", coef_values["WP_FATTY_ACID_OMEGAOXIDATION"]), "; ",
+  "Amino acid metab. = ", sprintf("%.2f", coef_values["REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES"]), "; ",
+  "P53 pathway = ", sprintf("%+.2f", coef_values["HALLMARK_P53_PATHWAY"]),
+  "\n+ shifts prediction toward tumor, - shifts prediction toward normal"
+)
+
+# Plot
 ggplot(
   plot_data_long,
   aes(
@@ -1705,8 +2017,8 @@ ggplot(
     )
   ) +
   labs(
-    title = "Pathway activity of repeatedly misclassified normal samples",
-    subtitle = "Comparison with remaining normal samples and tumor samples",
+    title = "Pathway activity of frequently misclassified normal samples",
+    subtitle = coef_subtitle,
     x = "",
     y = "Pathway activity score",
     fill = "Sample group"
@@ -1714,25 +2026,20 @@ ggplot(
   theme_bw() +
   theme(
     axis.text.x = element_text(angle = 30, hjust = 1),
-    strip.text = element_text(size = 9),
-    plot.title = element_text(face = "bold")
+    strip.text = element_text(size = 10, face = "bold"),
+    plot.title = element_text(face = "bold"),
+    plot.subtitle = element_text(size = 10),
+    legend.title = element_text(face = "bold")
   )
 ```
 
 The repeatedly misclassified normal samples showed pathway activity patterns that were not fully typical for the remaining normal samples. This was most visible for fatty acid omega oxidation, where the misclassified normal samples were shifted toward lower values and therefore closer to the tumor distribution. For amino acid metabolism and the P53 pathway, the separation was less clear and the distributions overlapped more strongly. Overall, this suggests that the false-positive normal samples may have partially tumor-like pathway activity profiles, especially in fatty acid omega oxidation.
 
-Then, we focused on normal samples with a misclassification rate of at least 80 percent. This means that these samples were classified as tumor in most Monte Carlo train-test iterations. We visualized their pathway activity scores in the three pathways used by the final logistic regression model.
+Then, we focused on normal samples with a misclassification rate of at least 50 percent. This means that these samples were classified as tumor in most Monte Carlo train-test iterations. We visualized their pathway activity scores in the three pathways used by the final logistic regression model.
 
 ```{r}
-# Violin plot of repeatedly misclassified normal samples
-
-# Pakete laden
-# ggplot2 brauchen wir fuer die Visualisierung.
-# tidyr brauchen wir, um die Daten vom breiten ins lange Format umzuwandeln.
-# dplyr brauchen wir fuer einfache Datenbearbeitung.
-library(ggplot2)
-library(tidyr)
-library(dplyr)
+# Violin plot of frequently misclassified normal samples
+# with pathway weights from the logistic regression model
 
 # Hier definieren wir die drei Pathways, die im logistischen Regressionsmodell verwendet wurden.
 # Diese drei Pathway Scores sind die erklaerenden Variablen des Modells.
@@ -1743,16 +2050,18 @@ pathway_cols <- c(
   "HALLMARK_P53_PATHWAY"
 )
 
-# Jetzt waehlen wir die Normalproben aus, die besonders oft falsch klassifiziert wurden.
+# Jetzt waehlen wir die Normalproben aus, die haeufig falsch klassifiziert wurden.
 # outcome == "Normal" bedeutet: Die Probe ist in Wirklichkeit normal.
-# misclass_rate >= 0.5 bedeutet: Die Probe wurde in mindestens 50 Prozent der Iterationen falsch klassifiziert.
-# Da es Normalproben sind, heisst falsch klassifiziert hier: Sie wurden als Tumor vorhergesagt.
+# misclass_rate >= 0.5 bedeutet:
+# Die Probe wurde in mindestens 50 Prozent ihrer Test-Vorkommen falsch klassifiziert.
+# Da es Normalproben sind, heisst falsch klassifiziert hier:
+# Sie wurden als Tumor vorhergesagt.
 strong_misclassified_normals <- misclassified_with_pathways[
   misclassified_with_pathways$outcome == "Normal" &
     misclassified_with_pathways$misclass_rate >= 0.5,
 ]
 
-# Aus diesen stark falsch klassifizierten Normalproben speichern wir die Sample IDs.
+# Aus diesen haeufig falsch klassifizierten Normalproben speichern wir die Sample IDs.
 # Diese IDs brauchen wir spaeter, um genau diese Proben im Plot schwarz zu markieren.
 strong_normal_ids <- strong_misclassified_normals$Sample_ID
 
@@ -1761,7 +2070,8 @@ strong_normal_ids <- strong_misclassified_normals$Sample_ID
 plot_data <- model_data[, c("outcome", pathway_cols)]
 
 # Die Sample IDs stehen in model_data als Zeilennamen.
-# Damit wir spaeter einzelne Proben markieren koennen, speichern wir die Zeilennamen als neue Spalte.
+# Damit wir spaeter einzelne Proben markieren koennen,
+# speichern wir die Zeilennamen als neue Spalte.
 plot_data$Sample_ID <- rownames(model_data)
 
 # Fuer ggplot ist ein langes Datenformat praktischer.
@@ -1775,12 +2085,13 @@ plot_long <- pivot_longer(
   values_to = "Pathway_score"
 )
 
-# Jetzt markieren wir, ob eine Zeile zu einer der stark falsch klassifizierten Normalproben gehoert.
-# Wenn die Sample ID in strong_normal_ids vorkommt, wird sie als "Misclassified normal" markiert.
+# Jetzt markieren wir, ob eine Zeile zu einer der haeufig falsch klassifizierten Normalproben gehoert.
+# Wenn die Sample ID in strong_normal_ids vorkommt,
+# wird sie als "Frequently misclassified normal" markiert.
 # Alle anderen Proben bekommen die Markierung "Other samples".
 plot_long$highlight <- ifelse(
   plot_long$Sample_ID %in% strong_normal_ids,
-  "Misclassified normal",
+  "Frequently misclassified normal",
   "Other samples"
 )
 
@@ -1790,10 +2101,26 @@ plot_long$Pathway <- factor(
   plot_long$Pathway,
   levels = pathway_cols,
   labels = c(
-    "Fatty acid omega oxidation",
-    "Amino acid metabolism",
+    "FA oxidation",
+    "Amino acid metab.",
     "P53 pathway"
   )
+)
+
+# Koeffizienten aus dem finalen logistischen Modell extrahieren.
+# Diese Koeffizienten sind die Modellgewichtungen der drei Pathways.
+# Positive Koeffizienten verschieben die Vorhersage Richtung Tumor.
+# Negative Koeffizienten verschieben die Vorhersage Richtung Normal.
+coef_values <- coef(fit_final)[pathway_cols]
+
+# Subtitle mit den Modellgewichtungen erstellen.
+# sprintf sorgt dafuer, dass die Zahlen sauber auf zwei Nachkommastellen gerundet werden.
+coef_subtitle <- paste0(
+  "Coefficients: ",
+  "FA oxidation = ", sprintf("%.2f", coef_values["WP_FATTY_ACID_OMEGAOXIDATION"]), "; ",
+  "Amino acid metab. = ", sprintf("%.2f", coef_values["REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES"]), "; ",
+  "P53 pathway = ", sprintf("%+.2f", coef_values["HALLMARK_P53_PATHWAY"]),
+  "\n+ shifts prediction toward tumor, - shifts prediction toward normal"
 )
 
 # Jetzt erstellen wir den Violinplot.
@@ -1810,14 +2137,20 @@ ggplot(plot_long, aes(x = outcome, y = Pathway_score, fill = outcome)) +
 
   # Der Boxplot liegt innerhalb der Violine.
   # Er zeigt Median und Streuung kompakter.
-  # outlier.shape = NA blendet Ausreisserpunkte aus, damit sie nicht mit unseren schwarzen Punkten verwechselt werden.
+  # outlier.shape = NA blendet Ausreisserpunkte aus,
+  # damit sie nicht mit unseren schwarzen Punkten verwechselt werden.
   geom_boxplot(width = 0.15, outlier.shape = NA, alpha = 0.7) +
 
-  # Hier werden nur die stark falsch klassifizierten Normalproben als schwarze Punkte eingezeichnet.
+  # Hier werden nur die haeufig falsch klassifizierten Normalproben
+  # als schwarze Punkte eingezeichnet.
   # Dadurch sieht man, wo diese Proben innerhalb der gesamten Verteilung liegen.
-  # position_jitter verschiebt Punkte leicht horizontal, damit sie nicht exakt uebereinander liegen.
+  # position_jitter verschiebt Punkte leicht horizontal,
+  # damit sie nicht exakt uebereinander liegen.
+  # height = 0 ist wichtig, damit die y-Werte nicht veraendert werden.
   geom_point(
-    data = plot_long[plot_long$highlight == "Misclassified normal", ],
+    data = plot_long[
+      plot_long$highlight == "Frequently misclassified normal",
+    ],
     aes(x = outcome, y = Pathway_score),
     color = "black",
     size = 2.8,
@@ -1830,12 +2163,21 @@ ggplot(plot_long, aes(x = outcome, y = Pathway_score, fill = outcome)) +
   facet_wrap(~ Pathway, scales = "free_y") +
 
   # Titel und Achsenbeschriftungen fuer den Plot.
+  # Der Subtitle zeigt die Modellgewichtungen der drei Pathways.
   labs(
-    title = "Repeatedly misclassified normal samples",
-    subtitle = "Black points show normal samples repeatedly predicted as tumor",
+    title = "Frequently misclassified normal samples",
+    subtitle = coef_subtitle,
     x = "True class",
     y = "Pathway activity score",
     fill = "True class"
+  ) +
+
+  # Farben passend zu euren bisherigen Plots.
+  scale_fill_manual(
+    values = c(
+      "Normal" = "#e8825a",
+      "Tumor" = "#2e8b8a"
+    )
   ) +
 
   # theme_bw macht den Plot klarer und besser lesbar.
@@ -1844,47 +2186,78 @@ ggplot(plot_long, aes(x = outcome, y = Pathway_score, fill = outcome)) +
   # Kleine optische Anpassungen.
   # Die x-Achsenbeschriftung wird gedreht.
   # Der Titel wird fett dargestellt.
+  # Der Subtitle wird etwas kleiner, damit die Koeffizienten gut hineinpassen.
   theme(
     axis.text.x = element_text(angle = 30, hjust = 1),
-    plot.title = element_text(face = "bold")
+    strip.text = element_text(size = 10, face = "bold"),
+    plot.title = element_text(face = "bold"),
+    plot.subtitle = element_text(size = 10),
+    legend.title = element_text(face = "bold")
   )
 ```
+
 The black points indicate the normal samples that were repeatedly predicted as tumor. The violin plots show whether these samples have pathway activity scores that are closer to the normal group or more similar to the tumor group. This helps to visually inspect whether the false-positive classifications may be explained by tumor-like pathway activity patterns.
 
 To make the individual samples easier to see, we also created a boxplot version. Here, all other samples are shown as transparent points, while the repeatedly misclassified normal samples are highlighted in black.
 
 ```{r}
-# Boxplot version of repeatedly misclassified normal samples
+# Boxplot version of frequently misclassified normal samples
+# with pathway weights from the logistic regression model
 
 # Wir verwenden denselben langen Datensatz plot_long wie oben.
-# Zuerst markieren wir nochmal, welche Zeilen zu den stark falsch klassifizierten Normalproben gehoeren.
-# Die schwarzen Punkte sollen nur diese Proben darstellen.
+# In plot_long steht jede Probe mehrfach: einmal pro Pathway.
+# Dadurch koennen wir die drei Pathways spaeter getrennt mit facet_wrap anzeigen.
+
+# Zuerst markieren wir, welche Zeilen zu den haeufig falsch klassifizierten Normalproben gehoeren.
+# strong_normal_ids enthaelt die Sample IDs der Normalproben,
+# die in mindestens 50% ihrer Test-Vorkommen falsch als Tumor vorhergesagt wurden.
 plot_long$highlight <- ifelse(
   plot_long$Sample_ID %in% strong_normal_ids,
-  "Misclassified normal",
+  "Frequently misclassified normal",
   "Other"
 )
 
-# Dieser Datensatz enthaelt alle normalen und Tumorproben ausser den stark falsch klassifizierten Normalproben.
+# Dieser Datensatz enthaelt alle Proben ausser den haeufig falsch klassifizierten Normalproben.
 # Diese Proben werden spaeter als transparente Hintergrundpunkte angezeigt.
+# Dadurch sieht man die allgemeine Verteilung aller Normal- und Tumorproben.
 plot_long_background <- plot_long[
   plot_long$highlight == "Other",
 ]
 
-# Dieser Datensatz enthaelt nur die stark falsch klassifizierten Normalproben.
+# Dieser Datensatz enthaelt nur die haeufig falsch klassifizierten Normalproben.
 # Diese Proben werden spaeter als schwarze Punkte hervorgehoben.
 plot_long_black <- plot_long[
-  plot_long$highlight == "Misclassified normal",
+  plot_long$highlight == "Frequently misclassified normal",
 ]
 
+# Koeffizienten aus dem finalen logistischen Modell extrahieren.
+# Diese Koeffizienten sind die Modellgewichtungen der drei Pathways.
+coef_values <- coef(fit_final)[pathway_cols]
+
+# Subtitle mit Anzahl der schwarzen Punkte und Modellkoeffizienten erstellen.
+coef_subtitle <- paste0(
+  "Black points show ",
+  length(unique(strong_normal_ids)),
+  " normal samples predicted as tumor in at least 50% of test iterations",
+  "\nCoefficients: ",
+  "FA oxidation = ", sprintf("%.2f", coef_values["WP_FATTY_ACID_OMEGAOXIDATION"]), "; ",
+  "Amino acid metab. = ", sprintf("%.2f", coef_values["REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES"]), "; ",
+  "P53 pathway = ", sprintf("%+.2f", coef_values["HALLMARK_P53_PATHWAY"]),
+  "\n+ shifts prediction toward tumor, - shifts prediction toward normal"
+)
+
 # Jetzt erstellen wir die Boxplot-Version.
-# Die Grundstruktur ist wieder: echte Klasse auf der x-Achse, Pathway Score auf der y-Achse.
+# Die Grundstruktur ist:
+# x-Achse: echte Klasse der Probe, also Normal oder Tumor
+# y-Achse: Pathway Activity Score
+# fill = outcome faerbt die Boxplots nach der echten Klasse.
 ggplot(plot_long, aes(x = outcome, y = Pathway_score, fill = outcome)) +
 
-  # Boxplots zeigen die Verteilung pro echter Klasse kompakt.
-  # Die Box zeigt den mittleren Bereich der Werte, die Linie in der Box den Median.
-  # outlier.shape = NA verhindert, dass automatische Ausreisserpunkte angezeigt werden.
-  # Das ist wichtig, weil wir die einzelnen Punkte selbst kontrolliert darstellen wollen.
+  # Boxplots zeigen die Verteilung der Pathway Scores pro echter Klasse kompakt.
+  # Die Box zeigt den mittleren Bereich der Werte.
+  # Die Linie in der Box zeigt den Median.
+  # outlier.shape = NA verhindert automatische Ausreisserpunkte.
+  # Das ist wichtig, weil wir alle Punkte selbst mit geom_jitter anzeigen.
   geom_boxplot(
     width = 0.45,
     outlier.shape = NA,
@@ -1892,33 +2265,52 @@ ggplot(plot_long, aes(x = outcome, y = Pathway_score, fill = outcome)) +
   ) +
 
   # Hier werden alle anderen Proben als transparente Punkte eingezeichnet.
-  # Dadurch sieht man die gesamte Streuung der Daten.
-  # width = 0.12 verschiebt Punkte leicht seitlich, damit sie nicht uebereinander liegen.
-  # alpha = 0.35 macht die Hintergrundpunkte blasser.
+  # Dadurch sieht man, wie stark die einzelnen Samples innerhalb jeder Klasse streuen.
+  # width = 0.12 verschiebt Punkte leicht horizontal.
+  # height = 0 sorgt dafuer, dass die y-Werte nicht veraendert werden.
   geom_jitter(
     data = plot_long_background,
     aes(color = outcome),
     width = 0.12,
+    height = 0,
     size = 1.2,
     alpha = 0.35
   ) +
 
-  # Die wiederholt falsch klassifizierten Normalproben werden als schwarze Punkte eingezeichnet.
-  # Sie fallen dadurch deutlich gegenueber den Hintergrundpunkten auf.
-  geom_point(
+  # Die haeufig falsch klassifizierten Normalproben werden als schwarze Punkte eingezeichnet.
+  # Hier verwenden wir einen etwas groesseren horizontalen Jitter,
+  # damit man alle 6 schwarzen Punkte besser erkennt,
+  # auch wenn zwei Proben sehr aehnliche Werte haben.
+  geom_jitter(
     data = plot_long_black,
     color = "black",
+    width = 0.16,
+    height = 0,
     size = 3
   ) +
 
-  # Auch hier erstellen wir ein eigenes Panel fuer jeden der drei Pathways.
-  # Mit free_y bekommt jeder Pathway eine passende y-Achse.
+  # Fuer jeden der drei Pathways wird ein eigenes Panel erstellt.
+  # scales = "free_y" erlaubt jedem Pathway eine eigene y-Achse.
   facet_wrap(~ Pathway, scales = "free_y") +
+
+  # Farben passend zu euren bisherigen Plots.
+  scale_fill_manual(
+    values = c(
+      "Normal" = "#e8825a",
+      "Tumor" = "#2e8b8a"
+    )
+  ) +
+  scale_color_manual(
+    values = c(
+      "Normal" = "#e8825a",
+      "Tumor" = "#2e8b8a"
+    )
+  ) +
 
   # Titel und Achsenbeschriftungen.
   labs(
-    title = "Repeatedly misclassified normal samples",
-    subtitle = "Black points show normal samples repeatedly predicted as tumor",
+    title = "Frequently misclassified normal samples",
+    subtitle = coef_subtitle,
     x = "True class",
     y = "Pathway activity score"
   ) +
@@ -1926,17 +2318,17 @@ ggplot(plot_long, aes(x = outcome, y = Pathway_score, fill = outcome)) +
   # Klares Plot-Design.
   theme_bw() +
 
-  # Die Legende wird entfernt, weil die Gruppen durch die x-Achse schon klar sind.
-  # Die x-Achsenbeschriftungen werden gedreht.
-  # Der Titel wird fett gemacht.
+  # Die Legende wird entfernt, weil die Gruppen bereits durch die x-Achse erkennbar sind.
+  # Die x-Achsenbeschriftungen werden leicht gedreht.
+  # Der Titel wird fett dargestellt.
   theme(
     legend.position = "none",
     axis.text.x = element_text(angle = 30, hjust = 1),
-    plot.title = element_text(face = "bold")
+    strip.text = element_text(size = 10, face = "bold"),
+    plot.title = element_text(face = "bold"),
+    plot.subtitle = element_text(size = 10)
   )
 ```
-Removing fatty acid omega oxidation clearly reduced model performance. The median AUC decreased from 0.951 in the full model to 0.802 in the reduced model. Median accuracy decreased from 0.889 to 0.750, and median sensitivity decreased from 0.889 to 0.722. This indicates that more tumor samples were misclassified as normal when fatty acid omega oxidation was excluded. Therefore, fatty acid omega oxidation contributed strongly to the separation between tumor and normal samples in the full model. This reduced model was not intended to replace the full model, but to test how much the classification performance depended on fatty acid omega oxidation.
-
 
 
 ##### Contribution of fatty acid omega oxidation to model performance
@@ -2095,6 +2487,7 @@ model_comparison <- data.frame(
 
 model_comparison
 ```
+Removing fatty acid omega oxidation clearly reduced model performance. The median AUC decreased from 0.951 in the full model to 0.802 in the reduced model. Median accuracy decreased from 0.889 to 0.750, and median sensitivity decreased from 0.889 to 0.722. This indicates that more tumor samples were misclassified as normal when fatty acid omega oxidation was excluded. Therefore, fatty acid omega oxidation contributed strongly to the separation between tumor and normal samples in the full model. This reduced model was not intended to replace the full model, but to test how much the classification performance depended on fatty acid omega oxidation.
 
 
 ##### Metadata analysis of repeatedly misclassified normal samples
@@ -2118,7 +2511,7 @@ n_wrong = 33
 misclass_rate = 1.000
 
 
-Compared to the other repeatedly misclassified normal samples, TCGA-BJ-A28W-11 appears to be the clearest problematic case. The other four normal samples were also frequently or always misclassified, but their pathway activity values were not equally extreme across all three pathways. For example, some of them did not show such low fatty acid omega oxidation values, and some had more positive P53 pathway values. Therefore, TCGA-BJ-A28W-11 stands out most clearly as a sample with a tumor-like pathway activity profile.
+Compared to the other repeatedly misclassified normal samples, TCGA-BJ-A28W-11 appears to be the clearest problematic case. The other five normal samples were also frequently or always misclassified, but their pathway activity values were not equally extreme across all three pathways. For example, some of them did not show such low fatty acid omega oxidation values, and some had more positive P53 pathway values. Therefore, TCGA-BJ-A28W-11 stands out most clearly as a sample with a tumor-like pathway activity profile.
 
 Interestingly, the matched tumor sample from the same patient, TCGA-BJ-A28W-01, was also frequently misclassified, but in the opposite direction. This tumor sample was predicted as normal in 20 out of 33 test iterations, resulting in a misclassification rate of 0.606.
 
@@ -2137,59 +2530,7 @@ misclass_rate = 0.606
 
 This suggests that patient TCGA-BJ-A28W is a particularly difficult case for the model. Both the normal and tumor sample show pathway activity profiles that do not allow a clear separation based on the three selected pathways. The normal sample appears tumor-like to the model, while the tumor sample is also often classified as normal.
 
-Afterwards, we analyzed the metadata of the five repeatedly misclassified normal samples to check whether clinical or sample-related factors could help explain these systematic false-positive classifications.
-
-```{r}
-# Sample ID der auffaelligsten falsch klassifizierten Normalprobe speichern
-# Diese Probe wurde in allen Test-Iterationen als Tumor vorhergesagt.
-problem_sample <- "TCGA-BJ-A28W-11"
-
-# Aus der Sample ID extrahieren wir die Patient ID.
-# Bei TCGA IDs stehen die ersten 12 Zeichen fuer den Patienten.
-# Beispiel:
-# TCGA-BJ-A28W-11 = Normalprobe
-# TCGA-BJ-A28W = Patient
-problem_patient <- substr(problem_sample, 1, 12)
-
-# Kontrolle: Patient ID anzeigen
-problem_patient
-```
-
-
-```{r}
-# THCA-Datensatz aus dem grossen Tumor-Normal-Objekt extrahieren
-# tcga_tumor_norm ist eine Liste mit mehreren Tumorarten.
-# Fuer unser Projekt brauchen wir THCA = thyroid carcinoma.
-thca <- tcga_tumor_norm[["THCA"]]
-
-# Klinische Metadaten fuer THCA extrahieren
-# Diese Tabelle enthaelt Informationen wie Alter, Geschlecht, Tumorstadium,
-# histologischen Typ und Tumorstatus.
-thca_clinical <- thca[["clinical"]]
-```
-
-
-```{r}
-# Patient ID festlegen
-problem_patient <- "TCGA-BJ-A28W"
-
-# Klinische Informationen fuer diesen Patienten aus dem THCA clinical data frame herausfiltern.
-# as.character() wird verwendet, damit der Vergleich sicher funktioniert,
-# falls die Spalte PATIENT nicht als character, sondern als factor gespeichert ist.
-patient_info <- thca_clinical[
-  as.character(thca_clinical$PATIENT) == problem_patient,
-]
-
-# In normalen data.frame umwandeln
-patient_info <- as.data.frame(patient_info)
-
-# Transponieren
-t(patient_info)
-
-```
-For patient TCGA-BJ-A28W, the clinical metadata did not indicate an obvious outlier status. The patient was annotated as a 32-year-old female with stage I classical/usual papillary thyroid carcinoma and tumor-free status at follow-up. However, both matched samples from this patient were difficult for the model: the normal sample was consistently predicted as tumor, while the tumor sample was also frequently misclassified. This suggests that the three selected pathway activities may not capture the tumor-normal distinction well for this individual patient.
-
-Next, we analyzed the clinical metadata of the other 4 repeatedly misclassified normal samples.
+Afterwards, we analyzed the metadata of the six repeatedly misclassified normal samples to check whether clinical or sample-related factors could help explain these systematic false-positive classifications.
 
 ```{r}
 # Metadaten der stark falsch klassifizierten Normalproben analysieren
@@ -2253,7 +2594,10 @@ combined_strong_normals <- merge(
 combined_strong_normals
 ```
 
-Clinical metadata were inspected for the normal samples that were repeatedly predicted as tumor. The combined table links the model-based misclassification information with clinical annotations such as age, gender, tumor stage, histological type, vital status, and tumor status. Most of these patients showed similar clinical annotations, including stage I thyroid carcinoma, alive status, and tumor-free follow-up status. Therefore, the metadata did not reveal a clear clinical outlier pattern that could explain the repeated false-positive classifications. This suggests that the misclassifications are more likely related to atypical pathway activity profiles in the selected model features.
+
+The frequently misclassified normal samples did not show a single consistent clinical pattern that could clearly explain the false-positive classifications. Most samples were from female patients, but one sample was from a male patient. Most samples were classified as stage I, while one sample was stage III. Histologically, most cases were classical/usual thyroid papillary carcinoma, with one follicular variant. All patients were alive, but tumor status was not completely uniform, as one patient was annotated as “WITH TUMOR” while the others were tumor free.
+
+Overall, the clinical metadata did not reveal a clear shared clinical outlier pattern among the frequently misclassified normal samples. This suggests that the repeated false-positive classifications are more likely related to their pathway activity profiles in the selected model features rather than to one obvious clinical metadata variable.
 
 
 #### Error direction 2: Tumor samples predicted as normal
@@ -2263,12 +2607,12 @@ After analyzing normal samples that were repeatedly predicted as tumor, we also 
 ```{r}
 # Tumorproben auswaehlen, die besonders oft falsch klassifiziert wurden.
 # outcome == "Tumor" bedeutet: Die Probe ist in Wirklichkeit Tumor.
-# misclass_rate >= 0.8 bedeutet: Die Probe wurde in mindestens 80 Prozent der Test-Iterationen falsch klassifiziert.
+# misclass_rate >= 0.5 bedeutet: Die Probe wurde in mindestens 80 Prozent der Test-Iterationen falsch klassifiziert.
 # Bei Tumorproben heisst falsch klassifiziert:
 # Das Modell hat diese Proben als Normal vorhergesagt.
 strong_misclassified_tumors <- misclassified_with_pathways[
   misclassified_with_pathways$outcome == "Tumor" &
-    misclassified_with_pathways$misclass_rate >= 0.8,
+    misclassified_with_pathways$misclass_rate >= 0.5,
 ]
 
 # Tabelle der stark falsch klassifizierten Tumorproben anzeigen.
@@ -2279,39 +2623,62 @@ strong_misclassified_tumors
 To understand whether these tumor samples show normal-like pathway activity values, we visualized them in the same pathway activity plots. The repeatedly misclassified tumor samples are highlighted as black points.
 
 ```{r}
-# Sample IDs der stark falsch klassifizierten Tumorproben speichern.
+# Boxplot version of frequently misclassified tumor samples
+# with pathway weights from the logistic regression model
+
+# Sample IDs der haeufig falsch klassifizierten Tumorproben speichern.
 # Diese IDs brauchen wir, um die entsprechenden Punkte im Plot schwarz zu markieren.
 strong_tumor_ids <- strong_misclassified_tumors$Sample_ID
 
-# Im langen Plot-Datensatz markieren wir, ob eine Zeile zu einer stark falsch klassifizierten Tumorprobe gehoert.
+# Im langen Plot-Datensatz markieren wir,
+# ob eine Zeile zu einer haeufig falsch klassifizierten Tumorprobe gehoert.
 # plot_long enthaelt pro Sample und pro Pathway eine Zeile.
-# Wenn die Sample ID in strong_tumor_ids vorkommt, wird sie als "Misclassified tumor" markiert.
+# Wenn die Sample ID in strong_tumor_ids vorkommt,
+# wird sie als "Frequently misclassified tumor" markiert.
 # Alle anderen Proben werden als "Other" markiert.
 plot_long$highlight_tumor <- ifelse(
   plot_long$Sample_ID %in% strong_tumor_ids,
-  "Misclassified tumor",
+  "Frequently misclassified tumor",
   "Other"
 )
 
 # Hintergrunddaten erstellen:
-# Das sind alle Proben ausser den stark falsch klassifizierten Tumorproben.
+# Das sind alle Proben ausser den haeufig falsch klassifizierten Tumorproben.
 # Sie werden spaeter als transparente Punkte dargestellt.
 plot_long_background_tumor <- plot_long[
   plot_long$highlight_tumor == "Other",
 ]
 
 # Datensatz fuer die schwarzen Punkte erstellen:
-# Das sind nur die stark falsch klassifizierten Tumorproben.
+# Das sind nur die haeufig falsch klassifizierten Tumorproben.
 plot_long_black_tumor <- plot_long[
-  plot_long$highlight_tumor == "Misclassified tumor",
+  plot_long$highlight_tumor == "Frequently misclassified tumor",
 ]
 
+# Koeffizienten aus dem finalen logistischen Modell extrahieren.
+# Diese Koeffizienten sind die Modellgewichtungen der drei Pathways.
+coef_values <- coef(fit_final)[pathway_cols]
+
+# Subtitle mit Anzahl der schwarzen Punkte und Modellkoeffizienten erstellen.
+coef_subtitle_tumor <- paste0(
+  "Black points show ",
+  length(unique(strong_tumor_ids)),
+  " tumor samples predicted as normal in at least 50% of test iterations",
+  "\nCoefficients: ",
+  "FA oxidation = ", sprintf("%.2f", coef_values["WP_FATTY_ACID_OMEGAOXIDATION"]), "; ",
+  "Amino acid metab. = ", sprintf("%.2f", coef_values["REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES"]), "; ",
+  "P53 pathway = ", sprintf("%+.2f", coef_values["HALLMARK_P53_PATHWAY"]),
+  "\n+ shifts prediction toward tumor, - shifts prediction toward normal"
+)
+
 # Boxplot mit einzelnen Punkten erstellen.
-# Die schwarzen Punkte zeigen Tumorproben, die wiederholt als Normal klassifiziert wurden.
+# Die schwarzen Punkte zeigen Tumorproben,
+# die haeufig als Normal klassifiziert wurden.
 ggplot(plot_long, aes(x = outcome, y = Pathway_score, fill = outcome)) +
 
   # Boxplot zeigt die Verteilung der Pathway Scores pro echter Klasse.
-  # Die Box zeigt den mittleren Bereich der Werte, die Linie in der Box den Median.
+  # Die Box zeigt den mittleren Bereich der Werte.
+  # Die Linie in der Box zeigt den Median.
   # outlier.shape = NA blendet automatische Ausreisserpunkte aus,
   # weil wir alle Punkte selbst kontrolliert darstellen.
   geom_boxplot(
@@ -2322,18 +2689,25 @@ ggplot(plot_long, aes(x = outcome, y = Pathway_score, fill = outcome)) +
 
   # Alle anderen Proben werden als transparente Hintergrundpunkte angezeigt.
   # Dadurch sieht man, wo die markierten Proben im Vergleich zu allen anderen liegen.
+  # height = 0 sorgt dafuer, dass die y-Werte nicht veraendert werden.
   geom_jitter(
     data = plot_long_background_tumor,
     aes(color = outcome),
     width = 0.12,
+    height = 0,
     size = 1.2,
     alpha = 0.35
   ) +
 
-  # Stark falsch klassifizierte Tumorproben werden schwarz hervorgehoben.
-  geom_point(
+  # Haeufig falsch klassifizierte Tumorproben werden schwarz hervorgehoben.
+  # Auch hier verwenden wir geom_jitter statt geom_point,
+  # damit ueberlappende Punkte besser sichtbar werden.
+  # height = 0 ist wichtig, damit die Pathway Scores exakt bleiben.
+  geom_jitter(
     data = plot_long_black_tumor,
     color = "black",
+    width = 0.16,
+    height = 0,
     size = 3
   ) +
 
@@ -2341,10 +2715,24 @@ ggplot(plot_long, aes(x = outcome, y = Pathway_score, fill = outcome)) +
   # free_y erlaubt jedem Pathway eine eigene y-Achse.
   facet_wrap(~ Pathway, scales = "free_y") +
 
+  # Farben passend zu euren bisherigen Plots.
+  scale_fill_manual(
+    values = c(
+      "Normal" = "#e8825a",
+      "Tumor" = "#2e8b8a"
+    )
+  ) +
+  scale_color_manual(
+    values = c(
+      "Normal" = "#e8825a",
+      "Tumor" = "#2e8b8a"
+    )
+  ) +
+
   # Titel und Achsenbeschriftungen fuer den Plot.
   labs(
-    title = "Repeatedly misclassified tumor samples",
-    subtitle = "Black points show tumor samples repeatedly predicted as normal",
+    title = "Frequently misclassified tumor samples",
+    subtitle = coef_subtitle_tumor,
     x = "True class",
     y = "Pathway activity score"
   ) +
@@ -2358,7 +2746,9 @@ ggplot(plot_long, aes(x = outcome, y = Pathway_score, fill = outcome)) +
   theme(
     legend.position = "none",
     axis.text.x = element_text(angle = 30, hjust = 1),
-    plot.title = element_text(face = "bold")
+    strip.text = element_text(size = 10, face = "bold"),
+    plot.title = element_text(face = "bold"),
+    plot.subtitle = element_text(size = 10)
   )
 ```
 
@@ -2413,14 +2803,12 @@ combined_strong_tumors <- merge(
 combined_strong_tumors
 ```
 
-The clinical metadata of the false-negative tumor samples were more heterogeneous than those of the false-positive normal samples. Many cases were stage I, but one sample was stage II. One patient was annotated as dead and with tumor, and one case belonged to the follicular subtype. However, most cases were still classical/usual papillary thyroid carcinoma.
+Clinical metadata were inspected for the seven tumor samples that were frequently predicted as normal, defined by a misclassification rate of at least 0.5. These false-negative tumor samples showed some heterogeneity in their clinical annotations. Most cases were stage I, while one case was stage II. Most patients were alive and tumor free, but one patient was annotated as dead and with tumor, and another patient was alive but also annotated as with tumor. Histologically, most cases were classical/usual papillary thyroid carcinoma, while one case belonged to the follicular subtype.
 
-Therefore, the metadata showed some individual clinically notable cases, but no uniform clinical pattern that explained all false-negative classifications.
+Overall, the metadata showed some individual clinically notable cases, but no uniform clinical pattern that explained all false-negative classifications. The repeated misclassifications therefore do not appear to be driven by one obvious clinical metadata variable alone.
 
-False-negative cases are particularly relevant because they represent tumor samples that were repeatedly predicted as normal. In a diagnostic setting, this type of error would be more critical than false-positive classifications. Overall, these results indicate a limitation of the current three-pathway model. 
+False-negative cases are particularly relevant because they represent tumor samples that were repeatedly predicted as normal. In a diagnostic setting, this type of error would be more critical than false-positive classifications. Together with the pathway activity profiles, these results indicate a limitation of the current three-pathway model.
 
-
-If the goal were to minimize missed tumor samples, the classification threshold could be adjusted to increase sensitivity, or additional pathway features could be included.
 
 #### GSEA: Misclassified normal vs. misclassified tumor samples
 
@@ -2553,13 +2941,6 @@ These samples indeed exhibit an atypical, tumor-like activity profile. This repr
  As discussed earlier, this result is not suitable for deriving new features for the classification model, since doing so would be circular (overfitting to exactly the samples the existing model already misclassified) and statistically unstable given the small group sizes (n = 4-7 per group). Furthermore, the underlying cause (why these particular samples show this profile) remains speculative without additional metadata.
  
  This analysis was valuable as an interpretation and discussion tool, providing a biologically plausible characterization of the model's errors, but the underlying cause remains unclear and should not be over-interpreted or used to improve the model.
-
-
-
-
-
-
-
 
 
 ### Summary of the logistic regression analysis
