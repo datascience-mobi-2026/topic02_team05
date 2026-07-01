@@ -122,6 +122,7 @@ valid_pathways <- pathway_coverage$Pathway[
 
 length(valid_pathways)
 ```
+
 #### Results
 
 - Original pathways: 611
