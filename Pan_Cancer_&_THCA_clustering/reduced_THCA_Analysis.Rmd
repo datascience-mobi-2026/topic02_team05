@@ -747,7 +747,9 @@ plot(thca_pca$x[,1],
      cex = 0.7,
      xlab = "PC1",
      ylab = "PC2",
-     main = "PCA coloured by K-Means clusters THCA (k = 4)")
+     main = "PCA coloured by K-Means clusters (k = 4)",
+     font.main = 1, 
+     xlim = c(min(thca_pca$x[,1]) * 1.05, 50))
 
 # add legend
 legend("topleft",
@@ -1384,6 +1386,7 @@ volcano_plot_thca_cluster4 <- ggplot(
 volcano_plot_thca_cluster4
 ```
 
+
 ```{r fig.width=10, fig.height=6}
 # Dedifferentiation pathways
 paths_THCA <- list(
@@ -1451,7 +1454,7 @@ volcano_plot_thca_cluster1 <- ggplot(
   geom_hline(yintercept = -log10(0.05), linetype = 2) +
   theme_bw() +
   labs(
-    title = "Volcano plot: THCA Cluster 1 vs remaining samples (k = 4)",
+    title = "Cluster 1 vs remaining samples (k = 4)",
     x = "Mean pathway activity difference (Cluster 1 - Other)",
     y = "-log10 adjusted p-value (capped at 100)",
     color = "Pathway activity"
@@ -2011,9 +2014,17 @@ The pathways differentiating the Leiden clusters showed substantial overlap with
 To summarize the overall clustering structure, a final heatmap of pathway activity scores was generated, annotated with all clustering solutions (K-means k = 2, 3, 4 and Leiden clustering) alongside histological type, allowing direct visual comparison of how the different clustering approaches relate to one another and to the original sample structure.
 
 ```{r fig.width=15, fig.height=10}
+# Histological_Type Labels
+histological_types_short <- dplyr::case_when(
+  grepl("Classical", histological_types)  ~ "Classical",
+  grepl("Follicular", histological_types) ~ "Follicular",
+  grepl("Tall Cell", histological_types)  ~ "Tall Cell",
+  TRUE                                     ~ "Other"
+)
+
 # Build summary annotation data frame with all clustering solutions + histological type
 summary_annotation_df <- data.frame(
-  Histological_Type = histological_types,
+  Histological_Type = histological_types_short,
   KMeans_k2 = factor(kmeans_thca_2$cluster),
   KMeans_k3 = factor(kmeans_thca_3$cluster),
   KMeans_k4 = factor(kmeans_thca_4$cluster),
@@ -2023,6 +2034,34 @@ summary_annotation_df <- data.frame(
 # set rownames to match sample IDs (required for heatmap annotation)
 rownames(summary_annotation_df) <- rownames(thca_heatmap)
 
+# cluster colors
+make_cluster_colors <- function(n) {
+  pal <- switch(
+    as.character(n),
+    "2" = c(col_dark_teal, col_dark_red),
+    "3" = c(col_dark_teal, col_salmon, col_dark_red),
+    "4" = c(col_dark_teal, col_light_teal, col_salmon, col_dark_red),
+    # Fallback für andere n: gleichmäßige Interpolation zwischen den Polen
+    colorRampPalette(c(col_dark_teal, col_dark_red))(n)
+  )
+  names(pal) <- as.character(1:n)
+  pal
+}
+
+# define annotation colors
+annotation_colors <- list(
+  Leiden    = make_cluster_colors(length(levels(summary_annotation_df$Leiden))),
+  KMeans_k2 = make_cluster_colors(length(levels(summary_annotation_df$KMeans_k2))),
+  KMeans_k3 = make_cluster_colors(length(levels(summary_annotation_df$KMeans_k3))),
+  KMeans_k4 = make_cluster_colors(length(levels(summary_annotation_df$KMeans_k4))),
+  Histological_Type = c(
+    "Classical"  = col_light_teal,
+    "Follicular" = col_dark_red,
+    "Tall Cell"  = col_salmon,
+    "Other"      = "grey80"
+  )
+)
+
 # define color breaks: cap the color scale at -2 and +2 (after column-wise z-scoring)
 breaks <- seq(-2, 2, length.out = length(heatmap_colors) + 1)
 
@@ -2030,21 +2069,22 @@ breaks <- seq(-2, 2, length.out = length(heatmap_colors) + 1)
 legend_breaks <- c(-2, -1, 0, 1, 2)
 legend_labels <- c("-2", "-1", "0", "1", "2 (z-score)")
 
-# Generate summary heatmap with all clustering solutions as row annotations
+# plot heatmap
 pheatmap(
   thca_heatmap,
   annotation_row = summary_annotation_df,
-  scale = "column",                       # z-score each pathway across samples
-  clustering_distance_rows = "euclidean", # distance metric for clustering samples
-  clustering_distance_cols = "euclidean", # distance metric for clustering pathways
-  clustering_method = "average",          # average linkage clustering
-  show_rownames = FALSE,                  # hide sample IDs
-  show_colnames = FALSE,                  # hide pathway names
-  color = heatmap_colors,                 # dark teal -> white -> salmon gradient
-  breaks = breaks,                        # cap color scale at -2/+2 for stronger colors
-  legend_breaks = legend_breaks,          # explicit z-score tick marks on legend
-  legend_labels = legend_labels,          # label top value with z-score unit
-  main = "THCA samples clustered by pathway activity, annotated with all clustering solutions"
+  annotation_colors = annotation_colors,
+  scale = "column",
+  clustering_distance_rows = "euclidean",
+  cluster_cols = FALSE,
+  clustering_method = "average",
+  show_rownames = FALSE,
+  show_colnames = FALSE,
+  color = heatmap_colors,
+  breaks = breaks,
+  legend_breaks = legend_breaks,
+  legend_labels = legend_labels,
+  main = "Annotated heatmap of THCA samples clustered by pathway activity",
 )
 ```
 
