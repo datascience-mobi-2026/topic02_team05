@@ -2185,64 +2185,101 @@ get_pathways_data <- function() {
 
 get_vulcano_plot <- function(thca_subtype, PC){
 
-  # get pathways with the top 10 positive and top 10 negative loadings on the chosen PC
+  if (thca_subtype == "Thyroid Papillary Carcinoma - Classical/usual") {
+    subtype_label <- "Classical"
+  } else if (thca_subtype == "Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)") {
+    subtype_label <- "Follicular"
+  } else if (thca_subtype == "Thyroid Papillary Carcinoma - Tall Cell (>= 50% tall cell features)") {
+    subtype_label <- "Tall Cell"
+  } else {
+    subtype_label <- thca_subtype
+  }
+
+  plot_results <- results
+
   pc_loadings <- get_PC_loadings(PC)
+
   highlight_pathways <- c(
-    head(pc_loadings$Pathway[order(pc_loadings$Loading,
-                                   decreasing = TRUE)], 10),
-    head(pc_loadings$Pathway[order(pc_loadings$Loading)], 10)
+    head(
+      pc_loadings$Pathway[order(pc_loadings$Loading, decreasing = TRUE)],
+      10
+    ),
+    head(
+      pc_loadings$Pathway[order(pc_loadings$Loading)],
+      10
+    )
   )
 
-  # flag whether each pathway is among the top PC-associated pathways
-  results$Highlight <- results$Pathway %in% highlight_pathways
+  plot_results$Highlight <- plot_results$Pathway %in% highlight_pathways
 
-  # classify each pathway by significance and direction of effect
-  results$Direction <- ifelse(
-    results$p_value < 0.05 & results$logFC > 0,
+  plot_results$Direction <- ifelse(
+    plot_results$p_value < 0.05 & plot_results$logFC > 0,
     "Up",
     ifelse(
-      results$p_value < 0.05 & results$logFC < 0,
+      plot_results$p_value < 0.05 & plot_results$logFC < 0,
       "Down",
       "NS"
     )
   )
 
-  # build the volcano plot
   plot <- ggplot(
-    results,
+    plot_results,
     aes(
       x = logFC,
       y = -log10(p_value)
     )
   ) +
-    # standard volcano coloring by direction/significance
     geom_point(
-    aes(color = Direction),
-    alpha = 1
-  )+
-    # outline the PC-highlighted pathways with a black border, on top of the colored points
+      aes(color = Direction),
+      alpha = 1
+    ) +
     geom_point(
-      data = subset(results, Highlight),
-      shape = 21,
+      data = subset(plot_results, Highlight),
+      aes(shape = "Top PC loading"),
       fill = NA,
       color = "black",
       stroke = 1.2,
       size = 3
     ) +
-   scale_color_manual(
-    name = "Differential activity",
-    values = c(
-      "Up" = "#b2182b",
-      "Down" = "#2166ac",
-      "NS" = "grey70"
-    )
-  ) +
-    theme_minimal() +
-    labs(
-      x = "Effect size",
-      y = "-log10(p-value)",
-      title = paste(thca_subtype, "vs Rest pathway analysis")
+    scale_color_manual(
+      name = "Differential activity",
+      values = c(
+        "Up" = "#b2182b",
+        "Down" = "#2166ac",
+        "NS" = "grey70"
+      )
     ) +
+    scale_shape_manual(
+      name = "",
+      values = c("Top PC loading" = 21)
+    ) +
+    guides(
+      shape = guide_legend(
+        override.aes = list(
+          fill = NA,
+          color = "black",
+          size = 3,
+          stroke = 1.2
+        )
+      )
+    ) +
+    theme_minimal() +
+theme(
+  plot.title = element_text(hjust = 0.5),
+  plot.title.position = "plot"
+  #legend.position = "none"
+) +
+labs(
+  x = "Effect size",
+  y = "-log10(p-value)",
+  title = paste0(
+    "Differential pathway analysis\n",
+    "(",
+    subtype_label,
+    " THCA vs others",
+    ")"
+  )
+) +
     geom_vline(
       xintercept = 0,
       linetype = 2
@@ -2381,7 +2418,7 @@ length(get_pathway_intersection("Thyroid Papillary Carcinoma - Classical/usual",
 
 Next, the Follicular subtype was tested:
 
-```{r fig.width=10, fig.height=4}
+```{r fig.width=3, fig.height=3}
 results <- create_pathways_data("Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)")
 get_vulcano_plot("Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)", 2)
 get_top_pathway_table("Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)")
@@ -2474,6 +2511,68 @@ fit_testing_scores <- function(pca_model) {
 
   return(test_pcs)
 }
+```
+
+The histological type specific PCA delivered adequate predictors for logistic regression. For example PC3 of Follicular specific differental pathway analysis:
+```{r fig.width=3, fig.height=3, dpi=300}
+# Binary response
+is_Follicular <- factor(
+  histological_types == "Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)",
+  levels = c(FALSE, TRUE)
+)
+
+# Train/test split
+split_data(is_Follicular)
+
+# Follicular-specific PCA model
+pca_model_Follicular <- get_model_PCA("Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)")
+
+# Violin plot data
+plot_df_Follicular <- data.frame(
+  Group = factor(
+    ifelse(training_outcome == TRUE, "Follicular", "Other"),
+    levels = c("Other", "Follicular")
+  ),
+  PC = pca_model_Follicular$x[, 3]
+)
+
+# Plot
+ggplot(
+  plot_df_Follicular,
+  aes(
+    x = Group,
+    y = PC,
+    fill = Group
+  )
+) +
+  geom_violin(trim = FALSE, alpha = 0.7) +
+  geom_boxplot(
+    width = 0.12,
+    outlier.shape = NA,
+    fill = "white"
+  ) +
+  geom_jitter(
+    width = 0.08,
+    alpha = 0.35,
+    size = 1
+  ) +
+  scale_fill_manual(
+    values = c(
+      Follicular = col_light_salmon,
+      Other = col_light_teal
+    )
+  ) +
+  theme_bw() +
+  theme(
+    legend.position = "none",
+    plot.title = element_text(hjust = 0.5)
+  ) +
+  labs(
+    title = "Follicular THCA vs Other",
+    subtitle = "Follicular-specific PCA model, PC3",
+    x = NULL,
+    y = "PC3 score"
+  )
 ```
 
 ```{r}
@@ -2748,62 +2847,108 @@ plot_rocs <- function(thca_subtypes_vect) {
 # Function to plot mean ROC curves with ± 1 SD shading across 100 iterations
 plot_mean_rocs <- function(thca_subtypes_vect) {
 
-  # project palette colors per subtype
-  cols <- c(Classical  = col_dark_teal,
-            Follicular = col_dark_red,
-            Tall_cell  = col_salmon)
+  cols <- c(
+    Classical  = col_dark_teal,
+    Follicular = col_dark_red,
+    Tall_cell  = col_salmon
+  )
 
-  spec_grid <- seq(0, 1, length.out = 200) # common specificity grid for interpolation
+  spec_grid <- seq(0, 1, length.out = 200)
 
-  # empty plot canvas with correct axis orientation (specificity decreasing left to right)
-  plot(NA, xlim = c(1, 0), ylim = c(0, 1),
-       xlab = "Specificity", ylab = "Sensitivity", main = "Mean ROC curves")
+  old_par <- par(no.readonly = TRUE)
+  on.exit(par(old_par))
 
-  abline(a = 1, b = -1, col = "grey70") # diagonal reference line (random classifier)
+  par(
+  mar = c(10, 4, 2, 2),
+  mgp = c(2, 0.6, 0)
+)
+
+  plot(
+    NA,
+    xlim = c(1, 0),
+    ylim = c(0, 1),
+    xlab = "Specificity",
+    ylab = "Sensitivity",
+  )
+  
+  par(xpd = FALSE)
+abline(a = 1, b = -1, col = "grey70")
+par(xpd = NA)
+  
+  title(
+  main = "Mean ROC curves",
+  line = 0.5,
+  cex.main = 1.2,
+  font.main = 1
+)
 
   mean_auc <- c()
-  sd_auc   <- c()
+  sd_auc <- c()
 
   for (subtype in thca_subtypes_vect) {
 
-    preds  <- get(paste0("preds_",  subtype))
+    preds  <- get(paste0("preds_", subtype))
     truths <- get(paste0("truths_", subtype))
 
-    # compute ROC for each of the 100 iterations
     rocs <- lapply(seq_along(preds), function(i) {
       roc(droplevels(truths[[i]]), preds[[i]], quiet = TRUE)
     })
 
-    # interpolate sensitivity at each point on the common specificity grid
     sens_mat <- sapply(rocs, function(r) {
-      coords(r, x = spec_grid, input = "specificity",
-             ret = "sensitivity", transpose = FALSE)$sensitivity
+      coords(
+        r,
+        x = spec_grid,
+        input = "specificity",
+        ret = "sensitivity",
+        transpose = FALSE
+      )$sensitivity
     })
 
-    mean_sens <- rowMeans(sens_mat, na.rm = TRUE) # mean sensitivity across iterations
-    sd_sens   <- apply(sens_mat, 1, sd, na.rm = TRUE) # SD of sensitivity across iterations
+    mean_sens <- rowMeans(sens_mat, na.rm = TRUE)
+    sd_sens <- apply(sens_mat, 1, sd, na.rm = TRUE)
 
-    # shade ± 1 SD band around mean ROC curve
-    polygon(c(spec_grid, rev(spec_grid)),
-            c(pmax(mean_sens - sd_sens, 0), rev(pmin(mean_sens + sd_sens, 1))),
-            col = adjustcolor(cols[subtype], alpha.f = 0.2), border = NA)
+    polygon(
+      c(spec_grid, rev(spec_grid)),
+      c(
+        pmax(mean_sens - sd_sens, 0),
+        rev(pmin(mean_sens + sd_sens, 1))
+      ),
+      col = adjustcolor(cols[subtype], alpha.f = 0.2),
+      border = NA
+    )
 
-    # draw mean ROC curve
-    lines(spec_grid, mean_sens, col = cols[subtype], lwd = 2)
+    lines(
+      spec_grid,
+      mean_sens,
+      col = cols[subtype],
+      lwd = 2
+    )
 
-    # compute mean and SD of AUC across iterations
     aucs <- sapply(rocs, auc)
     mean_auc[subtype] <- mean(aucs)
-    sd_auc[subtype]   <- sd(aucs)
+    sd_auc[subtype] <- sd(aucs)
   }
 
-  # legend with mean AUC ± SD per subtype
-  legend("bottomright",
-         legend = paste0(thca_subtypes_vect, " AUC ",
-                         round(mean_auc[thca_subtypes_vect], 3), " ± ",
-                         round(sd_auc[thca_subtypes_vect], 3)),
-         col = cols[thca_subtypes_vect], lwd = 2)
+ legend(
+  x = 0.5,
+  y = -0.45,
+  legend = paste0(
+    thca_subtypes_vect,
+    " AUC ",
+    round(mean_auc[thca_subtypes_vect], 3),
+    " ± ",
+    round(sd_auc[thca_subtypes_vect], 3)
+  ),
+  col = cols[thca_subtypes_vect],
+  lwd = 2,
+  horiz = FALSE,
+  bty = "n",
+  xjust = 0.5,
+  yjust = 1,
+  cex = 0.9
+)
 }
+
 ```
 
 ```{r fig.width=10, fig.height=6}
