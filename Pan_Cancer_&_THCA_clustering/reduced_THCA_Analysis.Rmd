@@ -2227,6 +2227,7 @@ get_vulcano_plot <- function(thca_subtype, PC){
 theme(
   plot.title = element_text(hjust = 0.5),
   plot.title.position = "plot"
+  #legend.position = "none"
 ) +
 labs(
   x = "Effect size",
@@ -2377,7 +2378,7 @@ length(get_pathway_intersection("Thyroid Papillary Carcinoma - Classical/usual",
 
 Next, the Follicular subtype was tested:
 
-```{r fig.width=10, fig.height=4}
+```{r fig.width=3, fig.height=3}
 results <- create_pathways_data("Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)")
 get_vulcano_plot("Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)", 2)
 get_top_pathway_table("Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)")
@@ -2473,7 +2474,7 @@ fit_testing_scores <- function(pca_model) {
 ```
 
 The histological type specific PCA delivered adequate predictors for logistic regression. For example PC3 of Follicular specific differental pathway analysis:
-```{r fig.width=4, fig.height=3, dpi=300}
+```{r fig.width=3, fig.height=3, dpi=300}
 # Binary response
 is_Follicular <- factor(
   histological_types == "Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)",
