@@ -547,39 +547,60 @@ Based on these results, k-means clustering was performed for k = 2, 3, 4 and 5 t
 ```{r}
 # k-means for k=2
 set.seed(123)
-
 kmeans_thca_2 <- kmeans(
   thca_kmeans_data,
   centers = 2,
   nstart = 25
 )
+table(kmeans_thca_2$cluster)
 
+# relabel clusters to match spatial order along PC1 (left to right: 2->1, 1->2)
+kmeans_thca_2$cluster <- as.integer(
+  factor(kmeans_thca_2$cluster,
+         levels = c(2, 1))
+)
+
+# verify new cluster labels and sizes
 table(kmeans_thca_2$cluster)
 ```
 
 ```{r}
 # k-means for k=3
 set.seed(123)
-
 kmeans_thca_3 <- kmeans(
   thca_kmeans_data,
   centers = 3,
   nstart = 25
 )
+table(kmeans_thca_3$cluster)
 
+# relabel clusters to match spatial order along PC1 (left to right: 2->1, 1->2, 3->3)
+kmeans_thca_3$cluster <- as.integer(
+  factor(kmeans_thca_3$cluster,
+         levels = c(2, 1, 3))
+)
+
+# verify new cluster labels and sizes
 table(kmeans_thca_3$cluster)
 ```
 
 ```{r}
 # k-means for k=4
 set.seed(123)
-
 kmeans_thca_4 <- kmeans(
   thca_kmeans_data,
   centers = 4,
   nstart = 25
 )
+table(kmeans_thca_4$cluster)
 
+# relabel clusters to match spatial order along PC1 (left to right: 2->1, 1->2, 4->3, 3->4)
+kmeans_thca_4$cluster <- as.integer(
+  factor(kmeans_thca_4$cluster,
+         levels = c(2, 1, 4, 3))
+)
+
+# verify new cluster labels and sizes
 table(kmeans_thca_4$cluster)
 ```
 
@@ -689,7 +710,7 @@ For k = 3:
 
 ```{r fig.width=10, fig.height=6}
 # colors for the three k=3 clusters from project palette
-cluster_colors_k3 <- c(col_dark_teal, col_dark_red, col_salmon)
+cluster_colors_k3 <- c(col_dark_teal, col_salmon, col_dark_red)
 
 plot(thca_pca$x[,1],
      thca_pca$x[,2],
@@ -708,7 +729,7 @@ legend("topright",
        cex = 0.8)
 ```
 
-The k = 3 solution further subdivided the major pathway activity gradient observed in the k = 2 analysis. Cluster 2 occupied one extreme of the PC1 axis, Cluster 3 the opposite extreme, while Cluster 1 displayed an intermediate position. This pattern suggests the presence of three pathway activity states arranged along a continuum rather than three completely independent groups.
+The k = 3 solution further subdivided the major pathway activity gradient observed in the k = 2 analysis. Cluster 1 occupied one extreme of the PC1 axis, Cluster 3 the opposite extreme, while Cluster 2 displayed an intermediate position. This pattern suggests the presence of three pathway activity states arranged along a continuum rather than three completely independent groups.
 
 For k = 4: 
 
@@ -717,7 +738,7 @@ For k = 4:
 par(mar = c(8, 4, 4, 2))
 
 # colors for the four k=4 clusters from project palette
-cluster_colors_k4 <- c(col_light_teal, col_dark_teal, col_dark_red, col_salmon)
+cluster_colors_k4 <- c(col_dark_teal, col_light_teal, col_salmon, col_dark_red)
 
 plot(thca_pca$x[,1],
      thca_pca$x[,2],
@@ -729,7 +750,7 @@ plot(thca_pca$x[,1],
      main = "PCA coloured by K-Means clusters THCA (k = 4)")
 
 # add legend
-legend("topright",
+legend("topleft",
        legend = paste("Cluster", levels(thca_pca_df$cluster_k4)),
        col = cluster_colors_k4,
        pch = 16,
@@ -769,7 +790,7 @@ text(
 )
 ```
 
-The k = 4 solution further subdivided the THCA cohort along PC1, with Cluster 2 forming a small, clearly separated subgroup at the extreme negative end, while Clusters 1, 4, and 3 showed more gradual, overlapping transitions across the remaining PC1 range.
+The k = 4 solution further subdivided the THCA cohort along PC1, with Cluster 1 forming a small, clearly separated subgroup at the extreme negative end, while Clusters 2, 3, and 4 showed more gradual, overlapping transitions across the remaining PC1 range.
 
 2. Differences in pathway activity across clusters
 
@@ -881,7 +902,7 @@ volcano_plot_k2_thca <- ggplot(
   ) +
   geom_vline(xintercept = 0, linetype = "dashed") +
   geom_hline(yintercept = -log10(0.05), linetype = 2) +
-  scale_x_continuous(limits = c(min(volcano_k2_thca$logFC) * 1.05, 0.5)) + # extend slightly past 0
+  scale_x_continuous(limits = c(min(volcano_k2_thca$logFC) * 1.05, 1.5)) + 
   theme_bw() +
   labs(
     title = "Volcano plot: THCA k = 2 clusters",
@@ -902,21 +923,21 @@ table(volcano_k2_thca$pathway_direction)
 range(volcano_k2_thca$adj_p_value)
 ```
 
-Of the 611 tested pathways, 610 showed significantly higher activity in Cluster 1, while only a single pathway was significantly higher in Cluster 2, confirming the broadly opposite pathway activity profiles observed for the two clusters in the hierarchical clustering heatmap, where one cluster showed predominantly elevated and the other predominantly reduced pathway activity overall.
+Of the 611 tested pathways, 610 showed significantly higher activity in Cluster 2, while only a single pathway was significantly higher in Cluster 1, confirming the broadly opposite pathway activity profiles observed for the two clusters in the hierarchical clustering heatmap, where one cluster showed predominantly elevated and the other predominantly reduced pathway activity overall.
 
 ```{r fig.width=10, fig.height=6}
-# Top 10 pathways from Cluster 1 (by absolute logFC)
+# Top 10 pathways higher in Cluster 2 (high activity pole, by absolute logFC)
 top_pathways_k2_thca <- volcano_k2_thca %>%
-  filter(pathway_direction == "Higher in Cluster 1") %>%
+  filter(pathway_direction == "Higher in Cluster 2") %>%
   arrange(desc(abs(logFC))) %>%
   slice_head(n = 10)
 
-# the single significant pathway higher in Cluster 2 (always included)
-top_pathway_k2_cluster2 <- volcano_k2_thca %>%
-  filter(pathway_direction == "Higher in Cluster 2")
+# the single significant pathway higher in Cluster 1 (OXPHOS, always included)
+top_pathway_k2_cluster1 <- volcano_k2_thca %>%
+  filter(pathway_direction == "Higher in Cluster 1")
 
 # combine both, format, and select relevant columns
-top_pathways_k2_thca <- bind_rows(top_pathways_k2_thca, top_pathway_k2_cluster2) %>%
+top_pathways_k2_thca <- bind_rows(top_pathways_k2_thca, top_pathway_k2_cluster1) %>%
   mutate(
     logFC = round(logFC, 3),
     adj_p_value = formatC(adj_p_value, format = "e", digits = 2)
@@ -927,7 +948,7 @@ top_pathways_k2_thca <- bind_rows(top_pathways_k2_thca, top_pathway_k2_cluster2)
 top_pathways_k2_thca %>%
   kable(
     col.names = c("Pathway", "logFC", "Adj. p-value", "Direction"),
-    caption = "Top 10 pathways higher in Cluster 1 and the single pathway higher in Cluster 2 (THCA K-Means clusters, k = 2)"
+    caption = "Top 10 pathways higher in Cluster 2 and the single pathway higher in Cluster 1 (THCA K-Means clusters, k = 2)"
   ) %>%
   kable_styling(
     bootstrap_options = c("striped", "hover", "condensed"),
@@ -935,7 +956,7 @@ top_pathways_k2_thca %>%
   )
 ```
 
-Notably, the single pathway elevated in Cluster 2, WP_OXIDATIVE_PHOSPHORYLATION, together with the elevated MAPK activity in Cluster 1, lends some support to a BRAF-like/RAS-like interpretation of the k = 2 clustering, consistent with the higher OXPHOS activity reported for RAS-like tumors. However, the concurrent elevation of TCA cycle activity in Cluster 1 does not fully align with this framework, suggesting the clustering reflects a related but not fully equivalent axis of variation.
+Notably, the single pathway elevated in Cluster 1, WP_OXIDATIVE_PHOSPHORYLATION, together with the elevated MAPK activity in Cluster 2, lends some support to a BRAF-like/RAS-like interpretation of the k = 2 clustering, consistent with the higher OXPHOS activity reported for RAS-like tumors (Nishant et al., 2014). However, the concurrent elevation of TCA cycle activity in Cluster 2 does not fully align with this framework, suggesting the clustering reflects a related but not fully equivalent axis of variation.
 
 For k=3: 
 As in the pan-cancer analysis, mean pathway activities were calculated for each cluster. The resulting cluster-level pathway profiles were visualized using a heatmap to identify pathways contributing to the observed cluster structure and to characterize potential THCA-specific pathway activity states.
@@ -983,7 +1004,7 @@ pheatmap(
 )
 ```
 
-The k = 3 heatmap shows a clear pathway activity gradient across the THCA clusters. Cluster 3 displays the highest relative pathway activity across most pathways, Cluster 2 shows the lowest activity, and Cluster 1 represents an intermediate state. This supports the PCA result, where the three clusters were arranged along a continuum rather than forming completely separate groups.
+The k = 3 heatmap shows a clear pathway activity gradient across the THCA clusters. Cluster 3 displays the highest relative pathway activity across most pathways, Cluster 1 shows the lowest activity, and Cluster 2 represents an intermediate state. This supports the PCA result, where the three clusters were arranged along a continuum rather than forming completely separate groups.
 
 For k=4:
 To characterize the biological differences between the THCA k = 4 clusters, a differential pathway analysis was performed. Pathway activity scores were combined with the corresponding k-means cluster assignments, and each cluster was compared against all remaining THCA samples. For each pathway, differences in activity were quantified as mean pathway activity differences, and statistical significance was assessed using the Wilcoxon rank-sum test, with correction for multiple testing using the Benjamini-Hochberg procedure.
@@ -991,7 +1012,7 @@ To characterize the biological differences between the THCA k = 4 clusters, a di
 ```{r}
 # Differential pathway analysis for THCA k = 4
 
-# Step 1: combine pathway scores with k-means cluster assignment
+# combine pathway scores with k-means cluster assignment
 
 # use THCA pathway score matrix as basis
 cluster_scores_thca_k4 <- as.data.frame(thca_kmeans_data)
@@ -1147,7 +1168,7 @@ k4_dotplot_thca <- ggplot(
 k4_dotplot_thca
 ```
 
-The dot plot of top differential pathways across k = 4 clusters revealed a clear asymmetry: Cluster 3 showed consistently elevated activity across multiple pathways related to cell cycle regulation, DNA damage response, TGF-β signaling, and metabolic reprogramming, while Clusters 1 and 2 showed reduced activity across the same pathway groups, with Cluster 2 showing the strongest reduction. Cluster 4 showed only marginal pathway activity differences relative to the remaining samples, with its top-ranked pathways displaying near-zero effect sizes and low statistical significance, suggesting it represents the least molecularly distinct subgroup within the cohort. This pattern of progressively increasing pathway activity from Cluster 2 through Cluster 1 toward Cluster 3, with Cluster 4 occupying a peripheral intermediate position, is consistent across functionally diverse pathway programs, raising the hypothesis that the observed clustering axis may reflect a molecular dedifferentiation gradient analogous to the progression from differentiated papillary and follicular thyroid carcinoma toward the aggressive anaplastic subtype (ATC).
+The dot plot of top differential pathways across k = 4 clusters revealed a clear asymmetry: Cluster 4 showed consistently elevated activity across multiple pathways related to cell cycle regulation, DNA damage response, TGF-β signaling, and metabolic reprogramming, while Clusters 2 and 3 showed reduced activity across the same pathway groups, with Cluster 1 showing the strongest reduction. Cluster 3 showed only marginal pathway activity differences relative to the remaining samples, with its top-ranked pathways displaying near-zero effect sizes and low statistical significance, suggesting it represents the least molecularly distinct subgroup within the cohort. This pattern of progressively increasing pathway activity from Cluster 1 through Clusters 2 and 3 toward Cluster 4 is consistent across functionally diverse pathway programs, suggesting that the observed clustering axis may reflect a continuous biological gradient. To further characterize the nature of this gradient, the principal component driving the separation between clusters was examined. 
 
 ##### Analysis: Gradient along PC1
 
@@ -1284,7 +1305,7 @@ diff_results_thca_k4 %>%
   arrange(desc(significant_pathways))
 ```
 
-Cluster 3 had the highest number of significant pathways, closely followed by clusters 1 and 2. However, Cluster 2 showed by far the highest average absolute log fold change, indicating the strongest overall pathway activity differences compared to the remaining samples. Therefore, Cluster 2 was selected for a more detailed volcano plot analysis. Additionally, Cluster 3 was analyzed since it forms the other extreme in the PCA plot. 
+Cluster 4 had the highest number of significant pathways, closely followed by clusters 1 and 2. However, Cluster 1 showed by far the highest average absolute log fold change, indicating the strongest overall pathway activity differences compared to the remaining samples. Therefore, Cluster 1 was selected for a more detailed volcano plot analysis. Additionally, Cluster 4 was analyzed since it forms the other extreme in the PCA plot. 
 
 ```{r fig.width=10, fig.height=6}
 # Dedifferentiation pathways
@@ -1300,46 +1321,40 @@ paths_THCA <- list(
   OXPHOS,
   One_carbon_Folate_Pyrimidine_metabolism,
   glycolysis_lactate_generation
-  )
+)
 
 # Convert list into one vector of pathway names
 dedifferentiation_pathways <- unique(
   unlist(paths_THCA, use.names = FALSE)
 )
 
-# Select results for Cluster 3
-volcano_thca_cluster3 <- diff_results_thca_k4 %>%
-  filter(cluster == 3) %>%
+# Select results for Cluster 4 (dedifferentiated/ATC-like pole)
+volcano_thca_cluster4 <- diff_results_thca_k4 %>%
+  filter(cluster == 4) %>%
   mutate(
     neg_log10_adj_p_capped = pmin(neg_log10_adj_p, 16),
     pathway_direction = case_when(
       adj_p_value >= 0.05 ~ "Not significant",
-      logFC > 0 ~ "Higher in Cluster 3",
-      logFC < 0 ~ "Lower in Cluster 3"
+      logFC > 0 ~ "Higher in Cluster 4",
+      logFC < 0 ~ "Lower in Cluster 4"
     )
   )
 
-volcano_plot_thca_cluster3 <- ggplot(
-  volcano_thca_cluster3,
+volcano_plot_thca_cluster4 <- ggplot(
+  volcano_thca_cluster4,
   aes(
     x = logFC,
     y = neg_log10_adj_p_capped,
     color = pathway_direction
   )
 ) +
-  geom_point(
-    alpha = 1,
-    size = 2
-  ) +
+  geom_point(alpha = 1, size = 2) +
 
-  # Add black outlines around selected pathways
+  # Add black outlines around dedifferentiation pathways
   geom_point(
-    data = volcano_thca_cluster3 %>%
+    data = volcano_thca_cluster4 %>%
       filter(pathway %in% dedifferentiation_pathways),
-    aes(
-      x = logFC,
-      y = neg_log10_adj_p_capped
-    ),
+    aes(x = logFC, y = neg_log10_adj_p_capped),
     inherit.aes = FALSE,
     shape = 21,
     fill = NA,
@@ -1350,31 +1365,23 @@ volcano_plot_thca_cluster3 <- ggplot(
 
   scale_color_manual(
     values = c(
-      "Higher in Cluster 3" = "#b2182b",
-      "Lower in Cluster 3" = "#2166ac",
+      "Higher in Cluster 4" = "#b2182b",
+      "Lower in Cluster 4" = "#2166ac",
       "Not significant" = "grey70"
     )
   ) +
-  geom_vline(
-    xintercept = 0,
-    linetype = "dashed"
-  ) +
-  geom_hline(
-    yintercept = -log10(0.05),
-    linetype = 2
-  ) +
+  geom_vline(xintercept = 0, linetype = "dashed") +
+  geom_hline(yintercept = -log10(0.05), linetype = 2) +
   theme_bw() +
   labs(
-    title = "Volcano plot: THCA Cluster 3 vs remaining samples (k = 4)",
-    x = "Mean pathway activity difference (Cluster 3 - Other)",
+    title = "Volcano plot: THCA Cluster 4 vs remaining samples (k = 4)",
+    x = "Mean pathway activity difference (Cluster 4 - Other)",
     y = "-log10 adjusted p-value (capped at 100)",
     color = "Pathway activity"
   ) +
-  theme(
-    plot.title = element_text(hjust = 0.5)
-  )
+  theme(plot.title = element_text(hjust = 0.5))
 
-volcano_plot_thca_cluster3
+volcano_plot_thca_cluster4
 ```
 
 ```{r fig.width=10, fig.height=6}
@@ -1391,46 +1398,40 @@ paths_THCA <- list(
   OXPHOS,
   One_carbon_Folate_Pyrimidine_metabolism,
   glycolysis_lactate_generation
-  )
+)
 
 # Convert list into one vector of pathway names
 dedifferentiation_pathways <- unique(
   unlist(paths_THCA, use.names = FALSE)
 )
 
-# Select results for Cluster 3
-volcano_thca_cluster2 <- diff_results_thca_k4 %>%
-  filter(cluster == 2) %>%
+# Select results for Cluster 1 (differentiated/RAS-like pole)
+volcano_thca_cluster1 <- diff_results_thca_k4 %>%
+  filter(cluster == 1) %>%
   mutate(
     neg_log10_adj_p_capped = pmin(neg_log10_adj_p, 100),
     pathway_direction = case_when(
       adj_p_value >= 0.05 ~ "Not significant",
-      logFC > 0 ~ "Higher in Cluster 2",
-      logFC < 0 ~ "Lower in Cluster 2"
+      logFC > 0 ~ "Higher in Cluster 1",
+      logFC < 0 ~ "Lower in Cluster 1"
     )
   )
 
-volcano_plot_thca_cluster2 <- ggplot(
-  volcano_thca_cluster2,
+volcano_plot_thca_cluster1 <- ggplot(
+  volcano_thca_cluster1,
   aes(
     x = logFC,
     y = neg_log10_adj_p_capped,
     color = pathway_direction
   )
 ) +
-  geom_point(
-    alpha = 1,
-    size = 2
-  ) +
+  geom_point(alpha = 1, size = 2) +
 
-  # Add black outlines around selected pathways
+  # Add black outlines around dedifferentiation pathways
   geom_point(
-    data = volcano_thca_cluster2 %>%
+    data = volcano_thca_cluster1 %>%
       filter(pathway %in% dedifferentiation_pathways),
-    aes(
-      x = logFC,
-      y = neg_log10_adj_p_capped
-    ),
+    aes(x = logFC, y = neg_log10_adj_p_capped),
     inherit.aes = FALSE,
     shape = 21,
     fill = NA,
@@ -1441,35 +1442,26 @@ volcano_plot_thca_cluster2 <- ggplot(
 
   scale_color_manual(
     values = c(
-      "Higher in Cluster 2" = "#b2182b",
-      "Lower in Cluster 2" = "#2166ac",
+      "Higher in Cluster 1" = "#b2182b",
+      "Lower in Cluster 1" = "#2166ac",
       "Not significant" = "grey70"
     )
   ) +
-  geom_vline(
-    xintercept = 0,
-    linetype = "dashed"
-  ) +
-  geom_hline(
-    yintercept = -log10(0.05),
-    linetype = 2
-  ) +
+  geom_vline(xintercept = 0, linetype = "dashed") +
+  geom_hline(yintercept = -log10(0.05), linetype = 2) +
   theme_bw() +
   labs(
-    title = "Volcano plot: THCA Cluster 2 vs remaining samples (k = 4)",
-    x = "Mean pathway activity difference (Cluster 2 - Other)",
+    title = "Volcano plot: THCA Cluster 1 vs remaining samples (k = 4)",
+    x = "Mean pathway activity difference (Cluster 1 - Other)",
     y = "-log10 adjusted p-value (capped at 100)",
     color = "Pathway activity"
   ) +
-  theme(
-    plot.title = element_text(hjust = 0.5)
-  )
+  theme(plot.title = element_text(hjust = 0.5))
 
-volcano_plot_thca_cluster2
+volcano_plot_thca_cluster1
 ``` 
 
 The progressive increase in effect sizes of literature-derived pathways associated with thyroid cancer dedifferentiation and progression toward anaplastic thyroid carcinoma supports the interpretation that the PCA/K-means gradient reflects an increasingly ATC-like molecular state. Because most pathway programs were defined a priori from published literature, the observed enrichment is unlikely to result solely from post hoc pathway selection. Nevertheless, the gradient should be interpreted as a molecular progression axis rather than direct evidence of temporal tumor evolution.
-
 
 
 #### Leiden Clustering
@@ -1593,14 +1585,13 @@ leiden_002 <- cluster_leiden(thca_graph, resolution = 0.02)
 
 adjustedRandIndex(leiden_001$membership, leiden_002$membership)
 ```
+
 Different resolution values were tested for Leiden clustering, ranging from 0.01 to 1.00. Both resolution 0.01 and 0.02 produced two clusters, with an Adjusted Rand Index of 0.751 between the two partitions, indicating a moderately high but not complete agreement in sample assignment. Resolution 0.01 was selected as the lower, more conservative value within this range, consistent with the optimal k = 2 solution identified by silhouette analysis for K-means. Higher resolution values resulted in substantially increased fragmentation (up to 93 clusters at resolution = 1.00), which was not considered biologically interpretable for this dataset.
 
 ```{r}
 # Perform Leiden clustering on the THCA KNN graph
-
 # set seed for reproducible clustering
 set.seed(123)
-
 # run Leiden community detection on the KNN graph
 # resolution controls cluster granularity (lower = fewer, larger clusters)
 thca_leiden <- cluster_leiden(
@@ -1608,14 +1599,20 @@ thca_leiden <- cluster_leiden(
   resolution = 0.01
 )
 
+# relabel Leiden clusters to match spatial order along PC1 (left to right: 2->1, 1->2)
+thca_leiden$membership <- as.integer(
+  factor(thca_leiden$membership,
+         levels = c(2, 1))
+)
+
 # number of distinct clusters found
 length(unique(thca_leiden$membership))
-
 # cluster sizes, sorted from largest to smallest
 sort(table(thca_leiden$membership), decreasing = TRUE)
 ```
 
 ##### Visualisation using PCA
+
 To assess cluster separation, Leiden cluster assignments were projected onto the PCA space. This allows direct comparison with the K-means clustering results.
 
 ```{r}
@@ -1749,7 +1746,7 @@ p_thca_k2 <- ggplot(
   aes(x = factor(leiden_cluster), y = percent, fill = kmeans_cluster)
 ) +
   geom_bar(stat = "identity") +
-  scale_fill_manual(values = project_pal(2)) +
+  scale_fill_manual(values = cluster_colors_k2) +
   theme_bw() +
   labs(
     title = "Leiden vs. k-means (k = 2)",
@@ -1768,7 +1765,7 @@ p_thca_k3 <- ggplot(
   aes(x = factor(leiden_cluster), y = percent, fill = kmeans_cluster)
 ) +
   geom_bar(stat = "identity") +
-  scale_fill_manual(values = project_pal(3)) +
+  scale_fill_manual(values = cluster_colors_k3) +
   theme_bw() +
   labs(
     title = "Leiden vs. k-means (k = 3)",
@@ -1787,7 +1784,7 @@ p_thca_k4 <- ggplot(
   aes(x = factor(leiden_cluster), y = percent, fill = kmeans_cluster)
 ) +
   geom_bar(stat = "identity") +
-  scale_fill_manual(values = project_pal(4)) +
+  scale_fill_manual(values = cluster_colors_k4) +
   theme_bw() +
   labs(
     title = "Leiden vs. k-means (k = 4)",
@@ -1891,11 +1888,11 @@ volcano_leiden_thca <- volcano_leiden_thca %>%
 # manually selected label pathways for Leiden volcano plot
 # (same biological story as k=2: MAPK-consistent, TCA-inconsistent, OXPHOS-RAS-consistent)
 label_pathways_leiden <- c(
-  # BRAF-consistent: MAPK activation (Higher in Cluster 1)
+  # BRAF-consistent: MAPK activation (Higher in Cluster 2)
   "REACTOME_MAP3K8_TPL2_DEPENDENT_MAPK1_3_ACTIVATION",
-  # BRAF-inconsistent: TCA/metabolism (Higher in Cluster 1, unexpected for BRAF-like)
+  # BRAF-inconsistent: TCA/metabolism (Higher in Cluster 2, unexpected for BRAF-like)
   "REACTOME_PDH_COMPLEX_SYNTHESIZES_ACETYL_COA_FROM_PYR",
-  # RAS-consistent: OXPHOS (Higher in Cluster 2)
+  # RAS-consistent: OXPHOS (Higher in Cluster 1)
   "WP_OXIDATIVE_PHOSPHORYLATION"
 )
 
@@ -1964,7 +1961,7 @@ volcano_plot_leiden_thca <- ggplot(
 volcano_plot_leiden_thca
 ```
 
-Similar to the K-means k = 2 solution, the Leiden clustering volcano plot revealed a strongly asymmetric pattern, with the vast majority of pathways showing significantly higher activity in Cluster 1 and only a single pathway significantly higher in Cluster 2, further supporting the presence of a dominant, broadly elevated versus broadly reduced pathway activity axis within the THCA cohort.
+Similar to the K-means k = 2 solution, the Leiden clustering volcano plot revealed a strongly asymmetric pattern, with the vast majority of pathways showing significantly higher activity in Cluster 2 and only a single pathway significantly higher in Cluster 1, further supporting the presence of a dominant, broadly elevated versus broadly reduced pathway activity axis within the THCA cohort.
 
 ```{r}
 # check how many pathways fall into each category
@@ -1973,21 +1970,22 @@ table(volcano_leiden_thca$pathway_direction)
 # check the range of adjusted p-values
 range(volcano_leiden_thca$adj_p_value)
 ```
-Of the 611 tested pathways, 610 showed significantly higher activity in Cluster 1, while only a single pathway was significantly higher in Cluster 2, confirming the broadly opposite pathway activity profiles also observed for the K-means k = 2 solution and the hierarchical clustering heatmap, where one cluster showed predominantly elevated and the other predominantly reduced pathway activity overall.
+
+Of the 611 tested pathways, 610 showed significantly higher activity in Cluster 2, while only a single pathway was significantly higher in Cluster 1, confirming the broadly opposite pathway activity profiles also observed for the K-means k = 2 solution and the hierarchical clustering heatmap, where one cluster showed predominantly elevated and the other predominantly reduced pathway activity overall.
 
 ```{r fig.width=10, fig.height=6}
-# Top 10 pathways from Cluster 1 (by absolute logFC)
+# Top 10 pathways higher in Cluster 2 (high activity pole, by absolute logFC)
 top_pathways_leiden_thca <- volcano_leiden_thca %>%
-  filter(pathway_direction == "Higher in Cluster 1") %>%
+  filter(pathway_direction == "Higher in Cluster 2") %>%
   arrange(desc(abs(logFC))) %>%
   slice_head(n = 10)
 
-# the single significant pathway higher in Cluster 2 (always included)
-top_pathway_cluster2 <- volcano_leiden_thca %>%
-  filter(pathway_direction == "Higher in Cluster 2")
+# the single significant pathway higher in Cluster 1 (OXPHOS, always included)
+top_pathway_cluster1 <- volcano_leiden_thca %>%
+  filter(pathway_direction == "Higher in Cluster 1")
 
 # combine both, format, and select relevant columns
-top_pathways_leiden_thca <- bind_rows(top_pathways_leiden_thca, top_pathway_cluster2) %>%
+top_pathways_leiden_thca <- bind_rows(top_pathways_leiden_thca, top_pathway_cluster1) %>%
   mutate(
     logFC = round(logFC, 3),
     adj_p_value = formatC(adj_p_value, format = "e", digits = 2)
@@ -1998,7 +1996,7 @@ top_pathways_leiden_thca <- bind_rows(top_pathways_leiden_thca, top_pathway_clus
 top_pathways_leiden_thca %>%
   kable(
     col.names = c("Pathway", "logFC", "Adj. p-value", "Direction"),
-    caption = "Top 10 pathways higher in Cluster 1 and the single pathway higher in Cluster 2 (THCA Leiden clusters)"
+    caption = "Top 10 pathways higher in Cluster 2 and the single pathway higher in Cluster 1 (THCA Leiden clusters)"
   ) %>%
   kable_styling(
     bootstrap_options = c("striped", "hover", "condensed"),
