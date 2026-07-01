@@ -1199,7 +1199,7 @@ PC1 was found to be nearly perfectly correlated with the mean pathway activity s
 
 Despite this global character, the strongest individual contributors to PC1 were thematically dominated by proliferation- and growth factor signaling-related pathways (e.g., Growth_AACR, Prol_MAPK, VEGF/VEGFR2 signaling, EGF/EGFR signaling), suggesting that samples with high overall pathway activity are particularly driven by elevated proliferative and growth signaling capacity, consistent with increased proliferative and growth factor signaling capacity being a well-established hallmark of cancer progression (Hanahan & Weinberg, 2011). 
 
-Among THCA subtypes, Anaplastic THCA is characterized by markedly greater proliferative capacity and aggressiveness compared to the well-differentiated Papillary and Follicular THCA subtypes. This motivated testing whether samples at the high-PC1 end of the gradient specifically show enrichment of literature-derived ATC progression pathway programs, presented in the cluster-specific differential pathway analysis (volcano plots) below.
+Among THCA subtypes, Anaplastic THCA is characterized by markedly greater proliferative capacity and aggressiveness compared to the well-differentiated Papillary and Follicular THCA subtypes (He, You et al., 2025). This motivated testing whether samples at the high-PC1 end of the gradient specifically show enrichment of literature-derived ATC progression pathway programs, presented in the cluster-specific differential pathway analysis (volcano plots) below.
 
 
 ##### Hypothesis: Dedifferentiation Gradient
