@@ -1299,6 +1299,38 @@ head(mc_results)
 
 Model performance was stored for each iteration, allowing us to summarize both the average performance and its variability across different patient-level splits.
 
+```{r}
+# fit_final vorab erzeugen, damit er in den folgenden Abschnitten verfügbar ist
+median_auc <- median(mc_results$AUC)
+best_rep <- which.min(abs(mc_results$AUC - median_auc))
+
+set.seed(best_rep)
+train_patients_final <- sample(
+  patients,
+  size = round(0.7 * length(patients))
+)
+train_final <- model_data[
+  model_data$Patient_ID %in% train_patients_final,
+]
+test_final <- model_data[
+  !model_data$Patient_ID %in% train_patients_final,
+]
+
+fit_final <- glm(
+  outcome ~ WP_FATTY_ACID_OMEGAOXIDATION +
+    REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES +
+    HALLMARK_P53_PATHWAY,
+  data = train_final,
+  family = binomial
+)
+
+# pathway_cols vorab definieren, damit es überall verfügbar ist
+pathway_cols <- c(
+  "WP_FATTY_ACID_OMEGAOXIDATION",
+  "REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES",
+  "HALLMARK_P53_PATHWAY"
+)
+```
 
 #### Pathway weights from the final logistic regression model
 
@@ -1469,6 +1501,7 @@ auc(roc_final)
 # Wichtig: Das ist nicht das Hauptintervall der Monte-Carlo-Analyse
 ci.auc(roc_final)
 ```
+
 ```{r}
 # ROC-Kurve der repräsentativen Iteration plotten
 plot(
@@ -1748,9 +1781,6 @@ legend(
   y.intersp = 1.1
 )
 ```
-
-
-
 
 
 ### Error analysis across Monte Carlo iterations
@@ -2915,10 +2945,16 @@ fgsea_results_error <- fgsea(
   minSize  = 5,                      # Pathways mit weniger als 5 Genen werden ausgeschlossen  -> zu kleine Pathways liefern instabile Ergebnisse
   maxSize  = 500                     # Pathways mit mehr als 500 Genen werden ausgeschlossen  -> zu grosse Pathways sind biologisch schwer interpretierbar
 )
-
+nPermSimple = 10000
 # Ergebnisse nach FDR-korrigiertem p-Wert (padj) aufsteigend sortieren,
 # damit die statistisch signifikantesten Pathways oben stehen
 fgsea_results_error <- fgsea_results_error[order(fgsea_results_error$padj)]
+
+# Filter
+sig_gsea_error <- fgsea_results_error[
+  !is.na(fgsea_results_error$padj) &
+  fgsea_results_error$padj < 0.05,
+]
 
 #visualisation
 par(mar = c(5, 22, 4, 2))
@@ -2936,11 +2972,13 @@ barplot(
   xlab      = "Normalized Enrichment Score (NES)"
 )
 ```
-These samples indeed exhibit an atypical, tumor-like activity profile. This represents a meaningful interpretive gain, showing that the model's errors are not random but follow a biologically consistent pattern. If anything, this strengthens confidence in the model (it appears to be learning genuine biological signal, even though it errs on these borderline cases), rather than undermining it.
+The GSEA results reveal two distinct groups of pathways that differentiate the misclassified normal samples from the misclassified tumor samples. The majority of significant pathways show negative NES values, indicating higher activity in the misclassified normal samples: these include inflammatory and immune signaling pathways (HALLMARK_INFLAMMATORY_RESPONSE, WP_CYTOKINECYTOKINE_RECEPTOR_INTERACTION, Inflam_AACR, Inflam_PRO), proliferation-associated pathways (Prol_JAK_STAT, Prol_RAS, Prol_ERK, HALLMARK_KRAS_SIGNALING_DN), and T cell activation pathways (WP_MODULATORS_OF_TCR_SIGNALING, REACTOME_REGULATION_OF_T_CELL_ACTIVATION). This suggests that the misclassified normal samples exhibit a tumor-like inflammatory and proliferative profile, which likely drives the model to predict them as tumor.
 
- As discussed earlier, this result is not suitable for deriving new features for the classification model, since doing so would be circular (overfitting to exactly the samples the existing model already misclassified) and statistically unstable given the small group sizes (n = 4-7 per group). Furthermore, the underlying cause (why these particular samples show this profile) remains speculative without additional metadata.
- 
- This analysis was valuable as an interpretation and discussion tool, providing a biologically plausible characterization of the model's errors, but the underlying cause remains unclear and should not be over-interpreted or used to improve the model.
+In contrast, two pathways show positive NES values, indicating higher activity in the misclassified tumor samples: WP_OXIDATIVE_PHOSPHORYLATION and WP_STATIN_INHIBITION_OF_CHOLESTEROL_PRODUCTION. Elevated oxidative phosphorylation activity is generally associated with a more normal-like or metabolically healthy state, as many tumors switch from oxidative phosphorylation to glycolysis (the so-called Warburg effect). These misclassified tumor samples therefore show a metabolic profile that more closely resembles normal tissue, which likely causes the model to misidentify them as normal.
+
+Notably, the two error groups differ markedly in the breadth of their pathway dysregulation. The misclassified normal samples are characterized by widespread and consistent upregulation across many pathway categories, suggesting a broadly tumor-like molecular profile. In contrast, the misclassified tumor samples show elevated activity in only two specific metabolic pathways, indicating a much more narrow deviation from the typical tumor profile. This asymmetry suggests that the misclassified normal samples are more broadly "out of place" molecularly, whereas the misclassified tumor samples deviate from their class in one specific biological dimension. This may also explain why the misclassified normal samples tend to be misclassified more consistently (misclass_rate = 1.0 for 4 out of 6 samples) compared to the misclassified tumor samples, where one sample already drops to a misclass_rate of 0.61.
+
+Taken together, the model's errors are not random but reflect genuine biological ambiguity: the misclassified normal samples are molecularly more tumor-like than typical normal tissue, while the misclassified tumor samples show a metabolic profile more reminiscent of normal tissue. This analysis was valuable as an interpretive tool to characterize the model's errors, but given the small group sizes (n = 6–7 per group), the results should be treated as exploratory and not used to derive new model features.
 
 
 ### Summary of the logistic regression analysis
