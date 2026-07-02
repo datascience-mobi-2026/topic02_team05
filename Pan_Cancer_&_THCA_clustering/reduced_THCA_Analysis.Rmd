@@ -1337,8 +1337,8 @@ volcano_thca_cluster4 <- diff_results_thca_k4 %>%
     neg_log10_adj_p_capped = pmin(neg_log10_adj_p, 16),
     pathway_direction = case_when(
       adj_p_value >= 0.05 ~ "Not significant",
-      logFC > 0 ~ "Higher in Cluster 4",
-      logFC < 0 ~ "Lower in Cluster 4"
+      logFC > 0 ~ "Enriched in Cluster",
+      logFC < 0 ~ "Depleted in Cluster"
     )
   )
 
@@ -1364,25 +1364,49 @@ volcano_plot_thca_cluster4 <- ggplot(
     size = 3.5,
     stroke = 1.2
   ) +
-
   scale_color_manual(
+    name = "Pathway activity",
     values = c(
-      "Higher in Cluster 4" = "#b2182b",
-      "Lower in Cluster 4" = "#2166ac",
+      "Enriched in Cluster" = "#b2182b",
+      "Depleted in Cluster" = "#2166ac",
       "Not significant" = "grey70"
+    ),
+    drop = FALSE  # show all categories even if empty
+  ) +
+  # separate fill aesthetic for the black outline legend entry
+  scale_fill_manual(
+    name = "",
+    values = c("ATC-associated pathways" = NA),
+    guide = guide_legend(
+      override.aes = list(
+        shape = 21,
+        color = "black",
+        fill = NA,
+        size = 3.5,
+        stroke = 1.2
+      )
     )
+  ) +
+  geom_point(
+    data = volcano_thca_cluster4 %>%
+      filter(pathway %in% dedifferentiation_pathways),
+    aes(x = logFC, y = neg_log10_adj_p_capped, fill = "ATC-associated pathways"),
+    inherit.aes = FALSE,
+    shape = 21,
+    color = "black",
+    size = 3.5,
+    stroke = 1.2
   ) +
   geom_vline(xintercept = 0, linetype = "dashed") +
   geom_hline(yintercept = -log10(0.05), linetype = 2) +
   theme_bw() +
   labs(
-    title = "Volcano plot: THCA Cluster 4 vs remaining samples (k = 4)",
-    x = "Mean pathway activity difference (Cluster 4 - Other)",
-    y = "-log10 adjusted p-value (capped at 100)",
+    title = "ATC-associated pathways Cluster 4 (k = 4)",
+    x = "Mean pathway activity diff. (Cluster 4 - Other)",
+    y = "-log10 adj. p-value (capped at 16)",
     color = "Pathway activity"
   ) +
   theme(plot.title = element_text(hjust = 0.5))
-
 volcano_plot_thca_cluster4
 ```
 
@@ -1412,11 +1436,11 @@ dedifferentiation_pathways <- unique(
 volcano_thca_cluster1 <- diff_results_thca_k4 %>%
   filter(cluster == 1) %>%
   mutate(
-    neg_log10_adj_p_capped = pmin(neg_log10_adj_p, 100),
+    neg_log10_adj_p_capped = pmin(neg_log10_adj_p, 16),
     pathway_direction = case_when(
       adj_p_value >= 0.05 ~ "Not significant",
-      logFC > 0 ~ "Higher in Cluster 1",
-      logFC < 0 ~ "Lower in Cluster 1"
+      logFC > 0 ~ "Enriched in Cluster",
+      logFC < 0 ~ "Depleted in Cluster"
     )
   )
 
@@ -1445,18 +1469,19 @@ volcano_plot_thca_cluster1 <- ggplot(
 
   scale_color_manual(
     values = c(
-      "Higher in Cluster 1" = "#b2182b",
-      "Lower in Cluster 1" = "#2166ac",
+      "Enriched in Cluster" = "#b2182b",
+      "Depleted in Cluster" = "#2166ac",
       "Not significant" = "grey70"
     )
   ) +
+  scale_y_continuous(limits = c(0, 10)) +
   geom_vline(xintercept = 0, linetype = "dashed") +
   geom_hline(yintercept = -log10(0.05), linetype = 2) +
   theme_bw() +
   labs(
-    title = "Cluster 1 vs remaining samples (k = 4)",
-    x = "Mean pathway activity difference (Cluster 1 - Other)",
-    y = "-log10 adjusted p-value (capped at 100)",
+    title = "ATC- associated pathways Cluster 1 (k = 4)",
+    x = "Mean pathway activity diff. (Cluster 1 - Other)",
+    y = "-log10 adj. p-value",
     color = "Pathway activity"
   ) +
   theme(plot.title = element_text(hjust = 0.5))
@@ -2013,7 +2038,7 @@ The pathways differentiating the Leiden clusters showed substantial overlap with
 
 To summarize the overall clustering structure, a final heatmap of pathway activity scores was generated, annotated with all clustering solutions (K-means k = 2, 3, 4 and Leiden clustering) alongside histological type, allowing direct visual comparison of how the different clustering approaches relate to one another and to the original sample structure.
 
-```{r fig.width=15, fig.height=10}
+```{r fig.width=7, fig.height=7}
 # Histological_Type Labels
 histological_types_short <- dplyr::case_when(
   grepl("Classical", histological_types)  ~ "Classical",
@@ -2026,7 +2051,6 @@ histological_types_short <- dplyr::case_when(
 summary_annotation_df <- data.frame(
   Histological_Type = histological_types_short,
   KMeans_k2 = factor(kmeans_thca_2$cluster),
-  KMeans_k3 = factor(kmeans_thca_3$cluster),
   KMeans_k4 = factor(kmeans_thca_4$cluster),
   Leiden = factor(thca_leiden$membership)
 )
@@ -2039,7 +2063,6 @@ make_cluster_colors <- function(n) {
   pal <- switch(
     as.character(n),
     "2" = c(col_dark_teal, col_dark_red),
-    "3" = c(col_dark_teal, col_salmon, col_dark_red),
     "4" = c(col_dark_teal, col_light_teal, col_salmon, col_dark_red),
     # Fallback für andere n: gleichmäßige Interpolation zwischen den Polen
     colorRampPalette(c(col_dark_teal, col_dark_red))(n)
@@ -2052,7 +2075,6 @@ make_cluster_colors <- function(n) {
 annotation_colors <- list(
   Leiden    = make_cluster_colors(length(levels(summary_annotation_df$Leiden))),
   KMeans_k2 = make_cluster_colors(length(levels(summary_annotation_df$KMeans_k2))),
-  KMeans_k3 = make_cluster_colors(length(levels(summary_annotation_df$KMeans_k3))),
   KMeans_k4 = make_cluster_colors(length(levels(summary_annotation_df$KMeans_k4))),
   Histological_Type = c(
     "Classical"  = col_light_teal,
