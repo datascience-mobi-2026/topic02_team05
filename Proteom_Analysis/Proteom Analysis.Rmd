@@ -300,49 +300,42 @@ text(
 )
 ```
 
-```{r}
-# A density plot shows the smoothed distribution of the RNA-protein correlation values.
+```{r, fig.width=4, fig.height=3}
+
+# A density plot shows the smoothed distribution of gene-level RNA-protein correlations.
+# Each rho value represents the Spearman correlation between RNA and protein abundance
+# for one gene across matched THCA tumor samples.
 
 # Count the total number of tested genes.
-n_total    <- nrow(cor_results)
+n_total <- nrow(cor_results)
 
 # Count genes that fulfill both selected criteria:
 # FDR < 0.05 means statistically significant after multiple testing correction.
 # abs(rho) > 0.3 means at least moderate correlation strength.
-# These are the genes with relevant RNA-protein agreement or disagreement.
-
-n_above    <- sum(cor_results$FDR < 0.05 & abs(cor_results$rho) > 0.3)
+n_above <- sum(cor_results$FDR < 0.05 & abs(cor_results$rho) > 0.3)
 
 # Calculate the percentage of relevant genes among all tested genes.
-# round() rounds the percentage to a whole number.
-
-pct_above  <- round(n_above / n_total * 100)
+pct_above <- round(n_above / n_total * 100)
 
 # Create a label for the number and percentage of relevant genes.
-# This label can be used in the poster outside the plot or inside the plot if needed.
-
 label_text <- paste0("n = ", n_above, " (", pct_above, "%)")
 
-# Calculate the median rho again for this plot.
+# Calculate the median rho value.
 # This is used for the vertical median line and its label.
-
-median_rho   <- median(cor_results$rho)
+median_rho   <- median(cor_results$rho, na.rm = TRUE)
 median_label <- paste0("median = ", round(median_rho, 2))
 
-# Create a density plot of RNA-protein correlations.
-# aes(x = rho) means that the rho column is shown on the x-axis.
-# geom_density() draws the smoothed distribution of correlation values.
-
+# Create the gene-level density plot.
 p_gene_density <- ggplot(cor_results, aes(x = rho)) +
+  
+  # Draw the smoothed distribution of gene-level RNA-protein correlations.
   geom_density(
     fill  = "#7ECECA",
     color = "#2E8B8A",
     alpha = 0.7
   ) +
 
-  # Add a dashed vertical line at the median rho.
-  # This marks the typical RNA-protein correlation across genes.
-
+  # Add a dashed vertical line at the median rho value.
   geom_vline(
     xintercept = median_rho,
     linetype   = "dashed",
@@ -351,8 +344,7 @@ p_gene_density <- ggplot(cor_results, aes(x = rho)) +
   ) +
 
   # Add a dashed vertical line at rho = 0.3.
-  # This marks the threshold used for moderate positive RNA-protein correlation.
-
+  # This marks the threshold for at least moderate positive correlation.
   geom_vline(
     xintercept = 0.3,
     linetype   = "dashed",
@@ -360,69 +352,78 @@ p_gene_density <- ggplot(cor_results, aes(x = rho)) +
     linewidth  = 0.6
   ) +
 
-  # Add text showing the median rho value.
-
+  # Add a label for the median rho value.
   annotate(
     "text",
     x     = median_rho - 0.06,
-    y     = 1.72,
+    y     = 1.95,
     label = median_label,
     hjust = 1,
     color = "gray40",
-    size  = 4.2
+    size   = 3.6,
+    family = "sans"
   ) +
 
-  # Add text showing the rho threshold.
-
+  # Add a label for the rho = 0.3 threshold.
   annotate(
     "text",
     x     = 0.36,
-    y     = 1.72,
+    y     = 1.95,
     label = "rho = 0.3",
     hjust = 0,
     color = "gray40",
-    size  = 4.2
+    size   = 3.6,
+    family = "sans"
   ) +
 
-  # Add text showing the multiple-testing criterion.
-  # BH/FDR is not shown as a line because it is not an x-axis value.
-  # Instead, it is added as a small explanatory annotation.
-
+  # Add the multiple-testing significance threshold.
+  # BH/FDR < 0.05 is shown as text because FDR is not an x-axis value.
   annotate(
     "text",
-    x     = 0.44,
-    y     = 0.15,
+    x     = 0.36,
+    y     = 1.70,
     label = "BH/FDR < 0.05",
     hjust = 0,
     color = "gray40",
-    size  = 3.8
+    size   = 3.4,
+    family = "sans"
   ) +
 
-  # Define x-axis breaks.
-
+  # Define the x-axis range and tick labels.
+  # This makes the gene-level plot visually comparable to the pathway-level plot.
   scale_x_continuous(
-    breaks = c(-0.5, -0.25, 0, 0.25, 0.5, 0.75)
+    limits = c(-0.55, 0.85),
+    breaks = c(-0.5, 0, 0.5),
+    labels = c("-0.50", "0.00", "0.50")
   ) +
 
-  # Add title and axis labels.
+  # Fix the y-axis range from 0 to 2 for consistent scaling.
+  scale_y_continuous(
+    limits = c(0, 2),
+    breaks = c(0, 0.5, 1, 1.5, 2)
+  ) +
 
+  # Add title, subtitle, and axis labels.
   labs(
-    title = "Distribution of Spearman rho (361 genes)",
-    x     = "Spearman rho (RNA vs. protein)",
-    y     = "Density"
+    title    = "Distribution of Spearman rho",
+    subtitle = "361 genes measured at both RNA and protein level",
+    x        = "Spearman rho (RNA vs. protein)",
+    y        = "Density"
   ) +
 
-  # Use a clean theme and moderate font sizes for readability.
-
+  # Use a clean poster-friendly theme.
   theme_classic(base_size = 13) +
-theme(
-  axis.text.x = element_text(size = 11),
-  axis.text.y = element_text(size = 11),
-  axis.title  = element_text(size = 13),
-  plot.title  = element_text(size = 15, face = "plain", hjust = 0.5, color = "#2F8C8C"),
-  plot.margin = margin(10, 35, 10, 10)
-)
+  theme(
+    text          = element_text(family = "sans"),
+    axis.text.x   = element_text(size = 11),
+    axis.text.y   = element_text(size = 11),
+    axis.title    = element_text(size = 11),
+    plot.title    = element_text(size = 15, face = "plain", hjust = 0.5, color = "black"),
+    plot.subtitle = element_text(size = 11, hjust = 0.5, color = "gray30"),
+    plot.margin   = margin(10, 35, 10, 10)
+  )
 
+# Print the final gene-level density plot.
 p_gene_density
 ```
 
@@ -544,74 +545,162 @@ Among the 361 shared genes, 77 genes showed a significant and biologically relev
 
 This indicates that only a subset of genes shows a clear correspondence between transcript abundance and protein abundance.
 
-To visualize the strongest RNA–protein relationships, scatterplots were generated for the top four genes ranked by absolute Spearman correlation.
+To visualize the strongest RNA–protein relationships, scatterplots were generated for the top 2 genes ranked by absolute Spearman correlation.
 
-```{r}
 
-# Select the top four significant genes.
-# significant_genes was previously sorted by absolute rho.
-# Therefore, head(..., 4) selects the four genes with the strongest RNA-protein correlations.
+```{r, fig.width=6.2, fig.height=3}
 
-top_genes <- head(significant_genes$Gene, 4)
+# Select two illustrative genes with strong RNA-protein agreement.
+# IDO1 and CDKN2A were chosen as biologically interpretable examples
+# among the top gene-level RNA-protein associations.
 
-# Create one scatterplot for each of the top genes.
-# lapply() applies the same plotting function to each gene in top_genes.
-# The result is a list of four ggplot objects.
+top_genes <- c("CDKN2A", "IDO1")
 
-plots <- lapply(top_genes, function(gene) {
+# Create a small data frame for each selected gene first.
+# This makes it possible to calculate shared axis limits
+# so that both scatterplots use the same x- and y-axis ranges.
 
-  # Create a small data frame for one gene.
-  # rna contains RNA expression values across matched samples.
-  # prot contains protein abundance values across the same matched samples.
-
+gene_data_list <- lapply(top_genes, function(gene) {
+  
+  # Extract matched RNA and protein values for the current gene.
+  
   df <- data.frame(
     rna  = as.numeric(rna_matched[gene, ]),
     prot = as.numeric(prot_matched[gene, ])
   )
-
-  # Calculate Spearman correlation again for the selected gene.
-  # This value is used as a label in the plot.
-
-  rho       <- cor(df$rna, df$prot, method = "spearman")
-  rho_label <- paste0("ρ = ", round(rho, 2))
   
-  # Create scatterplot:
-  # Each point represents one patient/sample.
-  # x-axis = RNA expression of the gene.
-  # y-axis = protein abundance of the same gene.
-
-  ggplot(df, aes(x = rna, y = prot)) +
-    geom_point(color = "#2E8B8A", size = 2, alpha = 0.7) +
-
-    # Add a linear trend line.
-    # This line is only for visualization of the general direction.
-    # The statistical correlation used above is Spearman, not linear regression.
-
-    geom_smooth(method = "lm", formula = y ~ x, se = FALSE, color = "#E8825A", linewidth = 0.9) +
-
-    # Add the Spearman rho value into the plot.
-
-    annotate("text", x = -Inf, y = Inf, label = rho_label,
-             hjust = -0.2, vjust = 1.4, size = 4,
-             color = "black", fontface = "bold") +
-
-    # Add plot title and axis labels.
-
-    labs(title = gene, x = "RNA expression (log2)", y = "Protein abundance") +
-
-    # Use a clean theme and make titles readable.
-
-    theme_classic(base_size = 11) +
-    theme(plot.title = element_text(face = "bold", size = 12, hjust = 0.5),
-          axis.title = element_text(size = 10))
+  # Remove missing values, if present.
+  
+  df <- na.omit(df)
+  
+  # Add the gene name as an extra column.
+  
+  df$gene <- gene
+  
+  df
 })
 
-# Combine the four gene plots into a 2 x 2 layout.
-# The | operator places plots next to each other.
-# The / operator places plot rows below each other.
+# Name the list entries using the corresponding gene names.
+# This makes it easier to access the data later.
 
-(plots[[1]] | plots[[2]]) / (plots[[3]] | plots[[4]])
+names(gene_data_list) <- top_genes
+
+# Calculate common x- and y-axis limits across both genes.
+# This ensures that the two scatterplots are directly comparable
+# and visually aligned on the poster.
+
+all_data <- do.call(rbind, gene_data_list)
+
+x_limits <- range(all_data$rna, na.rm = TRUE)
+y_limits <- range(all_data$prot, na.rm = TRUE)
+
+# Add a small margin around the limits so that points and labels
+# are not too close to the plot borders.
+
+x_padding <- 0.05 * diff(x_limits)
+y_padding <- 0.05 * diff(y_limits)
+
+x_limits <- c(x_limits[1] - x_padding, x_limits[2] + x_padding)
+y_limits <- c(y_limits[1] - y_padding, y_limits[2] + y_padding)
+
+# Create one scatterplot for each selected gene.
+# Each point represents one matched THCA tumor sample.
+# x-axis = RNA expression
+# y-axis = protein abundance
+
+plots <- lapply(top_genes, function(gene) {
+  
+  # Retrieve the prepared data frame for the current gene.
+  
+  df <- gene_data_list[[gene]]
+  
+  # Calculate Spearman correlation between RNA and protein values.
+  # The rho value is shown inside the plot.
+  
+  rho <- cor(df$rna, df$prot, method = "spearman")
+  rho_label <- paste0("rho = ", round(rho, 2))
+  
+  # Create the scatterplot.
+  # The regression line is shown only as a visual guide.
+  
+  ggplot(df, aes(x = rna, y = prot)) +
+    geom_point(
+      color = "#2E8B8A",
+      size  = 1.8,
+      alpha = 0.7
+    ) +
+    geom_smooth(
+      method    = "lm",
+      formula   = y ~ x,
+      se        = FALSE,
+      color     = "#E8825A",
+      linewidth = 0.8
+    ) +
+    
+    # Add the Spearman rho value inside the plot.
+    
+    annotate(
+      "text",
+      x      = -Inf,
+      y      = Inf,
+      label  = rho_label,
+      hjust  = -0.15,
+      vjust  = 1.4,
+      size   = 3.4,
+      color  = "black",
+      family = "sans"
+    ) +
+    
+    # Force both plots to use the same x- and y-axis ranges.
+    # This makes the visual comparison between genes fairer and cleaner.
+    
+    scale_x_continuous(limits = x_limits) +
+    scale_y_continuous(limits = y_limits) +
+    
+    # Add plot title and axis labels.
+    
+    labs(
+      title = gene,
+      x     = "RNA expression (log2)",
+      y     = "Protein abundance"
+    ) +
+    
+    # Use a clean theme and keep the style consistent
+    # with the other poster figures.
+    
+    theme_classic(base_size = 11) +
+    theme(
+      text        = element_text(family = "sans"),
+      plot.title  = element_text(size = 11, hjust = 0.5, color = "black"),
+      axis.title  = element_text(size = 11),
+      axis.text   = element_text(size = 11),
+      plot.margin = margin(5, 8, 5, 5)
+    )
+})
+
+# Combine both gene plots into one row.
+
+library(patchwork)
+
+wrap_plots(plots, ncol = 2) +
+  
+  # Add a shared subtitle above both plots.
+  # This explains that the two genes are examples
+  # of strong gene-level RNA-protein associations.
+  
+  plot_annotation(
+    subtitle = "Selected examples of strong gene-level RNA-protein associations",
+    theme = theme(
+      plot.subtitle = element_text(
+        family = "sans",
+        size = 13,
+        hjust = 0.5
+      )
+    )
+  )
 ```
+
+
 
 
 #### Influence of Protein Variability on RNA–Protein Correlations
@@ -1406,42 +1495,26 @@ pathway_cor_results <- pathway_cor_results[
 The distribution is centered close to zero (median rho = 0.05). Only 8 pathways exceed rho > 0.5, and 18 reached statistical significance after FDR correction (FDR < 0.05)
 
 
-```{r}
-# Create a density plot of pathway-level RNA-protein correlations.
-# Each value in pathway_cor_results$rho represents one pathway.
-# The density plot shows the smoothed distribution of Spearman correlation values.
-# This helps us see whether most pathways show weak, moderate, or strong RNA-protein agreement.
-
-# Count the total number of tested pathways.
-n_total <- nrow(pathway_cor_results)
-
-# Count pathways that fulfill both selected criteria:
-# FDR < 0.05 means statistically significant after multiple testing correction.
-# abs(rho) > 0.3 means at least moderate correlation strength.
-
-n_above <- sum(pathway_cor_results$FDR < 0.05 & abs(pathway_cor_results$rho) > 0.3)
-
-# Calculate the percentage of relevant pathways among all tested pathways.
-
-pct_above <- round(n_above / n_total * 100)
-
-# Calculate the median pathway-level correlation value.
-# This is used for the vertical median line and its label.
-
-med_val <- median(pathway_cor_results$rho, na.rm = TRUE)
-median_label <- paste0("median = ", round(med_val, 2))
+```{r, fig.width=4, fig.height=3}
 
 # Create a density plot of pathway-level RNA-protein correlations.
+# Each rho value represents the Spearman correlation between RNA-based
+# and protein-based pathway activity scores across matched THCA tumor samples.
 
 p_pathway_density <- ggplot(pathway_cor_results, aes(x = rho)) +
+  
+  # Draw the smoothed distribution of pathway-level correlation values.
+  # The filled density curve shows whether most pathways have weak,
+  # moderate, or strong RNA-protein agreement.
+  
   geom_density(
     fill  = "#7ECECA",
     color = "#2E8B8A",
     alpha = 0.7
   ) +
 
-  # Add a dashed vertical line at the median correlation value.
-  # This shows the typical pathway-level RNA-protein correlation.
+  # Add a dashed vertical line at the median rho value.
+  # This marks the typical RNA-protein agreement across all analyzable pathways.
 
   geom_vline(
     xintercept = med_val,
@@ -1451,7 +1524,7 @@ p_pathway_density <- ggplot(pathway_cor_results, aes(x = rho)) +
   ) +
 
   # Add a dashed vertical line at rho = 0.3.
-  # This marks the threshold used for moderate positive RNA-protein correlation.
+  # This threshold was used to mark at least moderate positive correlation.
 
   geom_vline(
     xintercept = 0.3,
@@ -1460,83 +1533,95 @@ p_pathway_density <- ggplot(pathway_cor_results, aes(x = rho)) +
     linewidth  = 0.6
   ) +
 
-  # Add a text label for the median correlation.
+  # Add a label for the median rho value.
+  # The label is placed close to the median line.
 
   annotate(
     "text",
-    x     = med_val - 0.03,
+    x     = med_val - 0.05,
     y     = 1.95,
     label = median_label,
     hjust = 1,
     color = "gray40",
-    size  = 4.2
+    size   = 3.6,
+    family = "sans"
   ) +
-
-  # Add a text label for the rho threshold.
+  
+  # Add a label for the rho = 0.3 threshold line.
 
   annotate(
     "text",
-    x     = 0.33,
+    x     = 0.37,
     y     = 1.95,
     label = "rho = 0.3",
     hjust = 0,
     color = "gray40",
-    size  = 4.2
+    size   = 3.6,
+    family = "sans"
   ) +
 
-  # Add a small text label for the BH/FDR significance threshold.
-  # BH/FDR is not shown as a line because it is not an x-axis value.
+  # Add the multiple-testing significance threshold.
+  # BH/FDR < 0.05 is not shown as a vertical line because FDR is not an x-axis value.
+  # Therefore, it is added as a text annotation.
 
   annotate(
     "text",
-    x     = 0.47,
-    y     = 0.5,
+    x     = 0.37,
+    y     = 1.72,
     label = "BH/FDR < 0.05",
     hjust = 0,
     color = "gray40",
-    size  = 3.8
+    size   = 3.4,
+    family = "sans"
   ) +
 
-  # Define the x-axis tick positions.
+  # Define the x-axis range and tick labels.
+  # The wider x-axis range makes the density curve visually comparable
+  # to the gene-level density plot.
 
   scale_x_continuous(
-    breaks = c(-0.5, -0.25, 0, 0.25, 0.5, 0.75)
+    limits = c(-0.55, 0.85),
+    breaks = c(-0.5, 0, 0.5),
+    labels = c("-0.50", "0.00", "0.50")
   ) +
 
-  # Add some extra vertical space so the labels are not cut off.
+  # Fix the y-axis range from 0 to 2.
+  # This keeps the pathway-level plot visually comparable to the gene-level plot.
 
   scale_y_continuous(
-    expand = expansion(mult = c(0, 0.12))
+    limits = c(0, 2),
+    breaks = c(0, 0.5, 1, 1.5, 2)
   ) +
 
-  # Add title and axis labels.
+  # Add title, subtitle, and axis labels.
+  # The subtitle explains why only 334 of 611 pathways were analyzed:
+  # pathways needed at least 3 available proteins to calculate protein-level activity.
 
   labs(
-    title = "Distribution of Spearman rho (334 pathways)",
-    x     = "Spearman rho (RNA vs. protein)",
-    y     = "Density"
+    title    = "Distribution of Spearman rho",
+    subtitle = "334 / 611 analyzable pathways (≥ 3 proteins)",
+    x        = "Spearman rho (RNA vs. protein)",
+    y        = "Density"
   ) +
 
-  # Use the same clean plot theme and the same font sizes as in the gene-level plot.
+  # Use a clean theme suitable for a poster figure.
+  # Font sizes are chosen to keep the plot readable after inserting it into PowerPoint.
 
   theme_classic(base_size = 13) +
   theme(
-    text        = element_text(family = "sans"),
-    axis.text.x = element_text(size = 11),
-    axis.text.y = element_text(size = 11),
-    axis.title  = element_text(size = 13),
-    plot.title  = element_text(
-      size  = 15,
-      face  = "plain",
-      hjust = 0.5,
-      color = "#2F8C8C"
-    ),
-    plot.margin = margin(10, 25, 10, 10)
+    text          = element_text(family = "sans"),
+    axis.text.x   = element_text(size = 11),
+    axis.text.y   = element_text(size = 11),
+    axis.title    = element_text(size = 11),
+    plot.title    = element_text(size = 15, face = "plain", hjust = 0.5, color = "black"),
+    plot.subtitle = element_text(size = 11, hjust = 0.5, color = "gray30"),
+    plot.margin   = margin(10, 35, 10, 10)
   )
+
+# Print the final pathway-level density plot.
 
 p_pathway_density
 ```
-
 
 
 ##### Scatterplots of overlapping significant pathways
@@ -1554,7 +1639,193 @@ these changes are not reflected at the protein level.
 This highlights the added value of proteomics data beyond 
 transcriptomics alone in THCA.
 
-```{r}
+
+```{r, fig.width=6.2, fig.height=3}
+# Select the two significant tumor-vs-normal pathways that are also available
+# in the matched RNA-protein pathway score dataset.
+# These pathways were significant in the tumor-vs-normal pathway analysis
+# and could still be evaluated at protein level after protein coverage filtering.
+# The other significant pathways did not pass protein coverage filtering,
+# so no matched RNA-protein scatterplot could be created for them.
+
+top_pathways <- c(
+  "HALLMARK_P53_PATHWAY",
+  "REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES"
+)
+
+# First create a small data frame for each pathway.
+# This allows us to calculate shared axis limits and shared axis breaks
+# so that both scatterplots use the same scaling.
+
+pathway_data_list <- lapply(top_pathways, function(pw) {
+  
+  # Create a data frame with RNA- and protein-based pathway scores
+  # for the same matched THCA tumor samples.
+  
+  df <- data.frame(
+    rna  = as.numeric(rna_pathway_scores[pw, ]),
+    prot = as.numeric(prot_pathway_scores[pw, ])
+  )
+  
+  # Remove rows with missing values.
+  
+  df <- na.omit(df)
+  
+  # Add the pathway name for easier tracking.
+  
+  df$pathway <- pw
+  
+  df
+})
+
+# Name the list entries by pathway.
+names(pathway_data_list) <- top_pathways
+
+# Combine both pathway data frames.
+# This is used to calculate common axis limits across both plots.
+
+all_data <- do.call(rbind, pathway_data_list)
+
+# Calculate common x- and y-axis limits across both pathways.
+# The limits are rounded outward to the next 0.5 step
+# so that both plots look clean and directly comparable.
+
+x_min <- floor(min(all_data$rna,  na.rm = TRUE) * 2) / 2
+x_max <- ceiling(max(all_data$rna, na.rm = TRUE) * 2) / 2
+y_min <- floor(min(all_data$prot, na.rm = TRUE) * 2) / 2
+y_max <- ceiling(max(all_data$prot, na.rm = TRUE) * 2) / 2
+
+x_limits <- c(x_min, x_max)
+y_limits <- c(y_min, y_max)
+
+# Define common axis breaks using 0.5 increments.
+# This is more appropriate than 2.5-step breaks,
+# because pathway scores lie in a relatively small range.
+
+x_breaks <- seq(x_min, x_max, by = 0.5)
+y_breaks <- seq(y_min, y_max, by = 0.5)
+
+# Create one scatterplot for each selected pathway.
+# Each point represents one matched THCA tumor sample.
+# x-axis: RNA-based pathway activity score
+# y-axis: protein-based pathway activity score
+
+plots <- lapply(top_pathways, function(pw) {
+  
+  # Retrieve the prepared data frame for the current pathway.
+  
+  df <- pathway_data_list[[pw]]
+  
+  # Calculate Spearman correlation between RNA and protein pathway scores.
+  # This tests whether samples with higher RNA pathway activity also tend
+  # to have higher protein pathway activity.
+  
+  rho <- cor(df$rna, df$prot, method = "spearman")
+  rho_label <- paste0("rho = ", round(rho, 2))
+  
+  # Create short pathway titles for poster readability.
+  
+  short_title <- ifelse(
+    pw == "HALLMARK_P53_PATHWAY",
+    "p53 pathway",
+    "Amino acid metabolism"
+  )
+  
+  # Create the scatterplot.
+  # Each point represents one matched THCA tumor sample.
+  
+  ggplot(df, aes(x = rna, y = prot)) +
+    
+    # Add one point per matched tumor sample.
+    
+    geom_point(
+      color = "#2E8B8A",
+      size  = 1.8,
+      alpha = 0.7
+    ) +
+    
+    # Add a linear trend line as visual guidance.
+    # The reported association is still Spearman rho.
+    
+    geom_smooth(
+      method    = "lm",
+      formula   = y ~ x,
+      se        = FALSE,
+      color     = "#E8825A",
+      linewidth = 0.8
+    ) +
+    
+    # Add the Spearman rho value inside the plot.
+    
+    annotate(
+      "text",
+      x      = -Inf,
+      y      = Inf,
+      label  = rho_label,
+      hjust  = -0.15,
+      vjust  = 1.4,
+      size   = 3.4,
+      color  = "black",
+      family = "sans"
+    ) +
+    
+    # Force both scatterplots to use the same axis limits and the same breaks.
+    # This makes the visual comparison between pathways much cleaner.
+    
+    scale_x_continuous(
+      limits = x_limits,
+      breaks = x_breaks
+    ) +
+    scale_y_continuous(
+      limits = y_limits,
+      breaks = y_breaks
+    ) +
+    
+    # Add the pathway title and axis labels.
+    
+    labs(
+      title = short_title,
+      x     = "RNA pathway score",
+      y     = "Protein pathway score"
+    ) +
+    
+    # Use a clean theme suitable for a poster figure.
+    
+    theme_classic(base_size = 11) +
+    theme(
+      text        = element_text(family = "sans"),
+      plot.title  = element_text(size = 11, hjust = 0.5, color = "black"),
+      axis.title  = element_text(size = 11),
+      axis.text   = element_text(size = 10),
+      plot.margin = margin(5, 8, 5, 5)
+    )
+})
+
+# Load patchwork to combine the two ggplot objects.
+# wrap_plots() arranges both scatterplots in one row.
+
+library(patchwork)
+
+wrap_plots(plots, ncol = 2) +
+  
+  # Add a common subtitle for the combined figure.
+  # This explains why only two pathways are shown.
+  
+  plot_annotation(
+    subtitle = "2 / 4 significant tumor-vs-normal pathways passed protein coverage filtering",
+    theme = theme(
+      plot.subtitle = element_text(
+        family = "sans",
+        size = 13,
+        hjust = 0.5
+      )
+    )
+  )
+```
+
+
+
+
 # Select two pathways that should be visualized in detail.
 # These pathways are examples for comparing RNA-based and protein-based pathway activity.
 # For each pathway, one scatterplot will be created.
