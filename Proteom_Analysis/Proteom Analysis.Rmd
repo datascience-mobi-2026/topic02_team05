@@ -661,7 +661,7 @@ plots <- lapply(top_genes, function(gene) {
     
     labs(
       title = gene,
-      x     = "RNA expression (log2)",
+      x     = "RNA expression",
       y     = "Protein abundance"
     ) +
     
@@ -684,21 +684,20 @@ library(patchwork)
 
 wrap_plots(plots, ncol = 2) +
   
-  # Add a shared subtitle above both plots.
-  # This explains that the two genes are examples
-  # of strong gene-level RNA-protein associations.
+  # Add a title above both plots.
   
   plot_annotation(
-    subtitle = "Selected examples of strong gene-level RNA-protein associations",
+    title = "Examples of strong gene-level agreement",
     theme = theme(
-      plot.subtitle = element_text(
+      plot.title = element_text(
         family = "sans",
-        size = 13,
+        size = 15,
         hjust = 0.5
       )
     )
   )
 ```
+
 
 
 
@@ -1497,6 +1496,13 @@ The distribution is centered close to zero (median rho = 0.05). Only 8 pathways 
 
 ```{r, fig.width=4, fig.height=3}
 
+# Calculate the median pathway-level RNA-protein correlation.
+# This value is used for the dashed median line and its label.
+
+med_val <- median(pathway_cor_results$rho, na.rm = TRUE)
+median_label <- paste0("median = ", round(med_val, 2))
+
+
 # Create a density plot of pathway-level RNA-protein correlations.
 # Each rho value represents the Spearman correlation between RNA-based
 # and protein-based pathway activity scores across matched THCA tumor samples.
@@ -1808,115 +1814,27 @@ library(patchwork)
 
 wrap_plots(plots, ncol = 2) +
   
-  # Add a common subtitle for the combined figure.
-  # This explains why only two pathways are shown.
+  # Add a common title and subtitle for the combined figure.
   
   plot_annotation(
+    title = "Examples of pathway-level agreement",
     subtitle = "2 / 4 significant tumor-vs-normal pathways passed protein coverage filtering",
     theme = theme(
+      plot.title = element_text(
+        family = "sans",
+        size = 15,
+        hjust = 0.5
+      ),
       plot.subtitle = element_text(
         family = "sans",
-        size = 13,
-        hjust = 0.5
+        size = 11,
+        hjust = 0.5,
+        color = "gray40"
       )
     )
   )
 ```
 
-
-
-
-# Select two pathways that should be visualized in detail.
-# These pathways are examples for comparing RNA-based and protein-based pathway activity.
-# For each pathway, one scatterplot will be created.
-
-top_pathways <- c(
-  "HALLMARK_P53_PATHWAY",
-  "REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES"
-)
-
-# Create one plot for each selected pathway.
-# lapply() applies the same function to each pathway name in top_pathways.
-# The result is a list of ggplot objects.
-
-plots <- lapply(top_pathways, function(pw) {
-
-  # Create a small data frame for the current pathway.
-  # rna contains the RNA-based pathway scores across matched samples.
-  # prot contains the protein-based pathway scores across the same matched samples.
-
-  df <- data.frame(
-    rna  = as.numeric(rna_pathway_scores[pw, ]),
-    prot = as.numeric(prot_pathway_scores[pw, ])
-  )
-
-  # Calculate Spearman correlation between RNA and protein pathway scores.
-  # This is done across the matched patients.
-  # The value is used as a label inside the plot.
-
-  rho       <- cor(df$rna, df$prot, method = "spearman")
-  rho_label <- paste0("rho = ", round(rho, 2))
-  
-  # Shorten the pathway title for better readability.
-  # Remove common database prefixes.
-
-  short_title <- gsub("WP_|REACTOME_|HALLMARK_", "", pw)
-
-  # Replace underscores with spaces.
-
-  short_title <- gsub("_", " ", short_title)
-
-  # Add a line break in the long pathway name so the title fits better.
-
-  short_title <- gsub("METABOLISM OF AMINO ACIDS", 
-                      "METABOLISM OF\nAMINO ACIDS", short_title)
-  
-  # Create the scatterplot.
-  # Each point represents one patient.
-  # x-axis = RNA pathway score.
-  # y-axis = protein pathway score.
-
-  ggplot(df, aes(x = rna, y = prot)) +
-    geom_point(color = "#2E8B8A", size = 2, alpha = 0.7) +
-
-    # Add a linear trend line for visual orientation.
-    # The actual correlation is Spearman, so the line is only used to show the general direction.
-
-    geom_smooth(method = "lm", formula = y ~ x, se = FALSE,
-                color = "#E8825A", linewidth = 0.9) +
-
-    # Add the Spearman rho value as text inside the plot.
-
-    annotate("text", x = -Inf, y = Inf, label = rho_label,
-             hjust = -0.1, vjust = 1.5, size = 4,
-             color = "black") +
-
-    # Add plot title and axis labels.
-
-    labs(
-      title = short_title,
-      x     = "RNA pathway score",
-      y     = "Protein pathway score"
-    ) +
-
-    # Use a clean theme and adjust text sizes.
-
-    theme_classic(base_size = 12) +
-    theme(
-      text       = element_text(family = "sans"),
-      plot.title = element_text(size = 13, hjust = 0.5),
-      axis.title = element_text(size = 13),
-      axis.text  = element_text(size = 11)
-    )
-})
-
-# Combine the two plots into one row.
-# wrap_plots() comes from the patchwork package.
-# It is more stable than using the | operator.
-
-library(patchwork)
-wrap_plots(plots, ncol = 2)
-```
 
 
 ##### Results
