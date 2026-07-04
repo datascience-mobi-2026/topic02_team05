@@ -316,7 +316,8 @@ In most cases, pathway activity scores were lower in tumor samples compared to n
 Significant pathways were selected based on an FDR threshold of 0.05. Separate heatmaps were generated for tumor and normal samples to visualize pathway activity patterns within each group.
 To further investigate global pathway activity patterns, hierarchical clustering was performed on the significantly altered pathways based on tumor samples. Clustering groups together pathways with similar activity profiles across samples, allowing identification of coordinated biological processes. The resulting pathway order from the tumor data was subsequently applied to the normal samples to enable direct comparison between tumor and normal tissue. Heatmaps were then generated to visualize pathway activity patterns in both groups.
 
-```{r} {r fig.width=4, fig.height=4}
+
+```{r fig.width=4, fig.height=4}
 library(pheatmap)
 # Signifikante Pathways 
 # Nur Pathways mit FDR < 0.05 werden für die Visualisierung berücksichtigt
@@ -399,9 +400,13 @@ pheatmap(
 filename = "~/Desktop/diff_heatmap.png"
 )
 ```
+
+
 The side-by-side comparison of both heatmaps reveals a globally higher pathway activity in tumor compared to normal tissue, particularly for pathways related to cell proliferation, signaling cascades, and metabolic reprogramming. The row order — fixed from the tumor clustering — allows direct visual comparison of pathway behavior across both tissue types, highlighting which pathways are consistently upregulated in tumor but suppressed in normal tissue.
 
+
 ```{r}
+
 # Gematchte Tumor-Normal-Patientenpaare identifizieren
 # Nur Patienten, die sowohl eine Tumor- als auch eine Normalprobe besitzen
 tumor_patients  <- substr(tumor_col_order, 1, 12)
@@ -466,7 +471,9 @@ A smaller, distinctly clustered subgroup of patients (left side) shows the oppos
 
 ### Effect size estimation
 To estimate the direction and magnitude of pathway activity differences, the median pathway score in normal samples was subtracted from the median pathway score in tumor samples.
+
 ```{r}
+
 # Effektgröße berechnen
 # Der Log2 Fold Change (log2FC) quantifiziert die biologische Relevanz des Unterschieds zwischen Tumor- und Normalgewebe pro Pathway.
 # Positive Werte → höhere Pathway-Aktivität im Tumorgewebe
@@ -478,6 +485,7 @@ wilcox_results$log2FC <-
 ### Volcano plot of pathway activity differences
 A volcano plot was generated to visualize both the magnitude of pathway activity differences and their statistical significance between tumor and normal samples.
 ```{r}
+
 # 1. Signifikanzklassifikation der Pathways
 # Standardmäßig werden alle Pathways als nicht signifikant klassifiziert
 wilcox_results$Significance <- "Not Significant"
@@ -1549,7 +1557,7 @@ legend(
   cex = 0.9
 )
 ```
-###fuer poster
+###fuer poster kann man loeschen??
 
 ```{r}
 png(
@@ -1735,7 +1743,7 @@ performance_summary
 Across the 100 patient-level Monte Carlo iterations, the logistic regression model showed strong and stable classification performance. The median AUC was 0.951, with an empirical 95% interval from 0.889 to 0.994. Median accuracy was 0.889, meaning that approximately 89% of test samples were correctly classified in a typical split. Median sensitivity and specificity were both 0.889, indicating that tumor and normal samples were classified with similar performance. Overall, these results suggest that the selected pathway activity scores contain strong information for separating THCA tumor and normal samples.
 
 
-##fuer poster 
+##fuer poster kann man loeschen??
 
 ```{r}
 # Einheitliche Schriftart für den ganzen Plot festlegen
@@ -2575,6 +2583,15 @@ misclass_rate = 0.606
 This suggests that patient TCGA-BJ-A28W is a particularly difficult case for the model. Both the normal and tumor sample show pathway activity profiles that do not allow a clear separation based on the three selected pathways. The normal sample appears tumor-like to the model, while the tumor sample is also often classified as normal.
 
 Afterwards, we analyzed the metadata of the six repeatedly misclassified normal samples to check whether clinical or sample-related factors could help explain these systematic false-positive classifications.
+
+```{r}
+# THCA-Daten aus dem tumor-normal-Datensatz holen
+thca <- tcga_tumor_norm[["THCA"]]
+
+# Klinische THCA-Metadaten speichern
+thca_clinical <- thca[["clinical"]]
+```
+
 
 ```{r}
 # Metadaten der stark falsch klassifizierten Normalproben analysieren
