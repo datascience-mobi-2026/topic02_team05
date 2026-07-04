@@ -2281,8 +2281,13 @@ lims <- quantile(
   probs = c(0.02, 0.98)
 )
 
-# Define annotation colors consistent with PCA plots
+cancer_type_colors <- setNames(
+  colorRampPalette(palette())(length(levels(tumor_types))),
+  levels(tumor_types)
+)
+
 annotation_colors <- list(
+  Cancer_Type = cancer_type_colors,
   Kmeans_k3 = setNames(
     c(col_dark_red, col_salmon, col_light_teal),
     levels(annotation_df$Kmeans_k3)
