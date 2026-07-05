@@ -27,7 +27,7 @@ thca_normal_clean <- readRDS("Data cleaning/thca_normal_clean.rds")
 
 thca_tumor_pathway <- readRDS("Data cleaning/thca_tumor_pathway.rds")
 thca_normal_pathway <- readRDS("Data cleaning/thca_normal_pathway.rds")
-tcga_tumor_norm <- readRDS(file.choose()) 
+tcga_tumor_norm <- readRDS(file.choose()) )
 
 ```
 ### Package loading
@@ -317,7 +317,7 @@ Significant pathways were selected based on an FDR threshold of 0.05. Separate h
 To further investigate global pathway activity patterns, hierarchical clustering was performed on the significantly altered pathways based on tumor samples. Clustering groups together pathways with similar activity profiles across samples, allowing identification of coordinated biological processes. The resulting pathway order from the tumor data was subsequently applied to the normal samples to enable direct comparison between tumor and normal tissue. Heatmaps were then generated to visualize pathway activity patterns in both groups.
 
 
-```{r fig.width=4, fig.height=4}
+```{r}
 library(pheatmap)
 # Signifikante Pathways 
 # Nur Pathways mit FDR < 0.05 werden für die Visualisierung berücksichtigt
@@ -458,11 +458,6 @@ pheatmap(
   legend_breaks = c(-max_abs, 0, max_abs),
 legend_labels  = c("high\nin Normal", "no\nDifference", "  high\nin Tumor")
 )
-#als PNG speichern
-png("heatmap.png")
-grid::grid.newpage()
-grid::grid.draw(p$gtable)
-dev.off()
 ```
 
 The heatmap shows that for most patients (the larger cluster on the right), the significant pathways display predominantly negative Tumor−Normal differences (blue/teal), indicating these pathways are generally downregulated in tumor tissue compared to matched normal tissue — consistent with a loss of normal thyroid-specific activity during tumorigenesis.
@@ -887,11 +882,11 @@ Three pathways were identified as significant by both approaches: amino acid met
 
 #### Venn diagram of overlapping pathways
 ```{r}
-library(VennDiagram)
-library(grid)
-
 # Neue Grafikseite initialisieren
 grid.newpage()
+
+library(VennDiagram)
+library(grid)
 
 # Venn-Diagramm erstellen und darstellen
 # Visualisiert die Überschneidung signifikanter Pathways beider Methoden:
@@ -914,11 +909,6 @@ grid.draw(venn.diagram(
   margin    = 0.1,     # Randabstand um das Diagramm
   scaled    = FALSE    # Kreisgrößen nicht proportional zur Anzahl der Pathways
 ))
-#als PDF speichern
-pdf("Überlappung.png")
-grid::grid.newpage()
-grid::grid.draw(p$gtable)
-dev.off()
 ```
 
 
@@ -1557,149 +1547,6 @@ legend(
   cex = 0.9
 )
 ```
-###fuer poster kann man loeschen??
-
-```{r}
-png(
-  "ROC_curve_with_weights.png",
-  width = 2400,
-  height = 1500,
-  res = 300
-)
-
-# ------------------------------------------------------------
-# ROC curve with pathway weights and Monte Carlo AUC summary
-# ------------------------------------------------------------
-# Einheitliche Schriftart fuer den gesamten Base-R-Plot festlegen.
-# "sans" verwendet eine serifenlose Standardschrift.
-par(family = "sans")
-
-# xaxs/yaxs auf "i" setzen, damit R keinen automatischen 4%-Puffer
-# an den Achsenenden hinzufuegt (der sonst z.B. bis 1.5/-0.5 reichen wuerde).
-par(xaxs = "i", yaxs = "i")
-
-# ROC-Kurve der finalen bzw. repraesentativen Modelliteration plotten.
-# roc_final ist das ROC-Objekt, das vorher mit pROC erstellt wurde.
-# Die AUC wird direkt im Titel angezeigt.
-# xlim/ylim werden minimal ueber den Datenbereich hinaus erweitert
-# (0.03 Puffer), damit die Kurve nicht direkt am Rand der Box klebt,
-# aber trotzdem kein unnoetig grosser Bereich wie 1.5/-0.5 entsteht.
-# Die abnehmende x-Achse (1 -> 0) ist bei ROC-Kurven mit pROC ueblich,
-# damit die Kurve weiterhin oben links das "gute" Ergebnis zeigt.
-# xlab/ylab werden explizit gesetzt, um die Achsen klar zu benennen.
-plot(
-  roc_final,
-  main = "Pathway-Based Model Distinguishes Tumor from Normal Tissue",
-  col = "steelblue",   # Farbe der ROC-Kurve
-  lwd = 2,              # Linienbreite der ROC-Kurve
-  xlim = c(1.03, -0.03),  # Spezifitaet mit kleinem Puffer, statt bis 1.5/-0.5
-  ylim = c(-0.03, 1.03),  # Sensitivitaet mit kleinem Puffer, statt bis -0.? / >1
-  xlab = "False Positive Rate (1 - Specificity)",
-  ylab = "True Positive Rate (Sensitivity)"
-)
-
-# Empirisches 95%-Intervall der AUC aus allen Monte-Carlo-Iterationen berechnen.
-# Dafür werden das 2.5%- und das 97.5%-Quantil der AUC-Werte verwendet.
-# Dieses Intervall zeigt, wie stark die Modellleistung ueber die Wiederholungen schwankt.
-auc_ci_low <- quantile(
-  mc_results$AUC,
-  0.025,
-  na.rm = TRUE
-)
-auc_ci_high <- quantile(
-  mc_results$AUC,
-  0.975,
-  na.rm = TRUE
-)
-
-# Koeffizienten aus dem finalen logistischen Regressionsmodell extrahieren.
-# Diese Koeffizienten entsprechen den Modellgewichtungen der Pathways.
-# Positive Koeffizienten verschieben die Vorhersage Richtung Tumor.
-# Negative Koeffizienten verschieben die Vorhersage Richtung Normal.
-coef_table <- data.frame(
-  Pathway = names(coef(fit_final)),
-  Coefficient = as.numeric(coef(fit_final))
-)
-
-# Den Intercept entfernen.
-# Der Intercept ist kein Pathway-Gewicht, sondern der Basiswert des Modells.
-coef_table <- coef_table[
-  coef_table$Pathway != "(Intercept)",
-]
-
-# Technische Pathway-Namen durch besser lesbare Namen ersetzen.
-# Die Reihenfolge entspricht der Reihenfolge der Modellvariablen in pathway_cols.
-coef_table$Pathway <- factor(
-  coef_table$Pathway,
-  levels = pathway_cols,
-  labels = c(
-    "Fatty acid omega oxidation",
-    "Amino acid metabolism",
-    "P53 pathway"
-  )
-)
-
-# Text fuer die Pathway-Gewichte vorbereiten.
-# Jeder Pathway wird zusammen mit seinem gerundeten Koeffizienten angezeigt.
-pathway_legend_text <- paste0(
-  as.character(coef_table$Pathway),
-  ": ",
-  round(coef_table$Coefficient, 2)
-)
-
-# --- Erster Legendenblock: Pathway-Gewichte ---
-# Wird oben im unteren rechten Bereich platziert (etwas nach oben verschoben
-# via inset), damit darunter noch Platz fuer den zweiten Block bleibt.
-legend(
-  "bottomright",
-  inset = c(0.02, 0.18),
-  legend = c(
-    "Pathway weights",
-    pathway_legend_text,
-    "+ = toward tumor; - = toward normal"
-  ),
-  bty = "n",
-  cex = 0.85,
-  y.intersp = 1.1,
-  text.font = c(
-    2,
-    rep(1, length(pathway_legend_text) + 1)
-  )
-)
-
-# --- Zweiter Legendenblock: Median-AUC und 95%-Intervall ---
-# Kein extra Leerzeichen-Trick mehr noetig; der Abstand zum ersten Block
-# wird direkt ueber "inset" (Abstand vom unteren Rand) kontrolliert.
-legend(
-  "bottomright",
-  inset = c(0.02, 0.02),
-  legend = c(
-    paste0(
-      "Median AUC (100 iterations) = ",
-      round(median_auc, 3)
-    ),
-    paste0(
-      "95% interval: [",
-      round(auc_ci_low, 3),
-      " - ",
-      round(auc_ci_high, 3),
-      "]"
-    )
-  ),
-  bty = "n",
-  cex = 0.85,
-  y.intersp = 1.1
-)
-
-# xaxs/yaxs wieder auf Standard zuruecksetzen, damit spaetere Plots
-# in diesem Skript nicht ungewollt beeinflusst werden.
-par(xaxs = "r", yaxs = "r")
-
-dev.off()
-```
-
-
-
 #### Summary of Monte Carlo performance
 
 While the ROC curve shows one representative split, the overall model performance was summarized across all 100 Monte Carlo iterations. This allows us to assess not only the typical performance, but also how much the performance varied depending on the random patient-level train-test split.
@@ -1741,69 +1588,6 @@ performance_summary <- apply(
 performance_summary
 ```
 Across the 100 patient-level Monte Carlo iterations, the logistic regression model showed strong and stable classification performance. The median AUC was 0.951, with an empirical 95% interval from 0.889 to 0.994. Median accuracy was 0.889, meaning that approximately 89% of test samples were correctly classified in a typical split. Median sensitivity and specificity were both 0.889, indicating that tumor and normal samples were classified with similar performance. Overall, these results suggest that the selected pathway activity scores contain strong information for separating THCA tumor and normal samples.
-
-
-##fuer poster kann man loeschen??
-
-```{r}
-# Einheitliche Schriftart für den ganzen Plot festlegen
-par(family = "sans")
-
-# ROC-Kurve plotten
-plot(
-  roc_final,
-  main = paste0(
-    "ROC Curve (AUC = ",
-    round(auc(roc_final), 3),
-    ")"
-  ),
-  col = "steelblue",
-  lwd = 2
-)
-
-# Empirisches Intervall berechnen
-auc_ci_low  <- quantile(mc_results$AUC, 0.025)
-auc_ci_high <- quantile(mc_results$AUC, 0.975)
-
-# Pathway-Koeffizienten holen
-coef_table <- data.frame(
-  Pathway = names(coef(fit_final)),
-  Coefficient = as.numeric(coef(fit_final))
-)
-coef_table <- coef_table[coef_table$Pathway != "(Intercept)", ]
-
-coef_table$Pathway <- factor(
-  coef_table$Pathway,
-  levels = pathway_cols,
-  labels = c(
-    "Fatty acid omega oxidation",
-    "Amino acid metabolism",
-    "P53 pathway"
-  )
-)
-
-pathway_legend_text <- paste0(
-  as.character(coef_table$Pathway), ": ",
-  round(coef_table$Coefficient, 2)
-)
-
-# --- Alles zusammen in EINE Legende, unten rechts, gleiche Schrift ---
-legend(
-  "bottomright",
-  legend = c(
-    "Pathway weights",
-    pathway_legend_text,
-    "",  # Leerzeile als Abstand
-    paste0("Median AUC (100 iterations) = ", round(median_auc, 3)),
-    paste0("95% interval: [", round(auc_ci_low, 3), " - ", round(auc_ci_high, 3), "]")
-  ),
-  bty = "n",
-  cex = 0.85,
-  text.font = c(2, 1, 1, 1, 1, 1, 1),  # "Pathway weights" fett (2), Rest normal (1)
-  y.intersp = 1.1
-)
-```
-
 
 ### Error analysis across Monte Carlo iterations
 After evaluating the overall model performance, we investigated which samples were repeatedly misclassified across the 100 Monte Carlo iterations. This analysis helps to distinguish occasional classification errors from samples that were systematically difficult to classify. For each sample, we counted how often it appeared in a test set and how often it was incorrectly classified. The resulting misclassification rate describes the proportion of test occurrences in which the sample was assigned to the wrong class.
@@ -3003,14 +2787,11 @@ barplot(
   xlab      = "Normalized Enrichment Score (NES)"
 )
 ```
-The GSEA results reveal two distinct groups of pathways that differentiate the misclassified normal samples from the misclassified tumor samples. The majority of significant pathways show negative NES values, indicating higher activity in the misclassified normal samples: these include inflammatory and immune signaling pathways (HALLMARK_INFLAMMATORY_RESPONSE, WP_CYTOKINECYTOKINE_RECEPTOR_INTERACTION, Inflam_AACR, Inflam_PRO), proliferation-associated pathways (Prol_JAK_STAT, Prol_RAS, Prol_ERK, HALLMARK_KRAS_SIGNALING_DN), and T cell activation pathways (WP_MODULATORS_OF_TCR_SIGNALING, REACTOME_REGULATION_OF_T_CELL_ACTIVATION). This suggests that the misclassified normal samples exhibit a tumor-like inflammatory and proliferative profile, which likely drives the model to predict them as tumor.
+The GSEA analysis revealed distinct pathway enrichment patterns between the two misclassified groups. Most significant pathways showed negative normalized enrichment scores (NES), indicating higher activity in the misclassified normal samples. These pathways were mainly related to inflammatory and immune signaling (HALLMARK_INFLAMMATORY_RESPONSE, WP_CYTOKINECYTOKINE_RECEPTOR_INTERACTION, Inflam_AACR, Inflam_PRO), proliferation (Prol_JAK_STAT, Prol_RAS, Prol_ERK, HALLMARK_KRAS_SIGNALING_DN), and T-cell activation. This suggests that the misclassified normal samples exhibit a more tumor-like molecular profile, which may contribute to their classification as tumors.
 
-In contrast, two pathways show positive NES values, indicating higher activity in the misclassified tumor samples: WP_OXIDATIVE_PHOSPHORYLATION and WP_STATIN_INHIBITION_OF_CHOLESTEROL_PRODUCTION. Elevated oxidative phosphorylation activity is generally associated with a more normal-like or metabolically healthy state, as many tumors switch from oxidative phosphorylation to glycolysis (the so-called Warburg effect). These misclassified tumor samples therefore show a metabolic profile that more closely resembles normal tissue, which likely causes the model to misidentify them as normal.
+In contrast, only a few pathways showed positive NES values, most prominently WP_OXIDATIVE_PHOSPHORYLATION, indicating that the misclassified tumor samples differ from typical tumors mainly in specific metabolic processes. Compared with the widespread pathway enrichment observed in the misclassified normal samples, these alterations were much more limited.
 
-Notably, the two error groups differ markedly in the breadth of their pathway dysregulation. The misclassified normal samples are characterized by widespread and consistent upregulation across many pathway categories, suggesting a broadly tumor-like molecular profile. In contrast, the misclassified tumor samples show elevated activity in only two specific metabolic pathways, indicating a much more narrow deviation from the typical tumor profile. This asymmetry suggests that the misclassified normal samples are more broadly "out of place" molecularly, whereas the misclassified tumor samples deviate from their class in one specific biological dimension. This may also explain why the misclassified normal samples tend to be misclassified more consistently (misclass_rate = 1.0 for 4 out of 6 samples) compared to the misclassified tumor samples, where one sample already drops to a misclass_rate of 0.61.
-
-Taken together, the model's errors are not random but reflect genuine biological ambiguity: the misclassified normal samples are molecularly more tumor-like than typical normal tissue, while the misclassified tumor samples show a metabolic profile more reminiscent of normal tissue. This analysis was valuable as an interpretive tool to characterize the model's errors, but given the small group sizes (n = 6–7 per group), the results should be treated as exploratory and not used to derive new model features.
-
+Overall, the model’s errors appear to reflect biologically meaningful differences rather than random misclassifications. However, given the small sample sizes (n = 6–7 per group), these findings should be considered exploratory.
 
 ### Summary of the logistic regression analysis
 
