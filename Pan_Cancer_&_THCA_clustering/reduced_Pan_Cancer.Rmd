@@ -26,7 +26,7 @@ library(kableExtra)
 
 ## Data Loading
 ```{r, include=FALSE}
-setwd("~/Documents/topic02_team05")
+setwd("~/Documents/Bioinfo_SS26/topic02_team05")
 tcga_exp_pathways <- readRDS("~/Documents/Bioinfo_local_data/tcga_exp_clean_final.rds")
 geneset_list <- readRDS("Genesets/genesets_final.rds")
 tcga_annot <- readRDS("Data Cleaning/tcga_annot_clean_final.rds")
@@ -2407,6 +2407,7 @@ get_pathways_data <- function() {
 # Generates a volcano plot for a given cancer type vs. all other samples;
 # pathways with the strongest positive and negative loadings on a selected PC
 # are highlighted with a black border to link PCA and differential results
+
 get_vulcano_plot <- function(cancer_type, PC){
   
   # Extract the top 10 positive and top 10 negative PC loading pathways
@@ -2443,14 +2444,8 @@ get_vulcano_plot <- function(cancer_type, PC){
       alpha = 1
     ) +
     # Overlay black border on PC-loading-highlighted pathways
-    geom_point(
-      data = subset(results, Highlight),
-      shape = 21,
-      fill = NA,
-      color = "black",
-      stroke = 1.2,
-      size = 3
-    ) +
+    #geom_point(data = subset(results, Highlight),shape = 21,fill = NA,color = "black",stroke = 1.2,size = 3)+
+    
     scale_color_manual(
       name = "Differential activity",
       values = c(
@@ -2675,6 +2670,7 @@ For OV, the overlap between the PC18 loading analysis and the differential pathw
 
 ```{r fig.width=10, fig.height=7}
 # poster: fig.width=3, fig.height=3, dpi=300
+# markdown: fig.width=10, fig.height=7
 results <- create_pathways_data("THCA")
 get_vulcano_plot("THCA", 14)
 get_top_pathway_table("THCA")

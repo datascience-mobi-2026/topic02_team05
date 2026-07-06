@@ -38,7 +38,7 @@ pathway_scores_thca <- readRDS("Pan_Cancer_&_THCA_clustering/thca_pathway_scores
 ```
 
 ```{r, eval=FALSE}
-setwd("~/Documents/topic02_team05")
+setwd("~/Documents/Bioinfo_SS26/topic02_team05")
 tcga_annot <- readRDS("Data Cleaning/tcga_annot_clean_final.rds")
 pathway_scores <- readRDS("Pan_Cancer_&_THCA_clustering/tcga_exp_pathway_scores.rds") # Shortcut to load pathway scores directly
 pathway_scores_thca <- readRDS("Pan_Cancer_&_THCA_clustering/thca_pathway_scores.rds")
@@ -2304,14 +2304,9 @@ get_vulcano_plot <- function(thca_subtype, PC){
       aes(color = Direction),
       alpha = 1
     ) +
-    geom_point(
-      data = subset(plot_results, Highlight),
-      aes(shape = "Top PC loading"),
-      fill = NA,
-      color = "black",
-      stroke = 1.2,
-      size = 3
-    ) +
+    
+   # geom_point(data = subset(plot_results, Highlight),aes(shape = "Top PC loading"),fill = NA,color="black",stroke = 1.2,size = 3) +
+    
     scale_color_manual(
       name = "Differential activity",
       values = c(
@@ -2491,6 +2486,7 @@ Next, the Follicular subtype was tested:
 
 ```{r fig.width=10, fig.height=4}
 # poster: fig.width=3, fig.height=3, dpi=300
+# markdown: fig.width=10, fig.height=4
 results <- create_pathways_data("Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)")
 get_vulcano_plot("Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)", 2)
 get_top_pathway_table("Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)")
