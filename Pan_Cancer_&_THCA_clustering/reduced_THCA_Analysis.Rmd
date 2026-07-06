@@ -733,9 +733,9 @@ The k = 3 solution further subdivided the major pathway activity gradient observ
 
 For k = 4: 
 
-```{r fig.width=10, fig.height=6}
+```{r fig.width=6, fig.height=4}
 # increase bottom margin to make space for arrow below the plot
-par(mar = c(8, 4, 4, 2))
+par(mar = c(7, 4.5, 4, 2))
 
 # colors for the four k=4 clusters from project palette
 cluster_colors_k4 <- c(col_dark_teal, col_light_teal, col_salmon, col_dark_red)
@@ -745,11 +745,17 @@ plot(thca_pca$x[,1],
      col = adjustcolor(cluster_colors_k4[as.numeric(thca_pca_df$cluster_k4)], alpha.f = 0.7),
      pch = 16,
      cex = 0.7,
-     xlab = "PC1",
-     ylab = "PC2",
+     xlab = "",     # left empty, set separately below
+     ylab = "",     # left empty, set separately below
      main = "PCA coloured by K-Means clusters (k = 4)",
      font.main = 1, 
      xlim = c(min(thca_pca$x[,1]) * 1.05, 50))
+
+# y-axis title placed close to the axis (default distance)
+title(ylab = "PC2 (8.2% variance explained)", line = 2.5)
+
+# x-axis title placed further down, to leave room for the arrow below
+title(xlab = "PC1 (74.0% variance explained)", line = 4)
 
 # add legend
 legend("topleft",
@@ -764,9 +770,9 @@ x_range <- par("usr")[1:2]
 # add overall pathway activity gradient arrow below the plot area
 arrows(
   x0 = x_range[1],
-  y0 = par("usr")[3] - diff(par("usr")[3:4]) * 0.25,
+  y0 = par("usr")[3] - diff(par("usr")[3:4]) * 0.27,
   x1 = x_range[2],
-  y1 = par("usr")[3] - diff(par("usr")[3:4]) * 0.25,
+  y1 = par("usr")[3] - diff(par("usr")[3:4]) * 0.27,
   length = 0.15,
   lwd = 2,
   col = "black",
@@ -776,7 +782,7 @@ arrows(
 # add labels reflecting overall pathway activity magnitude (not dedifferentiation per se)
 text(
   x = x_range[1],
-  y = par("usr")[3] - diff(par("usr")[3:4]) * 0.35,
+  y = par("usr")[3] - diff(par("usr")[3:4]) * 0.37,
   labels = "Lower overall pathway activity",
   cex = 0.7,
   adj = 0,
@@ -784,13 +790,14 @@ text(
 )
 text(
   x = x_range[2],
-  y = par("usr")[3] - diff(par("usr")[3:4]) * 0.35,
+  y = par("usr")[3] - diff(par("usr")[3:4]) * 0.37,
   labels = "Higher overall pathway activity",
   cex = 0.7,
   adj = 1,
   xpd = TRUE
 )
 ```
+
 
 The k = 4 solution further subdivided the THCA cohort along PC1, with Cluster 1 forming a small, clearly separated subgroup at the extreme negative end, while Clusters 2, 3, and 4 showed more gradual, overlapping transitions across the remaining PC1 range.
 
@@ -1199,6 +1206,14 @@ top_positive_pc1 %>%
   ) %>%
   kable_styling(bootstrap_options = c("striped", "hover", "condensed"), full_width = FALSE)
 ```
+
+```{r}
+# check if values are positive or negative
+thca_pca$rotation[,1] %>%
+  sort(decreasing = TRUE) %>%
+  head(20)
+```
+
 
 ```{r fig.width=6, fig.height=4}
 # calculate mean pathway activity across ALL pathways per sample

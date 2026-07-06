@@ -1774,7 +1774,21 @@ table(leiden$membership, kmeans_pan_6$cluster)
 
 The Adjusted Rand Index indicated a low to moderate agreement between Leiden clustering and k-means clustering for both k = 3 and k = 6. While both methods captured partially overlapping global structures, the relatively low ARI values suggest that the clustering approaches identify somewhat different sample relationships, likely due to their distinct underlying algorithms. The slightly higher ARI observed for k = 6 may indicate improved alignment between the finer k-means clustering and the local community structure identified by the Leiden algorithm.
 
-These relationships and cancer types were then visualized using stack barplots.
+These relationships and cancer types were then visualized using a table and stack barplots.
+
+```{r}
+# cancer type distribution 
+table(leiden$membership, tumor_types) %>%
+  prop.table(margin = 1) %>%
+  `*`(100) %>%
+  round(1) %>%
+  as.data.frame() %>%
+  setNames(c("Leiden_Cluster", "Cancer_Type", "Percent")) %>%
+  arrange(Leiden_Cluster, desc(Percent)) %>%
+  filter(Percent > 0)
+```
+
+100% LAML in cluster 5, LIHC 96,9% in cluster 11, THCA 85,3% in cluster 10. 
 
 ```{r fig.width=10, fig.height=6}
 # Merge Leiden cluster assignments with tumor type annotations per sample
@@ -2322,6 +2336,7 @@ pheatmap(
   )(100)
 )
 ```
+
 
 
 #### Pathway Analysis across cancer types
