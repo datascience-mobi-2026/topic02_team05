@@ -2291,10 +2291,13 @@ get_vulcano_plot <- function(cancer_type, PC){
       )
     ) +
     
-     theme_minimal() +
+     theme_classic() +
 theme(
   plot.title = element_text(hjust = 0.5),
-  plot.title.position = "plot"
+  plot.title.position = "plot",
+  panel.grid.major = element_blank(),
+  panel.grid.minor = element_blank(),
+  panel.border = element_blank()
   #legend.position = "none"
 ) +
     
@@ -2501,7 +2504,8 @@ length(get_pathway_intersection("OV", 18))
 
 For OV, the overlap between the PC18 loading analysis and the differential pathway analysis was modest, with 10 shared pathways among the top-ranked candidates. Similar to several other cancer types, this suggests that PC18 captures only part of the pathway activity differences associated with OV, while additional tumor-specific variation is likely distributed across multiple principal components.
 
-```{r fig.width=3, fig.height=3, dpi=300}
+```{r fig.width=10, fig.height=7}
+# poster: fig.width=3, fig.height=3, dpi=300
 results <- create_pathways_data("THCA")
 get_vulcano_plot("THCA", 14)
 get_top_pathway_table("THCA")
@@ -2714,7 +2718,8 @@ ggplot(
 3. Top PC after orthogonalization of top 50 pathways
 For testing the top five PCs were used, not only the showed one.
 
-```{r fig.width=3, fig.height=3, dpi=300}
+```{r fig.width=10, fig.height=6}
+# poster: fig.width=3, fig.height=3, dpi=300
 # Binary response
 is_THCA <- factor(
   tumor_types == "THCA",
@@ -2755,10 +2760,13 @@ ggplot(
       Other = col_light_teal
     )
   ) +
-  theme_bw() +
-  theme(
-    legend.position = "none"
-  ) +
+  theme_classic() +
+theme(
+  #legend.position = "none"
+  panel.grid.major = element_blank(),
+  panel.grid.minor = element_blank(),
+  panel.border = element_blank()
+) +
   labs(
     title = "Model PC3 distribution",
     subtitle = "THCA vs Other in the training set",
@@ -3184,15 +3192,16 @@ plot_mean_rocs <- function(model_results, cols = NULL) {
 )
   
   # Initialize empty plot with reversed x-axis (ROC convention)
-  plot(
-    NA,
-    xlim = c(1, 0),
-    ylim = c(0, 1),
-    xlab = "Specificity",
-    ylab = "Sensitivity",
-    main = "Mean ROC curves",
-    font.main = 1
-  )
+plot(
+  NA,
+  xlim = c(1, 0),
+  ylim = c(0, 1),
+  xlab = "Specificity",
+  ylab = "Sensitivity",
+  main = "Mean ROC curves",
+  font.main = 1,
+  bty = "n"
+)
   
   # Add diagonal reference line representing random classifier performance
   abline(
@@ -3310,7 +3319,8 @@ plot_mean_rocs <- function(model_results, cols = NULL) {
 }
 ```
 
-```{r fig.width=4, fig.height=5, dpi=300}
+```{r fig.width=10, fig.height=4}
+# poster: fig.width=4, fig.height=5, dpi=300
 # Define a named color vector mapping each cancer type to a project palette color
 cancer_cols <- c(
   LAML = col_dark_red,

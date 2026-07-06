@@ -6,7 +6,7 @@ install.packages("pheatmap")
 source("pathways/Literatur_Suchbegriffe.R")
 
 #carls gene set
-genesets_carl <- readRDS("pathways/hallmarks_genesets (1).rds")
+genesets_carl <- readRDS("Genesets/hallmarks_genesets (1).rds")
 
 #ganze pathway library
 library(msigdbr)
@@ -159,6 +159,9 @@ genesets_cleaned <- genesets_merged[
   !names(genesets_merged) %in% remove_names
 ]
 
+# Heatmap aller 611 verbleibenden pathways
+
+
 #heatmaps
 library(pheatmap)
 
@@ -172,6 +175,23 @@ pheatmap(
   treeheight_col = 0,
   main = "Jaccard similarity between all gene sets",
   legend = TRUE,
+  color = colorRampPalette(
+    c("antiquewhite", "orange", "red", "darkred")
+  )(100)
+)
+
+keep <- !dont_keep
+
+pheatmap(
+  jaccard_matrix[keep, keep],
+  cluster_rows = TRUE,
+  cluster_cols = TRUE,
+  treeheight_row = 0,
+  treeheight_col = 0,
+  main = "Jaccard similarity between retained pathways",
+  legend = TRUE,
+  show_rownames = FALSE,
+  show_colnames = FALSE,
   color = colorRampPalette(
     c("antiquewhite", "orange", "red", "darkred")
   )(100)

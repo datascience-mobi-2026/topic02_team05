@@ -2288,8 +2288,8 @@ get_vulcano_plot <- function(thca_subtype, PC){
     theme_classic() +
 theme(
   plot.title = element_text(hjust = 0.5),
-  plot.title.position = "plot",
-  legend.position = "none"
+  plot.title.position = "plot"
+  #legend.position = "none"
 )+
 labs(
   x = "Effect size",
