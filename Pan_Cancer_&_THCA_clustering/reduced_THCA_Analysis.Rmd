@@ -4,9 +4,9 @@ output:
     number_sections: true
     toc: true
     toc_float:
-      collapsed: false    # zeigt alle Unterpunkte direkt aufgeklappt, statt nur Hauptpunkte
-      smooth_scroll: true # sanftes Scrollen beim Klicken auf einen Punkt
-    toc_depth: 4          # wie viele Überschriftenebenen im Menü erscheinen (z.B. ###  noch, #### nicht mehr)
+      collapsed: false    
+      smooth_scroll: true 
+    toc_depth: 4          
     code_folding: hide
 ---
 
@@ -172,14 +172,28 @@ any(is.na(thca_heatmap))
 ```{r}
 # Create sample annotation data frame for heatmap
 
-# Combine histological type and tumor stage into one data frame
-annotation_df <- data.frame(
-  Histological_Type = histological_types,
+# create THCA-specific annotation dataframe with shortened labels
+annotation_df_thca <- data.frame(
+  Histological_Type = factor(
+    histological_types,
+    levels = c(
+      "Other, specify",
+      "Thyroid Papillary Carcinoma - Classical/usual",
+      "Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)",
+      "Thyroid Papillary Carcinoma - Tall Cell (>= 50% tall cell features)"
+    ),
+    labels = c(
+      "Other",
+      "Classical/usual",
+      "Follicular (>= 99% follicular patterned)",
+      "Tall Cell (>= 50% tall cell features)"
+    )
+  ),
   Tumor_Stage = pathologic_tumor_stages
 )
 
 # Set rownames to match sample IDs (required for heatmap annotation)
-rownames(annotation_df) <- rownames(pathway_scores_thca)
+rownames(annotation_df_thca) <- rownames(thca_heatmap)
 
 # Relabel missing stage entries for clearer heatmap legend
 levels(pathologic_tumor_stages)[levels(pathologic_tumor_stages) == ""] <- "Not Available"
@@ -196,7 +210,7 @@ breaks <- seq(-2, 2, length.out = length(heatmap_colors) + 1)
 
 pheatmap(
   thca_heatmap,
-  annotation_row = annotation_df,        # add histological type & tumor stage as row annotations
+  annotation_row = annotation_df_thca,  # add histological type & tumor stage as row annotations
   scale = "column",                      # column-wise z-scoring
   clustering_distance_rows = "euclidean",# distance metric for clustering samples
   clustering_distance_cols = "euclidean",# distance metric for clustering pathways
@@ -209,7 +223,7 @@ pheatmap(
 )
 ```
 
-After column-wise re-scaling, two major clusters of THCA samples with broadly opposite pathway activity profiles were identified, with one subgroup showing consistently elevated and the other consistently reduced activity across most pathways. This pattern is consistent with the molecular subtyping of papillary thyroid carcinoma proposed by TCGA, which described two subtypes (BRAF-like and RAS-like) that differ in their reliance on MAPK versus combined MAPK/PI3K signaling (Cancer Genome Atlas Research Network, 2014). No obvious visual association was observed between the two major sample clusters and tumor stage, suggesting that the underlying pathway activity differences may reflect molecular rather than clinical staging distinctions. To further investigate the potential substructure within the cohort, PCA and additional clustering analyses were performed next.
+After column-wise re-scaling, two major clusters of THCA samples with broadly opposite pathway activity profiles were identified, with one subgroup showing consistently elevated and the other consistently reduced activity across most pathways. No obvious visual association was observed between the two major sample clusters and tumor stage, suggesting that the underlying pathway activity differences reflect molecular rather than clinical staging distinctions. To further characterize the biological nature of this primary axis and investigate potential substructure within the cohort, PCA and additional clustering analyses were performed.
 
 #### PCA based Dimension Reduction
 
@@ -691,7 +705,7 @@ plot(thca_pca$x[,1],
      thca_pca$x[,2],
      col = adjustcolor(cluster_colors_k2[as.numeric(thca_pca_df$cluster_k2)], alpha.f = 0.7), # color points by k=2 cluster
      pch = 16,
-     cex = 0.7, #Punktgröße
+     cex = 0.7, #dot size
      xlab = "PC1",
      ylab = "PC2",
      main = "PCA coloured by K-Means clusters THCA (k = 2)")
@@ -716,7 +730,7 @@ plot(thca_pca$x[,1],
      thca_pca$x[,2],
      col = adjustcolor(cluster_colors_k3[as.numeric(thca_pca_df$cluster_k3)], alpha.f = 0.7), # color points by k=3 cluster
      pch = 16,
-     cex = 0.7, #Punktgröße
+     cex = 0.7, #dot size
      xlab = "PC1",
      ylab = "PC2",
      main = "PCA coloured by K-Means clusters THCA (k = 3)")
@@ -733,7 +747,7 @@ The k = 3 solution further subdivided the major pathway activity gradient observ
 
 For k = 4: 
 
-```{r fig.width=6, fig.height=4}
+```{r fig.width=10, fig.height=5}
 # increase bottom margin to make space for arrow below the plot
 par(mar = c(7, 4.5, 4, 2))
 
@@ -799,7 +813,7 @@ text(
 ```
 
 
-The k = 4 solution further subdivided the THCA cohort along PC1, with Cluster 1 forming a small, clearly separated subgroup at the extreme negative end, while Clusters 2, 3, and 4 showed more gradual, overlapping transitions across the remaining PC1 range.
+The k = 4 solution further subdivided the THCA cohort along PC1, with Cluster 1 and 4 forming both extremes, while Clusters 2 and 3 show more gradual transitions across the remaining PC1 range.
 
 2. Differences in pathway activity across clusters
 
@@ -1021,16 +1035,14 @@ To characterize the biological differences between the THCA k = 4 clusters, a di
 ```{r}
 # Differential pathway analysis for THCA k = 4
 
-# combine pathway scores with k-means cluster assignment
-
-# use THCA pathway score matrix as basis
+# combine pathway scores with k-means cluster assignment, use THCA pathway score matrix as basis
 cluster_scores_thca_k4 <- as.data.frame(thca_kmeans_data)
 
 # add k=4 cluster assignment as a factor column
 cluster_scores_thca_k4$cluster <- factor(kmeans_thca_4$cluster)
 
 # check result
-#head(cluster_scores_thca_k4)
+head(cluster_scores_thca_k4)
 
 # check number of samples per cluster
 table(cluster_scores_thca_k4$cluster)
@@ -1156,7 +1168,9 @@ k4_dotplot_thca <- ggplot(
     low = col_dark_teal,
     mid = "grey85",
     high = col_salmon,
-    midpoint = 0
+    midpoint = 0,
+    limits = c(-1.5, 1.5),        # cap color scale at ±1
+    oob = scales::squish      # values outside limits get extreme colors
   ) +
   scale_y_discrete(drop = TRUE) +
   scale_x_discrete(drop = FALSE) +
@@ -1177,7 +1191,7 @@ k4_dotplot_thca <- ggplot(
 k4_dotplot_thca
 ```
 
-The dot plot of top differential pathways across k = 4 clusters revealed a clear asymmetry: Cluster 4 showed consistently elevated activity across multiple pathways related to cell cycle regulation, DNA damage response, TGF-β signaling, and metabolic reprogramming, while Clusters 2 and 3 showed reduced activity across the same pathway groups, with Cluster 1 showing the strongest reduction. Cluster 3 showed only marginal pathway activity differences relative to the remaining samples, with its top-ranked pathways displaying near-zero effect sizes and low statistical significance, suggesting it represents the least molecularly distinct subgroup within the cohort. This pattern of progressively increasing pathway activity from Cluster 1 through Clusters 2 and 3 toward Cluster 4 is consistent across functionally diverse pathway programs, suggesting that the observed clustering axis may reflect a continuous biological gradient. To further characterize the nature of this gradient, the principal component driving the separation between clusters was examined. 
+The dot plot revealed a clear asymmetry across k = 4 clusters: Cluster 4 showed consistently elevated activity across pathways related to proliferation (anti-apoptosis), DNA damage response, TGF-β signaling, and metabolic reprogramming, while Cluster 1 showed the strongest reduction across the same programs. Clusters 2 and 3 occupied intermediate positions, with Cluster 3 showing only marginal differences, suggesting a continuous biological gradient of increasing pathway activity from Cluster 1 toward Cluster 4. To further characterize the nature of this gradient, the principal component driving the cluster separation was examined.
 
 ##### Analysis: Gradient along PC1
 
@@ -1207,15 +1221,8 @@ top_positive_pc1 %>%
   kable_styling(bootstrap_options = c("striped", "hover", "condensed"), full_width = FALSE)
 ```
 
-```{r}
-# check if values are positive or negative
-thca_pca$rotation[,1] %>%
-  sort(decreasing = TRUE) %>%
-  head(20)
-```
 
-
-```{r fig.width=6, fig.height=4}
+```{r fig.width=10, fig.height=6}
 # calculate mean pathway activity across ALL pathways per sample
 overall_activity <- rowMeans(pathway_scores_thca, na.rm = TRUE)
 
@@ -1240,13 +1247,11 @@ legend("bottomright",
        cex = 1.1)
 ```
 
-
 PC1 was found to be nearly perfectly correlated with the mean pathway activity score across all 611 tested pathways (r = 0.9997), confirming that PC1 represents a global pathway activity magnitude axis rather than a biologically specific gradient. 
 
-Despite this global character, the strongest individual contributors to PC1 were thematically dominated by proliferation- and growth factor signaling-related pathways (e.g., Growth_AACR, Prol_MAPK, VEGF/VEGFR2 signaling, EGF/EGFR signaling), suggesting that samples with high overall pathway activity are particularly driven by elevated proliferative and growth signaling capacity, consistent with increased proliferative and growth factor signaling capacity being a well-established hallmark of cancer progression (Hanahan & Weinberg, 2011). 
+Despite this global character, the strongest individual contributors to PC1 were thematically dominated by proliferation- and growth factor signaling-related pathways (e.g., Growth_AACR, Prol_MAPK, VEGF/VEGFR2 signaling, EGF/EGFR signaling), consistent with increased proliferative and growth factor signaling capacity being a well-established hallmark of cancer progression (Hanahan & Weinberg, 2011). However, the top PC1 loadings also include pathways with tumour-suppressive functions (e.g., cellular senescence, DNA damage response), indicating that PC1 captures a broad axis of overall transcriptional activity rather than a purely tumour-promoting program, further supporting its interpretation as a global activity magnitude axis rather than a dedicated tumour progression gradient.
 
-Among THCA subtypes, Anaplastic THCA is characterized by markedly greater proliferative capacity and aggressiveness compared to the well-differentiated Papillary and Follicular THCA subtypes (He, You et al., 2025). This motivated testing whether samples at the high-PC1 end of the gradient specifically show enrichment of literature-derived ATC progression pathway programs, presented in the cluster-specific differential pathway analysis (volcano plots) below.
-
+Among THCA subtypes, Anaplastic THCA is characterized by markedly greater proliferative capacity and aggressiveness compared to the well-differentiated Papillary and Follicular THCA subtypes (He, You et al., 2025). This motivated independent testing whether samples at the extremes of the gradient specifically show enrichment of literature-derived ATC progression pathway programs, presented in the cluster-specific differential pathway analysis (volcano plots) below.
 
 ##### Hypothesis: Dedifferentiation Gradient
 
@@ -1514,27 +1519,20 @@ volcano_plot_thca_cluster1
 
 The progressive increase in effect sizes of literature-derived pathways associated with thyroid cancer dedifferentiation and progression toward anaplastic thyroid carcinoma supports the interpretation that the PCA/K-means gradient reflects an increasingly ATC-like molecular state. Because most pathway programs were defined a priori from published literature, the observed enrichment is unlikely to result solely from post hoc pathway selection. Nevertheless, the gradient should be interpreted as a molecular progression axis rather than direct evidence of temporal tumor evolution.
 
+Follow-up check: WP_OXIDATIVE_PHOSPHORYLATION was flagged as an ATC-associated pathway that behaves inconsistently across clusters (depleted in Cluster 4, despite being expected to align with the dedifferentiation gradient). The following checks investigate whether this reflects a Warburg-like metabolic shift, i.e. whether glycolysis and TCA cycle activity move in the opposite direction.
 ```{r}
-# Follow-up check: WP_OXIDATIVE_PHOSPHORYLATION was flagged as an ATC-associated pathway that behaves inconsistently across clusters (depleted in Cluster 4, despite being expected to align with the dedifferentiation gradient). The following checks investigate whether this reflects a Warburg-like metabolic shift, i.e. whether glycolysis and TCA cycle activity move in the opposite direction.
 
-# 1) Check glycolysis/lactate-related pathways specifically in Cluster 4:
-#    if these are enriched while OXPHOS is depleted, this would support
-#    a Warburg shift toward glycolysis in the most dedifferentiated cluster.
+# 1) Check glycolysis/lactate-related pathways specifically in Cluster 4: if these are enriched while OXPHOS is depleted, this would support a Warburg shift toward glycolysis in the most dedifferentiated cluster.
 volcano_thca_cluster4 %>%
   filter(pathway %in% glycolysis_lactate_generation) %>%
   select(pathway, logFC, adj_p_value, pathway_direction)
 
-# 2) Check WP_OXIDATIVE_PHOSPHORYLATION across ALL four clusters (not just
-#    Cluster 1 vs. 4) to see whether it follows a linear trend along the
-#    dedifferentiation gradient or a non-linear (e.g. biphasic) pattern.
+# 2) Check WP_OXIDATIVE_PHOSPHORYLATION across ALL four clusters (not just Cluster 1 vs. 4) to see whether it follows a linear trend along the dedifferentiation gradient or a non-linear (e.g. biphasic) pattern.
 diff_results_thca_k4 %>%
   filter(pathway == "WP_OXIDATIVE_PHOSPHORYLATION") %>%
   select(cluster, logFC, adj_p_value)
 
-# 3) Compare OXPHOS against two related metabolic pathways (TCA cycle and
-#    aerobic glycolysis) across all clusters, to check whether OXPHOS's
-#    pattern is an isolated exception or shared with other mitochondrial
-#    pathways (i.e. is this pathway-specific or a broader metabolic signal?).
+# 3) Compare OXPHOS against two related metabolic pathways (TCA cycle and aerobic glycolysis) across all clusters, to check whether OXPHOS's pattern is an isolated exception or shared with other mitochondrial pathways (i.e. is this pathway-specific or a broader metabolic signal?).
 diff_results_thca_k4 %>%
   filter(pathway %in% c(
     "WP_OXIDATIVE_PHOSPHORYLATION",
@@ -1544,9 +1542,7 @@ diff_results_thca_k4 %>%
   select(pathway, cluster, logFC, adj_p_value) %>%
   arrange(pathway, cluster)
 
-# 4) Visualize raw (non-differential) OXPHOS pathway scores across clusters
-#    to confirm the pattern seen in the logFC/p-value tables is not a
-#    statistical artifact, but reflects the actual distribution of scores.
+# 4) Visualize raw (non-differential) OXPHOS pathway scores across clusters to confirm the pattern seen in the logFC/p-value tables is not a statistical artifact, but reflects the actual distribution of scores.
 pathway_scores_thca %>%
   select(WP_OXIDATIVE_PHOSPHORYLATION) %>%
   bind_cols(cluster = factor(kmeans_thca_4$cluster)) %>%
@@ -1554,7 +1550,7 @@ pathway_scores_thca %>%
   geom_boxplot() +
   geom_jitter(alpha = 0.3, width = 0.15)
 ```
-
+WP_OXIDATIVE_PHOSPHORYLATION showed a biphasic pattern across clusters, declining in Cluster 4 despite its ATC association. This coincided with enrichment of glycolysis- and TCA-related pathways (e.g., WP_AEROBIC_GLYCOLYSIS_AUGMENTED, WP_TCA_CYCLE_AND_DEFICIENCY_OF_PYRUVATE_DEHYDROGENASE_COMPLEX_PDHC) in the same cluster. One possible explanation is a Warburg-like metabolic shift toward glycolysis in the most dedifferentiated cells, though this was not directly tested and remains a plausible interpretation rather than a confirmed mechanism.
 
 #### Leiden Clustering
 
@@ -1726,7 +1722,7 @@ plot(thca_pca$x[,1],
      thca_pca$x[,2],
      col = adjustcolor(leiden_colors[as.numeric(thca_pca_df$leiden_cluster)], alpha.f = 0.7), # color points by Leiden cluster
      pch = 16,
-     cex = 0.7, #Punktgröße
+     cex = 0.7, #dot size
      xlab = "PC1",
      ylab = "PC2",
      main = "PCA coloured by Leiden clusters")
@@ -1742,13 +1738,13 @@ legend("topright",
 Leiden clustering reproduced the two-cluster structure observed with K-means. The separation occurs mainly along PC1, while partial overlap between clusters suggests gradual rather than discrete biological differences.
 
 ##### Analysis of Leiden Clustering
+
 For biological interpretation, the mean pathway activity of each Leiden cluster was calculated. These average pathway profiles were subsequently used to compare clusters and identify pathways driving cluster differences.
 
 First, Leiden clustering was compared to k-means.
 
 ```{r}
 # Adjusted Rand Index (ARI) between THCA Leiden clustering and k-means
-
 
 # Leiden vs k = 2
 ari_thca_k2 <- adjustedRandIndex(
@@ -1821,10 +1817,16 @@ df_thca_k4 <- as.data.frame(table(
   mutate(kmeans_cluster = factor(kmeans_cluster))
 
 # Leiden clusters vs. histological type
+# Leiden clusters vs. histological type
 df_thca_histo <- data.frame(
   sample = rownames(thca_kmeans_data),
   leiden_cluster = factor(thca_leiden$membership),
-  histological_type = histological_types
+  histological_type = dplyr::case_when(
+    grepl("Classical", histological_types)  ~ "Classical",
+    grepl("Follicular", histological_types) ~ "Follicular",
+    grepl("Tall Cell", histological_types)  ~ "Tall Cell",
+    TRUE                                     ~ "Other"
+  )
 ) %>%
   count(leiden_cluster, histological_type) %>%
   group_by(leiden_cluster) %>%
@@ -1895,7 +1897,12 @@ p_thca_histo <- ggplot(
   aes(x = factor(leiden_cluster), y = percent, fill = histological_type)
 ) +
   geom_bar(stat = "identity") +
-  scale_fill_manual(values = project_pal(4)) +
+  scale_fill_manual(values = c(
+    "Classical"  = col_light_teal,
+    "Follicular" = col_dark_red,
+    "Tall Cell"  = col_salmon,
+    "Other"      = "grey80"
+  )) +
   theme_bw() +
   labs(
     title = "Leiden clusters vs. histological type",
@@ -2102,7 +2109,7 @@ The pathways differentiating the Leiden clusters showed substantial overlap with
 
 To summarize the overall clustering structure, a final heatmap of pathway activity scores was generated, annotated with all clustering solutions (K-means k = 2, 3, 4 and Leiden clustering) alongside histological type, allowing direct visual comparison of how the different clustering approaches relate to one another and to the original sample structure.
 
-```{r fig.width=7, fig.height=9}
+```{r fig.width=10, fig.height=8}
 # Histological_Type Labels
 histological_types_short <- dplyr::case_when(
   grepl("Classical", histological_types)  ~ "Classical",
@@ -2174,7 +2181,7 @@ pheatmap(
 )
 ```
 
-Despite their only moderate agreement at the sample level (ARI = 0.21), both K-means (k = 2) and Leiden clustering identified nearly the same primary split in the heatmap, with the cluster boundary closely matching the transition between the elevated (salmon) and reduced (teal) pathway activity blocks. This indicates that both methods independently captured the same dominant pathway activity axis, even though their precise sample-level assignments differed, likely reflecting ambiguous classification of samples near the boundary between the two activity states.
+Two distinct activity clusters emerge consistently across all clustering methods, independent of histological subtype. Despite their only moderate agreement at the sample level (ARI = 0.21), both K-means (k = 2) and Leiden clustering identified nearly the same primary split in the heatmap, with the cluster boundary closely matching the transition between the elevated (salmon) and reduced (teal) pathway activity blocks. This indicates that both methods independently captured the same dominant pathway activity axis, even though their precise sample-level assignments differed, likely reflecting ambiguous classification of samples near the boundary between the two activity states.
 
 ### Pathway Analysis across Histological THCA Subtypes
 
@@ -2488,7 +2495,7 @@ get_pathway_intersection <- function(thca_subtype, PC) {
 }
 ```
 
-First, the analysis on the three histological subtypes of THCA, beginning with Classical was performed:
+First, the analysis on the three histological subtypes of THCA, beginning with Classical, was performed:
 
 ```{r fig.width=10, fig.height=4}
 results <- create_pathways_data("Thyroid Papillary Carcinoma - Classical/usual")
@@ -2597,7 +2604,8 @@ fit_testing_scores <- function(pca_model) {
 ```
 
 The histological type specific PCA delivered adequate predictors for logistic regression. For example PC3 of Follicular specific differental pathway analysis:
-```{r fig.width=8, fig.height=6}
+
+```{r fig.width=10, fig.height=6}
 # poster: fig.width=3, fig.height=3, dpi=300
 # Binary response
 is_Follicular <- factor(
@@ -3047,7 +3055,7 @@ plot_mean_rocs(c("Classical", "Follicular", "Tall_cell"))
 
 Logistic-regression models based on the first five PCA components showed robust discrimination of Follicular and Tall-cell variants (mean AUC 0.871 and 0.843, respectively), whereas performance for the Classical subtype was substantially lower (mean AUC 0.708). Repeated random train-test splitting (100 iterations) demonstrated moderate variability across runs, with standard deviations ranging from 0.042 to 0.052.
 
-The ROC analysis suggested following optimal cutoffs, used earlier to evaluate each model.
+The ROC analysis suggested the following optimal cutoffs, used earlier to evaluate each model.
 ```{r}
 # Function to compute the optimal classification cutoff across 100 iterations
 # uses Youden's index (maximizes sensitivity + specificity - 1) per iteration
