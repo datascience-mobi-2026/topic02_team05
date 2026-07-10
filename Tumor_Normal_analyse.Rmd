@@ -27,8 +27,7 @@ thca_normal_clean <- readRDS("Data cleaning/thca_normal_clean.rds")
 
 thca_tumor_pathway <- readRDS("Data cleaning/thca_tumor_pathway.rds")
 thca_normal_pathway <- readRDS("Data cleaning/thca_normal_pathway.rds")
-tcga_tumor_norm <- readRDS(file.choose()) )
-
+tcga_tumor_norm <- readRDS(file.choose())
 ```
 ### Package loading
 ```{r}
@@ -260,26 +259,42 @@ wilcox_results <- data.frame(
   normal_median = NA
 )
 
-# Wilcoxon-Test für jeden Pathway durchführen
+# Für jeden Pathway (jede Zeile der Matrix) wird ein Wilcoxon-Rangsummentest durchgeführt.
+# Ziel: Überprüfen, ob sich die Pathway-Aktivität zwischen Tumor- und Normalproben
+# statistisch signifikant unterscheidet.
 for (i in 1:nrow(THCA_pathway_scores)) {
   
-   # Pathway-Scores der Tumorproben extrahieren
+# Tumorproben auswählen
+  # THCA_pathway_scores[i, ] enthält alle Scores des aktuellen Pathways.
+  # group == "Tumor" erzeugt einen logischen Vektor (TRUE/FALSE):
+  # TRUE  = diese Probe gehört zur Tumorgruppe;  FALSE = diese Probe gehört nicht zur Tumorgruppe
+  #Nur die Spalten mit TRUE werden ausgewählt.
+  # as.numeric() stellt sicher, dass die Werte als numerischer Vektor für den statistischen Test vorliegen.
   tumor_scores <- as.numeric(
-    THCA_pathway_scores[i, group == "Tumor"] #Das erzeugt einen logischen Vektor, Damit werden nur Tumor-Spalten ausgewählt
+    THCA_pathway_scores[i, group == "Tumor"]
   )
-  # Pathway-Scores der Normalproben extrahieren
+
+# Normalproben auswählen: Analog werden alle Scores desselben Pathways ausgewählt,die zu den Normalproben gehören.
   normal_scores <- as.numeric(
     THCA_pathway_scores[i, group == "Normal"]
   )
-   # H0: Tumor und Normal haben dieselbe Verteilung
+
+# Wilcoxon-Rangsummentest durchführen
+  # Nullhypothese (H0): Die Verteilung der Pathway-Scores ist in Tumor- und Normalproben gleich.
+  # Alternativhypothese (H1): Die Verteilungen unterscheiden sich.
+  # Der Wilcoxon-Test ist ein nichtparametrischer Test. Er benötigt keine Normalverteilung der Daten und eignet sich daher gut für biologische Datensätze wie Genexpressions- oder Pathway-Scores.
   wt <- wilcox.test(tumor_scores, normal_scores)
-  
+
   # Ergebnisse speichern
+  # Die berechnete p-Wert wird gespeichert. Ein kleiner p-Wert (z.B. < 0.05) spricht dafür, dass sich Tumor- und Normalproben signifikant unterscheiden.
   wilcox_results$p_value[i] <- wt$p.value
+  
+  # Zusätzlich werden die Mediane beider Gruppen gespeichert. Der Median beschreibt den zentralen Wert einer Gruppe und ist robuster gegenüber Ausreißern als der Mittelwert.
   wilcox_results$tumor_median[i] <- median(tumor_scores)
   wilcox_results$normal_median[i] <- median(normal_scores)
 }
-# Erste Ergebnisse anschauen
+
+# Die ersten Zeilen der Ergebnistabelle anzeigen.
 head(wilcox_results)
 ```
 The initial results suggested differences in pathway activity between tumor and normal samples for several angiogenesis-related pathways. In many cases, median pathway activity appeared lower in tumor samples compared to normal tissue.
@@ -287,22 +302,21 @@ The initial results suggested differences in pathway activity between tumor and 
 #### Multiple testing correction
 Since many pathways were tested, p-values were adjusted using the Benjamini-Hochberg FDR correction.
 
-
 ```{r}
 # FDR-Korrektur für multiples Testen
 #Wenn man sehr viele Tests macht, entstehen zufällig kleine p-Werte
 #Bei 610 Tests wären das ungefähr:30 falsche Treffer
 #Man prüft wie viele der signifikanten Ergebnisse wahrscheinlich falsch positiv sind.
 wilcox_results$FDR <- p.adjust(        #nimmt:alle p-Werte und berechnet: korrigierte p-Werte
-  wilcox_results$p_value,
-  method = "BH"
+  wilcox_results$p_value,              # Spalte mit den ursprünglichen p-Werten
+  method = "BH"                        # Benjamini-Hochberg-Methode zur FDR-Korrektur
 )
 
 # Ergebnisse nach FDR sortieren
-wilcox_results <- wilcox_results[
-  order(wilcox_results$FDR),
+wilcox_results <- wilcox_results[     # sortiert die Zeilen von der kleinsten zur größten FDR
+  order(wilcox_results$FDR),          # alle Spalten bleiben erhalten
   ,
-  drop = FALSE
+  drop = FALSE                        # Ergebnis bleibt eine Tabelle und wird nicht zum Vektor
 ]
 
 # Top-Ergebnisse anzeigen
@@ -318,86 +332,174 @@ To further investigate global pathway activity patterns, hierarchical clustering
 
 
 ```{r}
-library(pheatmap)
-# Signifikante Pathways 
-# Nur Pathways mit FDR < 0.05 werden für die Visualisierung berücksichtigt
+library(pheatmap)   # lädt das Paket zur Erstellung von Heatmaps
+# Signifikante Pathways auswählen
+# Nur Pathways mit FDR < 0.05 werden für die Visualisierung verwendet
 sig_pathways <- wilcox_results$Pathway[wilcox_results$FDR < 0.05]
+
+# %in% prüft, welche signifikanten Pathways auch als Zeilennamen in der Score-Matrix vorkommen
 sig_pathways <- sig_pathways[sig_pathways %in% rownames(THCA_pathway_scores)]
 
 # Separate Matrizen für Tumor- und Normalproben erstellen
-tumor_matrix  <- THCA_pathway_scores[sig_pathways, group == "Tumor",  drop = FALSE]
-normal_matrix <- THCA_pathway_scores[sig_pathways, group == "Normal", drop = FALSE]
+tumor_matrix <- THCA_pathway_scores[
+  sig_pathways,                       # nur signifikante Pathways auswählen
+  group == "Tumor",                   # nur Spalten mit Tumorproben auswählen
+  drop = FALSE                        # Ergebnis bleibt eine Matrix
+]
+
+normal_matrix <- THCA_pathway_scores[
+  sig_pathways,                       # nur signifikante Pathways auswählen
+  group == "Normal",                  # nur Spalten mit Normalproben auswählen
+  drop = FALSE                        # Ergebnis bleibt eine Matrix
+]
 
 # Klinische Annotation für Tumorproben erstellen
-# Metadaten der Tumorproben werden anhand der Spaltennamen zugeordnet
-tumor_annot <- tcga_annot_clean[match(colnames(tumor_matrix), tcga_annot_clean$sample), ]
+# match() ordnet die Metadaten anhand der Sample-Namen den Tumorproben zu
+tumor_annot <- tcga_annot_clean[
+  match(colnames(tumor_matrix), tcga_annot_clean$sample),
+  ,
+  drop = FALSE
+]
 
+# Annotationstabelle für die Spalten der Tumor-Heatmap erstellen
 annotation_col <- data.frame(
-  Gender   = factor(tumor_annot$gender),
-  # Altersgruppe: Patienten über 50 Jahre → "Older", sonst → "Younger"
+  
+  # factor() wandelt das Geschlecht in eine kategoriale Variable um
+  Gender = factor(tumor_annot$gender),
+  
+  # ifelse() teilt Patienten anhand ihres Alters in zwei Gruppen ein
+  # Alter über 50 Jahre → "Older", sonst → "Younger"
   AgeGroup = factor(ifelse(
-    tumor_annot$age_at_initial_pathologic_diagnosis > 50, "Older", "Younger"
+    tumor_annot$age_at_initial_pathologic_diagnosis > 50,
+    "Older",
+    "Younger"
   )),
+  
+  # Zeilennamen der Annotation entsprechen den Spaltennamen der Tumormatrix
   row.names = colnames(tumor_matrix)
 )
 
-# 4. Farben 
-# Heatmap-Farbverlauf: Blau (niedrige Aktivität) → Weiß → Orange (hohe Aktivität)
-hm_colors <- colorRampPalette(c("#7FC0C4", "white", "#D16F47" ))(100)
-# Annotationsfarben für Geschlecht und Altersgruppe
+# Farben für die Heatmap definieren
+# colorRampPalette() erzeugt einen Farbverlauf mit 100 Farbstufen
+# Türkis = niedrige Aktivität, Weiß = mittlere Aktivität, Orange = hohe Aktivität
+hm_colors <- colorRampPalette(
+  c("#7FC0C4", "white", "#D16F47")
+)(100)
+
+# Farben für die klinischen Annotationen definieren
 ann_colors <- list(
-  Gender   = c("FEMALE" = "#841E14", "MALE" = "#4393C3"), 
-  AgeGroup = c("Older"  = "#F4A582", "Younger" = "#467F81")
+  
+  # Farben für weibliche und männliche Patienten
+  Gender = c(
+    "FEMALE" = "#841E14",
+    "MALE"   = "#4393C3"
+  ),
+  
+  # Farben für ältere und jüngere Patienten
+  AgeGroup = c(
+    "Older"   = "#F4A582",
+    "Younger" = "#467F81"
+  )
 )
 
 # Tumor-Heatmap mit hierarchischem Clustering erstellen
-# Clustering gruppiert ähnliche Pathways und Proben automatisch
 tumor_hm <- pheatmap(
-  tumor_matrix,
-  cluster_rows      = TRUE,   #Hierarchisches Clustering der Pathways (Zeilen)
-  cluster_cols      = TRUE,   # Hierarchisches Clustering der Proben (Spalten)
-  color             = hm_colors,
-  annotation_col    = annotation_col,
-  annotation_colors = ann_colors,
-  show_colnames     = TRUE,
-  show_rownames     = FALSE,
-  main              = "Tumor Pathway Activity",
-  fontsize          = 4,
-  treeheight_row    = 80,
-  treeheight_col    = 40
+  tumor_matrix,                       # Matrix mit Pathway-Scores der Tumorproben
+  
+  cluster_rows = TRUE,                # ähnliche Pathways werden gruppiert
+  cluster_cols = TRUE,                # ähnliche Tumorproben werden gruppiert
+  
+  color = hm_colors,                  # verwendet den definierten Farbverlauf
+  
+  annotation_col = annotation_col,    # fügt Geschlecht und Altersgruppe hinzu
+  annotation_colors = ann_colors,     # verwendet die definierten Annotationsfarben
+  
+  show_colnames = TRUE,               # Sample-Namen werden angezeigt
+  show_rownames = FALSE,               # Pathway-Namen werden nicht angezeigt
+  
+  main = "Tumor Pathway Activity",     # Titel der Heatmap
+  fontsize = 4,                        # allgemeine Schriftgröße
+  
+  treeheight_row = 80,                 # Höhe des Clustering-Baums der Pathways
+  treeheight_col = 40                  # Höhe des Clustering-Baums der Proben
 )
 
-# Clustering-Reihenfolge aus der Tumor-Heatmap extrahieren
-# Ermöglicht identische Sortierung in der Normal-Heatmap
-pathway_order   <- rownames(tumor_matrix)[tumor_hm$tree_row$order]
-tumor_col_order <- colnames(tumor_matrix)[tumor_hm$tree_col$order]
+# Reihenfolge der Pathways aus dem Tumor-Clustering extrahieren
+# tree_row$order enthält die Reihenfolge der Zeilen nach dem Clustering
+pathway_order <- rownames(tumor_matrix)[
+  tumor_hm$tree_row$order
+]
 
-# Normal-Proben in übereinstimmender Patientenreihenfolge sortieren
-# Die ersten 12 Zeichen der Sample-ID entsprechen der Patienten-ID (TCGA-Format)
-tumor_patients  <- substr(tumor_col_order,         1, 12)
-normal_patients <- substr(colnames(normal_matrix), 1, 12)
-# Normalproben werden den Tumorproben anhand der Patienten-ID zugeordnet
-matched_normal   <- colnames(normal_matrix)[match(tumor_patients, normal_patients)]
-matched_normal   <- matched_normal[!is.na(matched_normal)]
-# Normalproben ohne übereinstimmende Tumorprobe werden am Ende angehängt
-unmatched_normal <- colnames(normal_matrix)[!normal_patients %in% tumor_patients]
-normal_col_order <- c(matched_normal, unmatched_normal)
+# Reihenfolge der Tumorproben aus dem Clustering extrahieren
+# tree_col$order enthält die Reihenfolge der Spalten nach dem Clustering
+tumor_col_order <- colnames(tumor_matrix)[
+  tumor_hm$tree_col$order
+]
 
-#Normal-Matrix in finaler Reihenfolge anordnen
-normal_matrix_ordered <- normal_matrix[pathway_order, normal_col_order, drop = FALSE]
+# Patienten-IDs aus den Sample-IDs extrahieren
+# substr(..., 1, 12) nimmt die ersten 12 Zeichen der TCGA-Sample-ID
+tumor_patients <- substr(
+  tumor_col_order,
+  1,
+  12
+)
 
-# Normal-Heatmap ohne Clustering erstellen
-# Clustering wird deaktiviert, um die Vergleichbarkeit mit der Tumor-Heatmap zu gewährleisten
+normal_patients <- substr(
+  colnames(normal_matrix),
+  1,
+  12
+)
+
+# Normalproben den Tumorproben anhand der Patienten-ID zuordnen
+# match() gibt für jede Tumor-Patienten-ID die Position der passenden Normalprobe zurück
+matched_normal <- colnames(normal_matrix)[
+  match(tumor_patients, normal_patients)
+]
+
+# is.na() erkennt fehlende Zuordnungen
+# ! kehrt das Ergebnis um, sodass nur vorhandene Normalproben behalten werden
+matched_normal <- matched_normal[
+  !is.na(matched_normal)
+]
+
+# Normalproben auswählen, für die keine passende Tumorprobe vorhanden ist
+# %in% prüft, ob eine Patienten-ID bereits in der Tumorgruppe vorkommt
+# ! wählt die Patienten aus, die nicht vorkommen
+unmatched_normal <- colnames(normal_matrix)[
+  !normal_patients %in% tumor_patients
+]
+
+# c() verbindet zuerst die passenden und danach die übrigen Normalproben
+normal_col_order <- c(
+  matched_normal,
+  unmatched_normal
+)
+
+# Normalmatrix in die gewünschte Reihenfolge bringen
+normal_matrix_ordered <- normal_matrix[
+  pathway_order,                       # gleiche Pathway-Reihenfolge wie in der Tumor-Heatmap
+  normal_col_order,                    # Normalproben nach Patienten-Zuordnung sortieren
+  drop = FALSE                         # Ergebnis bleibt eine Matrix
+]
+
+# Normal-Heatmap ohne erneutes Clustering erstellen
+# Dadurch bleibt die Reihenfolge mit der Tumor-Heatmap vergleichbar
 pheatmap(
-  normal_matrix_ordered,
-  cluster_rows      = FALSE,
-  cluster_cols      = FALSE,
-  color             = hm_colors,
-  show_colnames     = TRUE,
-  show_rownames     = FALSE,
-  main              = "Normal Pathway Activity",
-  fontsize          = 5,
-filename = "~/Desktop/diff_heatmap.png"
+  normal_matrix_ordered,               # sortierte Matrix der Normalproben
+  
+  cluster_rows = FALSE,                # Pathways nicht erneut clustern
+  cluster_cols = FALSE,                # Normalproben nicht erneut clustern
+  
+  color = hm_colors,                   # gleicher Farbverlauf wie bei der Tumor-Heatmap
+  
+  show_colnames = TRUE,                # Sample-Namen werden angezeigt
+  show_rownames = FALSE,               # Pathway-Namen werden nicht angezeigt
+  
+  main = "Normal Pathway Activity",     # Titel der Heatmap
+  fontsize = 5,                         # allgemeine Schriftgröße
+  
+  # speichert die Normal-Heatmap als PNG-Datei auf dem Desktop
+  filename = "~/Desktop/diff_heatmap.png"
 )
 ```
 
@@ -406,58 +508,97 @@ The side-by-side comparison of both heatmaps reveals a globally higher pathway a
 
 
 ```{r}
-
 # Gematchte Tumor-Normal-Patientenpaare identifizieren
-# Nur Patienten, die sowohl eine Tumor- als auch eine Normalprobe besitzen
-tumor_patients  <- substr(tumor_col_order, 1, 12)
-normal_patients <- substr(colnames(normal_matrix), 1, 12)
-paired_patients <- intersect(tumor_patients, normal_patients)
+# Nur Patienten auswählen, die sowohl eine Tumor- als auch eine Normalprobe besitzen
+tumor_patients  <- substr(tumor_col_order, 1, 12)              # substr() nimmt die ersten 12 Zeichen als Patienten-ID
+normal_patients <- substr(colnames(normal_matrix), 1, 12)      # colnames() gibt die Spaltennamen der Normalmatrix zurück
+paired_patients <- intersect(tumor_patients, normal_patients)  # intersect() findet Patienten-IDs, die in beiden Gruppen vorkommen
 
-# Übereinstimmende Spalten in identischer Reihenfolge extrahieren
-# Stellt sicher, dass Tumor- und Normalprobe desselben Patienten gegenübergestellt werden
-tumor_paired_cols  <- tumor_col_order[tumor_patients %in% paired_patients]
-normal_paired_cols <- colnames(normal_matrix)[match(substr(tumor_paired_cols, 1, 12), normal_patients)]
+# Übereinstimmende Tumor- und Normalspalten in derselben Reihenfolge auswählen
+# Dadurch werden jeweils Proben desselben Patienten miteinander verglichen
+tumor_paired_cols <- tumor_col_order[
+  tumor_patients %in% paired_patients             # %in% prüft, welche Tumorpatienten zu den gematchten Patienten gehören
+]
 
-# Differenzmatrix berechnen (Tumor - Normal) pro Pathway und Patient
-# Positive Werte → höhere Aktivität im Tumor
-# Negative Werte → höhere Aktivität im Normalgewebe
-diff_matrix <- tumor_matrix[pathway_order, tumor_paired_cols, drop = FALSE] -
-               normal_matrix[pathway_order, normal_paired_cols, drop = FALSE]
-# Spaltennamen auf Patienten-ID (12 Zeichen) kürzen
-colnames(diff_matrix) <- substr(tumor_paired_cols, 1, 12)
+normal_paired_cols <- colnames(normal_matrix)[
+  match(                                          # match() findet die passende Normalprobe in derselben Reihenfolge
+    substr(tumor_paired_cols, 1, 12),             # Patienten-ID der ausgewählten Tumorproben
+    normal_patients                               # Patienten-IDs der Normalproben
+  )                                              
+]
 
-# Klinische Annotation der gematchten Patienten erstellen
-diff_annot <- tcga_annot_clean[match(tumor_paired_cols, tcga_annot_clean$sample), ]
+# Differenzmatrix berechnen: Tumorwert minus Normalwert
+# Positive Werte bedeuten höhere Pathway-Aktivität im Tumor
+# Negative Werte bedeuten höhere Pathway-Aktivität im Normalgewebe
+diff_matrix <- tumor_matrix[
+  pathway_order,                                               # gleiche Pathway-Reihenfolge wie in der Tumor-Heatmap
+  tumor_paired_cols,                                           # nur gematchte Tumorproben
+  drop = FALSE                                                 # Ergebnis bleibt eine Matrix
+] -
+normal_matrix[
+  pathway_order,                                               # gleiche Pathway-Reihenfolge
+  normal_paired_cols,                                          # passende Normalproben
+  drop = FALSE                                                 # Ergebnis bleibt eine Matrix
+]
+
+
+# Spaltennamen auf einen kürzeren Teil der Patienten-ID reduzieren
+colnames(diff_matrix) <- substr(tumor_paired_cols,6, 12 )     # verwendet die Zeichen 6 bis 12 als verkürzte Beschriftung
+                      
+# Klinische Annotation für die gematchten Patienten erstellen
+diff_annot <- tcga_annot_clean[
+  match(tumor_paired_cols, tcga_annot_clean$sample),            # ordnet jeder Tumorprobe die passenden Metadaten zu
+  , drop = FALSE
+]
+
 annotation_col_diff <- data.frame(
-  Gender   = factor(diff_annot$gender),
+  
+Gender = factor(diff_annot$gender),                           # factor() wandelt Geschlecht in eine kategoriale Variable um
+  
   AgeGroup = factor(ifelse(
-    diff_annot$age_at_initial_pathologic_diagnosis > 50, "Older", "Younger"
-  )),
-  row.names = colnames(diff_matrix)
+    diff_annot$age_at_initial_pathologic_diagnosis > 50,        # prüft, ob das Alter über 50 liegt
+    "Older",                                                    # Wert bei TRUE
+    "Younger"  )),                                              # Wert bei FALSE
+  
+  
+  row.names = colnames(diff_matrix) )                     # Zeilennamen der Annotation entsprechen den Heatmap-Spalten
+
+# Symmetrische Farbskala um den Nullpunkt erstellen
+# Dadurch wird 0 genau als Mittelpunkt der Farbskala dargestellt
+max_abs <- max(
+  abs(diff_matrix),                                             # abs() berechnet die absoluten Differenzwerte
+  na.rm = TRUE                                                  # fehlende Werte werden bei der Berechnung ignoriert
 )
 
-# Symmetrische Farbskala um den Nullpunkt definieren
-# Stellt sicher, dass 0 (kein Unterschied) exakt der Mittelfarbe entspricht
-max_abs     <- max(abs(diff_matrix), na.rm = TRUE)
-diff_breaks <- seq(-max_abs, max_abs, length.out = 101)
+diff_breaks <- seq(
+  -max_abs,                                                     # kleinster Wert der Farbskala
+  max_abs,                                                      # größter Wert der Farbskala
+  length.out = 101                                              # seq() erzeugt 101 gleichmäßig verteilte Grenzwerte
+)
 
-# 15. Differenz-Heatmap
+# Differenz-Heatmap erstellen
 pheatmap(
-  diff_matrix,
-  cluster_rows      = TRUE,             # Hierarchisches Clustering der Pathways
-  cluster_cols      = TRUE,             # Hierarchisches Clustering der Patienten
-  color             = hm_colors,
-  breaks            = diff_breaks,      # Symmetrische Farbskala um 0
-  annotation_col    = annotation_col_diff,
-  annotation_colors = ann_colors,
-  show_colnames     = TRUE,
-  show_rownames     = FALSE,
-  main              = "Differenz der Pathway-Aktivität (Tumor - Normal)",
-  fontsize          = 5,
-# Legende: beschriftet die Extremwerte und den Nullpunkt
-  legend_breaks = c(-max_abs, 0, max_abs),
-legend_labels  = c("high\nin Normal", "no\nDifference", "  high\nin Tumor")
-)
+  diff_matrix,                                                  # Matrix mit Tumor-minus-Normal-Differenzen
+  
+  cluster_rows = TRUE,                                          # ähnliche Pathways werden hierarchisch gruppiert
+  cluster_cols = TRUE,                                          # ähnliche Patienten werden hierarchisch gruppiert
+  
+  color = hm_colors,                                            # verwendet den zuvor definierten Farbverlauf
+  breaks = diff_breaks,                                         # verwendet eine symmetrische Farbskala um 0
+  
+  annotation_col = annotation_col_diff,                         # fügt Geschlecht und Altersgruppe hinzu
+  annotation_colors = ann_colors,                               # verwendet die definierten Annotationsfarben
+  
+  show_colnames = TRUE,                                         # Patientennamen werden angezeigt
+  show_rownames = FALSE,                                        # Pathway-Namen werden nicht angezeigt
+  
+  main = "Difference in pathway activity (Tumor − Normal)",      # Titel der Heatmap
+  
+  fontsize = 9,                                                  # allgemeine Schriftgröße
+  fontsize_col = 4.5,                                            # Schriftgröße der Spaltennamen
+  
+  legend_breaks = c(-max_abs, 0, max_abs),                       # markiert Minimum, Nullpunkt und Maximum in der Legende
+  legend_labels = c("", "", "")  )                               # blendet die Texte der drei Legendenmarkierungen aus
 ```
 
 The heatmap shows that for most patients (the larger cluster on the right), the significant pathways display predominantly negative Tumor−Normal differences (blue/teal), indicating these pathways are generally downregulated in tumor tissue compared to matched normal tissue — consistent with a loss of normal thyroid-specific activity during tumorigenesis.
@@ -473,61 +614,52 @@ To estimate the direction and magnitude of pathway activity differences, the med
 # Der Log2 Fold Change (log2FC) quantifiziert die biologische Relevanz des Unterschieds zwischen Tumor- und Normalgewebe pro Pathway.
 # Positive Werte → höhere Pathway-Aktivität im Tumorgewebe
 # Negative Werte → niedrigere Pathway-Aktivität im Tumorgewebe
-wilcox_results$log2FC <- 
-  wilcox_results$tumor_median - wilcox_results$normal_median
+wilcox_results$log2FC <- wilcox_results$tumor_median - wilcox_results$normal_median
 ```
 
 ### Volcano plot of pathway activity differences
 A volcano plot was generated to visualize both the magnitude of pathway activity differences and their statistical significance between tumor and normal samples.
 ```{r}
-
-# 1. Signifikanzklassifikation der Pathways
-# Standardmäßig werden alle Pathways als nicht signifikant klassifiziert
-wilcox_results$Significance <- "Not Significant"
+# Signifikanzklassifikation der Pathways
+# Zuerst werden alle Pathways als nicht signifikant eingestuft
+wilcox_results$Significance <- "Not Significant"      # erstellt eine neue Spalte mit der Standardkategorie
 
 # Pathways mit signifikant höherer Aktivität im Tumorgewebe
-# Kriterien: FDR < 0.05 und positiver log2FC (Tumor > Normal)
-wilcox_results$Significance[
-  wilcox_results$FDR < 0.05 &
-  wilcox_results$log2FC > 0
-] <- "Up in Tumor"
-
+ # FDR muss kleiner als 0,05 sein; # FDR muss kleiner als 0,05 sein; # passende Pathways erhalten diese Kategorie
+wilcox_results$Significance[ wilcox_results$FDR < 0.05 &
+wilcox_results$log2FC > 0 ] <- "Up in Tumor"                         # positiver Wert bedeutet: tumor > Normal            
 # Pathways mit signifikant niedrigerer Aktivität im Tumorgewebe
-# Kriterien: FDR < 0.05 und negativer log2FC (Tumor < Normal)
-wilcox_results$Significance[
-  wilcox_results$FDR < 0.05 &
-  wilcox_results$log2FC < 0
-] <- "Down in Tumor"
-
-# 2. Volcano Plot erstellen
-# X-Achse: log2FC → biologische Relevanz (Richtung und Ausmaß des Unterschieds)
-# Y-Achse: -log10(FDR) → statistische Signifikanz (höhere Werte = signifikanter)
+wilcox_results$Significance[  wilcox_results$FDR < 0.05 &                         
+wilcox_results$log2FC < 0   ] <- "Down in Tumor"                      # negativer Wert bedeutet: Tumor < Normal
+                                
+# Volcano Plot erstellen
 plot(
-  wilcox_results$log2FC,
-  -log10(wilcox_results$FDR),
-  pch = 16,
-  # Farbkodierung nach Signifikanzklasse
-  col = ifelse(
-    wilcox_results$Significance == "Up in Tumor",   "#841E14",  # Rot: höher im Tumor
+  wilcox_results$log2FC,                              # X-Achse: Unterschied zwischen Tumor und Normal
+  -log10(wilcox_results$FDR),                         # Y-Achse: FDR wird in -log10 umgerechnet
+  pch = 16,                                           # verwendet ausgefüllte Kreise als Punkte
+
+  col = ifelse(                                       # ifelse() weist jedem Punkt abhängig von der Kategorie eine Farbe zu
+    wilcox_results$Significance == "Up in Tumor", "#841E14",   # rot: höhere Aktivität im Tumor
+
     ifelse(
-      wilcox_results$Significance == "Down in Tumor", "#467F81", # Blau: niedriger im Tumor
-      "grey70"                                                     # Grau: nicht signifikant
-    )
-  ),
-  xlab = "Difference in Pathway Activity (Tumor - Normal)",
-  ylab = "-log10(FDR)",
-  main = "Volcano Plot of Pathway Activity"
+      wilcox_results$Significance == "Down in Tumor",
+      "#467F81",  "grey70" )),    # blau: niedrigere Aktivität im Tumor    # grau: nicht signifikant
+                                             
+  xlab = "Difference in Pathway Activity (Tumor - Normal)",  # Beschriftung der X-Achse
+  ylab = "-log10(FDR)",                                      # Beschriftung der Y-Achse
+  main = "Volcano Plot of Pathway Activity"                  # Titel des Plots
 )
 
-# 3. Horizontale Signifikanzlinie bei FDR = 0.05
-# Oberhalb der Linie: statistisch signifikant (FDR < 0.05)
-# Unterhalb der Linie: nicht signifikant
-abline(h = -log10(0.05), lty = 2)
+# Horizontale Signifikanzlinie bei FDR = 0,05
+abline(
+  h = -log10(0.05),                                  # Position der Linie auf der Y-Achse
+  lty = 2                                             # gestrichelte Linie
+)
 
-# 4. Vertikale Referenzlinie bei log2FC = 0
-# Rechts von 0: höhere Pathway-Aktivität im Tumorgewebe
-# Links von 0:  höhere Pathway-Aktivität im Normalgewebe
-abline(v = 0, lty = 2)
+# Vertikale Referenzlinie bei einem Unterschied von 0
+abline(
+  v = 0,                                             # Position der Linie auf der X-Achse
+  lty = 2   )                                         # gestrichelte Linie
 ```
 The volcano plot revealed a strong asymmetry toward negative pathway activity differences, indicating that many pathways showed lower activity in tumor samples compared to normal tissue. Only a smaller subset of pathways displayed significantly increased activity in tumors.
 
@@ -536,69 +668,134 @@ Several pathways exhibited both large effect sizes and strong statistical signif
 ### Quantitative visualization of a selected pathway
 To illustrate one strongly tumor-upregulated pathway in more detail, the top pathway with higher median activity in tumor samples was selected and visualized using a violin plot.
 ```{r}
-library(ggplot2)
-# 1. Tumor-hochregulierten Pathway mit niedrigstem FDR identifizieren
-# Filtert Pathways, bei denen der Tumor-Median den Normal-Median übersteigt
+library(ggplot2)   # lädt das Paket ggplot2 zur Erstellung des Violin Plots
+
+# Tumor-hochregulierte Pathways auswählen
+# Es werden nur Pathways ausgewählt, deren Median im Tumor höher als im Normalgewebe ist
 tumor_upregulated <- wilcox_results[
-  wilcox_results$tumor_median > wilcox_results$normal_median,
-]
-# Sortierung nach FDR (aufsteigend) → statistisch signifikantester Pathway zuerst
+  wilcox_results$tumor_median > wilcox_results$normal_median,  # prüft: Tumor-Median > Normal-Median
+  ,                                                            # alle Spalten behalten
+  drop = FALSE]                                                # Ergebnis bleibt eine Tabelle
+
+# Tumor-hochregulierte Pathways nach der FDR sortieren
 tumor_upregulated <- tumor_upregulated[
-  order(tumor_upregulated$FDR), , drop = FALSE
+  order(tumor_upregulated$FDR),                                # order() sortiert von der kleinsten zur größten FDR
+  ,                                                            # alle Spalten behalten
+  drop = FALSE]                                                # Ergebnis bleibt eine Tabelle
+
+# Pathway mit der kleinsten FDR auswählen
+top_pathway <- tumor_upregulated$Pathway[1]              # [1] wählt den ersten und damit signifikantesten Pathway aus
+
+# Statistische Kennwerte des Top-Pathways extrahieren
+pval <- wilcox_results$p_value[
+  wilcox_results$Pathway == top_pathway                        # wählt den p-Wert des Top-Pathways aus
 ]
-top_pathway <- tumor_upregulated$Pathway[1]  # Pathway mit niedrigstem FDR
 
-# 2. Statistische Kennwerte des Top-Pathways extrahieren
-pval <- wilcox_results$p_value[wilcox_results$Pathway == top_pathway]
-fdr  <- wilcox_results$FDR[wilcox_results$Pathway == top_pathway]
+fdr <- wilcox_results$FDR[
+  wilcox_results$Pathway == top_pathway                        # wählt die FDR des Top-Pathways aus
+]
 
-# 3. Titel formatieren
-# Unterstriche durch Leerzeichen ersetzen, Präfix "WP" entfernen,
-# langen Titel auf mehrere Zeilen umbrechen
-plot_title <- gsub("_", " ", top_pathway)
-plot_title <- gsub("^WP ", "", plot_title)
-plot_title <- paste(strwrap(plot_title, width = 35), collapse = "\n")
+# Titel für den Plot formatieren
+plot_title <- gsub(
+  "_",                                                         # Zeichen, das ersetzt werden soll
+  " ",                                                         # Unterstriche werden durch Leerzeichen ersetzt
+  top_pathway                                                  # Name des ausgewählten Pathways
+)
 
-# 4. Violin Plot erstellen
+plot_title <- gsub(
+  "^WP ",                                                      # sucht das Präfix „WP“ am Anfang des Namens
+  "",                                                          # entfernt das Präfix
+  plot_title
+)
+
+plot_title <- paste(
+  strwrap(plot_title, width = 35),                             # strwrap() teilt einen langen Titel nach etwa 35 Zeichen um
+  collapse = "\n"                                              # paste() verbindet die Teile mit einem Zeilenumbruch
+)
+
+# Violin Plot erstellen
 ggplot(
-  THCA_pathway_scores_df,
+  THCA_pathway_scores_df,                                      # Datensatz mit Pathway-Scores und Gruppenzuordnung
   aes(
-    x     = Group,
-    y     = .data[[top_pathway]],  # Dynamischer Spaltenzugriff per Pathway-Name
-    fill  = Group,
-    color = Group
+    x = Group,                                                 # X-Achse: Normal- und Tumorgruppe
+    y = .data[[top_pathway]],                                  # dynamischer Zugriff auf die Spalte des ausgewählten Pathways
+
+    fill = Group,                                              # Füllfarbe wird anhand der Gruppe bestimmt
+    color = Group                                              # Randfarbe wird anhand der Gruppe bestimmt
   )
 ) +
-  # Violin: zeigt die Verteilung der Pathway-Scores pro Gruppe
-  geom_violin(trim = FALSE, alpha = 0.45, linewidth = 1) +
 
-  # Boxplot: zeigt Median und Interquartilsabstand
-  geom_boxplot(width = 0.16, alpha = 0.85, outlier.shape = NA, color = "black") +
-
-  # Jitter: zeigt individuelle Datenpunkte (einzelne Proben)
-  geom_jitter(width = 0.12, size = 2, alpha = 0.75) +
-
-  # Füllfarben für Normal und Tumor
-  scale_fill_manual(values = c("Normal" = "#95D1D3", "Tumor" = "#E4875E")) +
-
-  # Randfarben für Normal und Tumor
-  scale_color_manual(values = c("Normal" = "#467F81", "Tumor" = "#841E14")) +
-
-  # Statistische Annotation: p-Wert und FDR oberhalb der Verteilungen
-  annotate(
-    "text",
-    x     = 1.5,
-    y     = max(THCA_pathway_scores_df[[top_pathway]], na.rm = TRUE) + 0.15,
-    label = paste0("Wilcoxon p = ", signif(pval, 3), "\nFDR = ", signif(fdr, 3)),
-    size  = 5
+  # Violin Plot zeigt die Verteilung und Dichte der Pathway-Scores
+  geom_violin(
+    trim = FALSE,                                              # Verteilung wird nicht an den äußersten Datenwerten abgeschnitten
+    alpha = 0.45,                                              # Transparenz der Füllfarbe
+    linewidth = 1   ) +                                        # Dicke der Umrandung
+ 
+  # Boxplot zeigt Median und Interquartilsabstand innerhalb der Violine
+  geom_boxplot(
+    width = 0.16,                                              # Breite des Boxplots
+    alpha = 0.85,                                              # Transparenz des Boxplots
+    outlier.shape = NA,                                        # Ausreißer werden nicht zusätzlich als Boxplot-Punkte angezeigt
+    color = "black"  ) +                                        # schwarze Umrandung des Boxplots
+ 
+  # Jitter zeigt die Werte der einzelnen Tumor- und Normalproben
+  geom_jitter(
+    width = 0.12,                                              # Punkte werden leicht horizontal verteilt
+    size = 2,                                                  # Größe der Punkte
+    alpha = 0.75 ) +                                           # Transparenz der Punkte
+  
+  # Füllfarben für die beiden Gruppen festlegen
+  scale_fill_manual(
+    values = c(
+      "Normal" = "#95D1D3",                                    # Füllfarbe der Normalproben
+      "Tumor"  = "#E4875E"  )                                   # Füllfarbe der Tumorproben
   ) +
 
-  labs(title = plot_title, x = "", y = "Pathway Z-score") +
-  theme_classic(base_size = 16) +
+  # Randfarben für die beiden Gruppen festlegen
+  scale_color_manual(
+    values = c(
+      "Normal" = "#467F81",                                    # Randfarbe der Normalproben
+      "Tumor"  = "#841E14"    )                                # Randfarbe der Tumorproben
+  ) +
+
+  # p-Wert und FDR als Text oberhalb des Plots anzeigen
+  annotate(
+    "text",                                                    # fügt eine Textannotation hinzu
+    x = 1.5,                                                   # positioniert den Text zwischen Normal und Tumor
+    y = max(
+      THCA_pathway_scores_df[[top_pathway]],                    # bestimmt den höchsten Score des dargestellten Pathways
+      na.rm = TRUE                                             # fehlende Werte werden ignoriert
+    ) + 0.15,                                                  # setzt den Text etwas oberhalb des höchsten Wertes
+
+    label = paste0(
+      "Wilcoxon p = ",                                         # Beschriftung des p-Wertes
+      signif(pval, 3),                                         # signif() zeigt drei signifikante Stellen
+      "\nFDR = ",                                              # \n erzeugt einen Zeilenumbruch
+      signif(fdr, 3)                                           # zeigt die FDR mit drei signifikanten Stellen
+    ), size = 5   ) +                                                
+ 
+  # Titel und Achsenbeschriftungen festlegen
+  labs(
+    title = plot_title,                                        # formatierter Pathway-Name als Titel
+    x = "",                                                    # keine zusätzliche Beschriftung der X-Achse
+    y = "Pathway Z-score"                                      # Beschriftung der Y-Achse
+  ) +
+
+  # Klassisches Design und allgemeine Schriftgröße verwenden
+  theme_classic(
+    base_size = 16  ) +                                         # grundlegende Schriftgröße des Plot 
+
+  # Einzelne Designelemente anpassen
   theme(
-    plot.title    = element_text(face = "bold", size = 16, hjust = 0.5),
-    axis.text     = element_text(color = "black"),
-    legend.position = "none"
+    plot.title = element_text(
+      face = "bold",                                           # Titel fett darstellen
+      size = 16,                                               # Schriftgröße des Titels
+      hjust = 0.5 ),                                           # Titel horizontal zentrieren
+    
+
+    axis.text = element_text(
+      color = "black"    ),                                     # Achsenbeschriftungen schwarz darstellen
+    legend.position = "none"                                   # Legende ausblenden, da die Gruppen direkt beschriftet sind
   )
 ```
 The selected pathway showed significantly higher activity in tumor samples compared to normal tissue. The violin plot demonstrates a clear shift toward higher pathway Z-scores in the tumor group, consistent with the Wilcoxon test result and FDR correction.
@@ -606,62 +803,62 @@ The selected pathway showed significantly higher activity in tumor samples compa
 ### Gene set enrichment analysis
 In addition to pathway score comparisons, gene set enrichment analysis was performed. For this, genes were ranked by the median expression difference between tumor and normal samples.
 ```{r}
-# Ergebnistabelle initialisieren
-# Enthält für jedes Gen: Name, Median-Differenz und p-Wert
+# Ergebnistabelle für die Genanalyse erstellen
+# Für jedes Gen werden der Genname, die Median-Differenz und der p-Wert gespeicher
 gene_results <- data.frame(
-  Gene              = rownames(expr_pathway),
-  median_difference = NA,
-  p_value           = NA
+  Gene = rownames(expr_pathway),          # übernimmt die Gennamen aus den Zeilennamen der Expressionsmatrix
+  median_difference = NA,                 # Platzhalter für die Median-Differenz
+  p_value = NA                            # Platzhalter für den p-Wert
 )
-
-# Wilcoxon-Test für jedes Gen einzeln durchführen
-# Im Gegensatz zum vorherigen Abschnitt wird der Test hier auf Genebene angewendet, nicht auf Pathway-Ebene
-for (i in 1:nrow(expr_pathway)) {
-
-  # Expressionswerte des aktuellen Gens in Tumorproben extrahieren
-  tumor_values <- as.numeric(expr_pathway[i, group == "Tumor"])
-
-  # Expressionswerte des aktuellen Gens in Normalproben extrahieren
-  normal_values <- as.numeric(expr_pathway[i, group == "Normal"])
-
-  # Wilcoxon-Rangsummentest durchführen
-  # exact = FALSE verhindert Warnmeldungen bei Bindungen (Ties) in den Rängen
-  wt <- wilcox.test(tumor_values, normal_values, exact = FALSE)
-
-  # Median-Differenz berechnen (Tumor - Normal)
-  # Positive Werte → höhere Expression im Tumorgewebe
-  # Negative Werte → höhere Expression im Normalgewebe
-  gene_results$median_difference[i] <- median(tumor_values) - median(normal_values)
-
-  # p-Wert in der Ergebnistabelle speichern
-  gene_results$p_value[i] <- wt$p.value
+# Wilcoxon-Test für jedes Gen durchführen
+for (i in 1:nrow(expr_pathway)) {         # Schleife über alle Gene beziehungsweise Zeilen
+  tumor_values <- as.numeric(
+    expr_pathway[i, group == "Tumor"]     # Expressionswerte des aktuellen Gens in Tumorproben
+  )
+  normal_values <- as.numeric(
+    expr_pathway[i, group == "Normal"]    # Expressionswerte des aktuellen Gens in Normalproben
+  )
+  wt <- wilcox.test(
+    tumor_values,                         # Werte der Tumorproben
+    normal_values,                        # Werte der Normalproben
+    exact = FALSE                         # verwendet eine approximative Berechnung bei gleichen Rangwerten
+  )
+  gene_results$median_difference[i] <-
+    median(tumor_values, na.rm = TRUE) -  # Median der Tumorproben
+    median(normal_values, na.rm = TRUE)   # Median der Normalproben
+  gene_results$p_value[i] <- wt$p.value   # speichert den p-Wert des aktuellen Gens
 }
-
-# Erste Zeilen der Ergebnistabelle zur Qualitätskontrolle ausgeben
-head(gene_results)
 ```
 The ranked gene list contained both positively and negatively regulated genes. Positive median differences indicated higher expression in tumor samples, whereas negative values indicated higher expression in normal tissue. The ranking was subsequently used as input for GSEA.
 
 ```{r}
-# Ranking basiert auf der Median-Differenz (Tumor - Normal)
-# Oben (hohe Werte): Gene mit höherer Expression im Tumorgewebe
-# Unten (niedrige Werte): Gene mit höherer Expression im Normalgewebe
-ranking <- gene_results$median_difference
-names(ranking) <- gene_results$Gene
+# Ranking basiert auf der Median-Differenz zwischen Tumor- und Normalgewebe
+# Positive Werte: höhere Genexpression im Tumor. # Negative Werte: höhere Genexpression im Normalgewebe
+ranking <- gene_results$median_difference   # übernimmt die Median-Differenzen als Ranking-Werte
+names(ranking) <- gene_results$Gene         # weist jedem Ranking-Wert den zugehörigen Gennamen zu
 
-# Minimales Rauschen hinzufügen, um identische Rangwerte (Ties) aufzulösen
-# GSEA erfordert eine eindeutige Sortierung ohne Bindungen
-set.seed(123)  # Reproduzierbarkeit der Zufallswerte sicherstellen, Zahl 123 ist dabei beliebig. Wichtig ist nur, dass dieselbe Zahl verwendet wird, damit die Ergebnisse reproduzierbar bleiben.
-ranking <- ranking + rnorm(length(ranking), mean = 0, sd = 1e-10)
+# Minimales Zufallsrauschen hinzufügen, um gleiche Ranking-Werte aufzulösen
+# GSEA benötigt eine eindeutige Reihenfolge der Gene ohne identische Werte
+set.seed(123)                               # sorgt dafür, dass dieselben Zufallswerte bei jedem Durchlauf erzeugt werden
+ranking <- ranking + rnorm(
+  length(ranking),                         # erzeugt für jeden Ranking-Wert eine Zufallszahl
+  mean = 0,                                # Mittelwert der Zufallszahlen ist 0
+  sd = 1e-10                               # extrem kleine Standardabweichung, beeinflusst die Ergebnisse praktisch nicht
+)
 
-# Fehlende und nicht-finite Werte entfernen (NA, Inf, -Inf)
-ranking <- ranking[!is.na(ranking) & is.finite(ranking)]
+# Fehlende und unendliche Werte entfernen
+ranking <- ranking[
+  !is.na(ranking) &                        # entfernt fehlende Werte (NA)
+  is.finite(ranking)                       # behält nur endliche Werte und entfernt Inf sowie -Inf
+]
 
 # Ranking absteigend sortieren
-ranking <- sort(ranking, decreasing = TRUE)
+ranking <- sort(
+  ranking,
+  decreasing = TRUE )                       # höchste Werte stehen oben, niedrigste Werte unten
 
-# Erste 10 Gene des Rankings zur Qualitätskontrolle ausgeben
-head(ranking, 10)
+# Erste 10 Gene des Rankings anzeigen
+head( ranking, 10)
 ```
 
 
@@ -692,27 +889,31 @@ These results are biologically plausible for THCA tumors, as they reflect altera
 
 #### Number of significant pathways
 ```{r}
-# Gesamtanzahl der getesteten Pathways
-nrow(fgsea_results)
-
-# Anzahl statistisch signifikanter Pathways nach FDR-Korrektur (padj < 0.05)
-# → konservativer Schwellenwert, korrigiert für multiples Testen
-sum(fgsea_results$padj < 0.05, na.rm = TRUE)
-
-# Anzahl statistisch signifikanter Pathways ohne Mehrfachtestkorrektur (pval < 0.05)
-# → liberalerer Schwellenwert, zum Vergleich mit dem korrigierten Wert
-sum(fgsea_results$pval < 0.05, na.rm = TRUE) 
+# Gesamtanzahl der getesteten Pathways anzeigen
+nrow(fgsea_results)                         # nrow() gibt die Anzahl der Zeilen und damit der getesteten Pathways zurück
+# Anzahl der nach FDR-Korrektur signifikanten Pathways berechnen
+sum(
+  fgsea_results$padj < 0.05,                # prüft für jeden Pathway, ob der korrigierte p-Wert kleiner als 0,05 ist
+  na.rm = TRUE                              # fehlende Werte werden bei der Berechnung ignoriert
+)
+# Anzahl der ohne Mehrfachtestkorrektur signifikanten Pathways berechnen
+sum(
+  fgsea_results$pval < 0.05,                # prüft für jeden Pathway, ob der ursprüngliche p-Wert kleiner als 0,05 ist
+  na.rm = TRUE                              # fehlende Werte werden bei der Berechnung ignoriert
+)
 ```
+`
 Out of 597 tested pathways, only a small subset remained significant after FDR correction. This indicates that GSEA identified a more selective set of robustly enriched pathways compared to the broader pathway score analysis.
 
 #### Selection of significant GSEA pathways
 ```{r}
-#Signifikante GSEA-Pathways auswählen
-sig_gsea <- fgsea_results[
-  #fragt für jeden Pathway: Ist der FDR-korrigierte p-Wert kleiner als 0.05?
-  fgsea_results$padj < 0.05, #ja->behalten, Nein->entfernen
-]
+# Signifikante GSEA-Pathways auswählen
+# Es werden nur Pathways mit einem FDR-korrigierten p-Wert < 0,05 behalten
 
+sig_gsea <- fgsea_results[
+  fgsea_results$padj < 0.05,     # prüft für jeden Pathway, ob der korrigierte p-Wert kleiner als 0,05 ist
+  ,                              # alle Spalten der Tabelle bleiben erhalten
+  drop = FALSE]                 # Ergebnis bleibt eine Tabelle, auch wenn nur ein Pathway ausgewählt wird
 # Kontrolle
 head(sig_gsea, 20)
 ```
@@ -720,105 +921,140 @@ head(sig_gsea, 20)
 
 #### Visualization of significant GSEA pathways
 ```{r}
-# === VISUALISIERUNG DER SIGNIFIKANTEN GSEA-PATHWAYS ===
+# Visualisierung der signifikanten GSEA-Pathways
+# Es wird ein horizontaler Barplot mit dem Normalized Enrichment Score erstellt
+gsea_plot <- sig_gsea                     # erstellt eine Kopie der signifikanten GSEA-Ergebnisse
 
-# --- PLOT 1: HORIZONTALER BARPLOT DER SIGNIFIKANTEN PATHWAYS ---
+# Pathways nach dem NES aufsteigend sortieren
+gsea_plot <- gsea_plot[
+  order(gsea_plot$NES),                   # order() sortiert vom niedrigsten zum höchsten NES
+  ,                                       # alle Spalten bleiben erhalten
+  drop = FALSE                            # Ergebnis bleibt eine Tabelle
+]
 
-gsea_plot <- sig_gsea
-
-# Pathways nach NES aufsteigend sortieren
-# → negative NES (Normal-enriched) links, positive NES (Tumor-enriched) rechts
-gsea_plot <- gsea_plot[order(gsea_plot$NES), ]
-
-# Farbkodierung nach Richtung der Anreicherung
-# Rot  = höhere Aktivität im Tumorgewebe  (NES > 0)
-# Blau = höhere Aktivität im Normalgewebe (NES < 0)
-bar_colors <- ifelse(gsea_plot$NES > 0, "#841E14", "#467F81")
-
-# Randeinstellungen anpassen: größerer linker Rand für lange Pathway-Namen
-par(mar = c(5, 18, 4, 2))
-
-# Horizontaler Barplot des Normalized Enrichment Score (NES)
-# NES berücksichtigt sowohl Richtung als auch Ausmaß der Anreicherung
-barplot(
-  gsea_plot$NES,
-  names.arg = gsea_plot$pathway,
-  horiz     = TRUE,       # Horizontale Darstellung für bessere Lesbarkeit
-  las       = 1,          # Pathway-Namen horizontal ausrichten
-  col       = bar_colors,
-  main      = "Significant GSEA Pathways",
-  xlab      = "Normalized Enrichment Score (NES)",
-  cex.names = 0.6
+# Farben abhängig von der Richtung der Anreicherung festlegen
+bar_colors <- ifelse(
+  gsea_plot$NES > 0,                      # prüft, ob der NES positiv ist
+  "#841E14",                              # positiver NES: höhere Anreicherung im Tumorgewebe
+  "#467F81"                               # negativer NES: höhere Anreicherung im Normalgewebe
 )
 
-# Referenzlinie bei NES = 0 (kein Unterschied zwischen Tumor und Normal)
-abline(v = 0, lty = 2)
+# Seitenränder des Plots festlegen
+par(
+  mar = c(5, 18, 4, 2)                    # Reihenfolge: unten, links, oben, rechts
+)                                         # großer linker Rand schafft Platz für lange Pathway-Namen
 
+# Horizontalen Barplot erstellen
+barplot(
+  gsea_plot$NES,                          # Höhe beziehungsweise Länge der Balken entspricht dem NES
+  names.arg = gsea_plot$pathway,          # Pathway-Namen werden als Beschriftung verwendet
+  horiz = TRUE,                           # Balken werden horizontal dargestellt
+  las = 1,                                # Beschriftungen werden horizontal ausgerichtet
+  col = bar_colors,                       # verwendet die zuvor festgelegten Farben
+  main = "Significant GSEA Pathways",      # Titel des Plots
+  xlab = "Normalized Enrichment Score (NES)", # Beschriftung der X-Achse
+  cex.names = 0.6                         # verkleinert die Schriftgröße der Pathway-Namen
+)
+
+# Vertikale Referenzlinie bei NES = 0 einfügen
+abline(
+  v = 0,                                  # Linie wird an der Position 0 auf der X-Achse eingezeichnet
+  lty = 2                                 # gestrichelte Linie
+)
 ```
 
 
 ```{r}
-library(ggplot2)
-
-# Alle Pathways nach padj sortieren und mit Rang sowie Signifikanzstatus versehen
-gsea_plot_data <- fgsea_results[order(fgsea_results$padj), ]
-gsea_plot_data$rank        <- seq_len(nrow(gsea_plot_data))
-gsea_plot_data$Significant <- ifelse(
-  gsea_plot_data$padj < 0.05,
-  "Signifikant (padj < 0.05)",
-  "Nicht signifikant"
+library(ggplot2)   # lädt das Paket ggplot2 zur Erstellung des Streudiagramms
+# Alle GSEA-Pathways nach dem korrigierten p-Wert sortieren
+gsea_plot_data <- fgsea_results[
+  order(fgsea_results$padj),              # order() sortiert vom kleinsten zum größten padj-Wert
+  ,                                       # alle Spalten bleiben erhalten
+  drop = FALSE                            # Ergebnis bleibt eine Tabelle
+]
+# Jedem Pathway einen Rang zuweisen
+gsea_plot_data$rank <- seq_len(
+  nrow(gsea_plot_data)                    # seq_len() erzeugt eine Zahlenfolge von 1 bis zur Anzahl der Pathways
 )
+# Pathways anhand des padj-Wertes klassifizieren
+gsea_plot_data$Significant <- ifelse(
+  gsea_plot_data$padj < 0.05,             # prüft für jeden Pathway, ob padj kleiner als 0,05 ist
+  "Signifikant (padj < 0.05)",            # Kategorie für signifikante Pathways
+  "Nicht signifikant"                     # Kategorie für nicht signifikante Pathways
+)
+# Streudiagramm aller Pathways erstellen
+ggplot(
+  gsea_plot_data,                         # Datensatz für die Visualisierung
+  aes(
+    x = rank,                             # X-Achse: Rang des Pathways nach padj
+    y = padj,                             # Y-Achse: FDR-korrigierter p-Wert
+    color = Significant ) ) +             # Punktfarbe richtet sich nach dem Signifikanzstatus
+  geom_point(
+    size = 0.8 ) +                        # Größe der einzelnen Punkte
+  geom_hline(
+    yintercept = 0.05,                    # horizontale Linie bei der Signifikanzgrenze padj = 0,05
+    linetype = "dashed",                  # gestrichelte Linie
+    color = "black" ) +                   # schwarze Linienfarbe
+  
+  scale_color_manual(
+    values = c(
+      "Signifikant (padj < 0.05)" = "#D16F47",  # Farbe der signifikanten Pathways
+      "Nicht signifikant"         = "#7FC0C4"   # Farbe der nicht signifikanten Pathways
+    )  ) +
+ 
 
-# Streudiagramm aller Pathways: padj-Wert gegen Rang
-# → veranschaulicht den Anteil signifikanter Pathways im Gesamtkontext
-ggplot(gsea_plot_data, aes(x = rank, y = padj, color = Significant)) +
-  geom_point(size = 0.8) +
-  geom_hline(yintercept = 0.05, linetype = "dashed", color = "black") +  # Signifikanzgrenze
-  scale_color_manual(values = c(
-    "Signifikant (padj < 0.05)" = "#D16F47",
-    "Nicht signifikant"         = "#7FC0C4"
-  )) +
   labs(
-    title = "GSEA: FDR-korrigierte p-Werte (padj) aller Pathways",
-    x     = "Pathway (sortiert nach padj)",
-    y     = "Adjustierter p-Wert (padj)",
-    color = "Status"
-  ) +
-  theme_minimal()
+    title = "GSEA: FDR-Corrected p-values (padj) for All Pathways", # Titel des Plots
+    x = "Pathway (sorted by padj)",                            # Beschriftung der X-Achse
+    y = "Adjusted p-value (padj)",                              # Beschriftung der Y-Achse
+    color = "Status"  ) +                                             # Titel der Farblegende
+  theme_minimal()                           # verwendet ein schlichtes Plot-Design
 ```
 
 Of the 597 pathways tested via GSEA, only 6 remained significant after FDR correction (padj < 0.05), all with padj values very close to 0. The next-ranked pathway (rank 7) falls just above the significance threshold, with a padj value of approximately 0.07–0.10 — representing a borderline case that narrowly missed significance. Beyond this, there is a clear gap: the remaining pathways jump to padj values of roughly 0.15–0.25 and continue increasing steadily.
 This pattern indicates that the FDR correction provides a relatively clear separation between the 6 significant pathways and the rest of the dataset. Only a single pathway lies just above the significance threshold, while the remaining 590 pathways have substantially higher padj values (>0.15), confirming they are clearly not significant.
 
 ```{r}
-library(ggplot2)
-# VERTEILUNG DER NES-WERTE ---
-# Histogramm der Normalized Enrichment Scores (NES) aller Pathways
-# NES > 0 → im Tumorgewebe angereichert
-# NES < 0 → im Normalgewebe angereichert
-# Die Verteilung zeigt, ob die Mehrzahl der Pathways in eine Richtung tendiert
-ggplot(fgsea_results, aes(x = NES)) +
-  geom_histogram(bins = 40, fill = "#7FC0C4", color = "white") +
-  labs(
-    title = "Verteilung der NES-Werte (alle 597 Pathways)",
-    x     = "Normalized Enrichment Score (NES)",
-    y     = "Anzahl Pathways"
+library(ggplot2)   # lädt das Paket ggplot2 zur Erstellung des Histogramms
+# Verteilung der NES-Werte aller Pathways darstellen
+# NES > 0 bedeutet: Pathway ist stärker im Tumorgewebe angereichert
+# NES < 0 bedeutet: Pathway ist stärker im Normalgewebe angereichert
+# Das Histogramm zeigt, wie häufig bestimmte NES-Werte vorkommen
+ggplot(
+  fgsea_results,                          # Datensatz mit den GSEA-Ergebnissen
+  aes(x = NES)                            # NES-Werte werden auf der X-Achse dargestellt
+) +
+  geom_histogram(
+    bins = 40,                            # teilt die NES-Werte in 40 Klassen ein
+    fill = "#7FC0C4",                     # Füllfarbe der Balken
+    color = "white"                       # weiße Umrandung der Balken
   ) +
-  theme_minimal()
+  labs(
+    title = "Distribution of NES Values (All 597 Pathways)",  # Titel des Histogramms
+    x = "Normalized Enrichment Score (NES)",                 # Beschriftung der X-Achse
+    y = "Number of Pathways"                                    # Beschriftung der Y-Achse
+  ) +
+  theme_minimal()                         # verwendet ein schlichtes Plot-Design
 ```
 ```{r}
-# VERTEILUNG DER UNKORRIGIERTEN P-WERTE 
-# Histogramm der unkorrigierten p-Werte aller Pathways
-# Eine gleichmäßige Verteilung deutet auf einen gut kalibrierten Test hin
-# Eine Häufung kleiner p-Werte (nahe 0) deutet auf biologisch relevante Signale hin
-ggplot(fgsea_results, aes(x = pval)) +
-  geom_histogram(bins = 40, fill = "#D16F47", color = "white") +
-  labs(
-    title = "Verteilung der unkorrigierten p-Werte (597 Pathways)",
-    x     = "p-Wert",
-    y     = "Anzahl Pathways"
+# Verteilung der unkorrigierten p-Werte aller Pathways darstellen
+# Kleine p-Werte nahe 0 können auf biologisch relevante Unterschiede hinweisen
+# Eine ungefähr gleichmäßige Verteilung spricht dagegen eher für wenige echte Signale
+ggplot(
+  fgsea_results,                          # Datensatz mit den GSEA-Ergebnissen
+  aes(x = pval)                           # unkorrigierte p-Werte werden auf der X-Achse dargestellt
+) +
+  geom_histogram(
+    bins = 40,                            # teilt die p-Werte in 40 Klassen ein
+    fill = "#D16F47",                     # Füllfarbe der Balken
+    color = "white"                       # weiße Umrandung der Balken
   ) +
-  theme_minimal()
+  labs(
+    title = "Distribution of Unadjusted p-values (597 Pathways)", # Titel des Histogramms
+    x = "p-Wert",                                                # Beschriftung der X-Achse
+    y = "Number of Pathways"                                        # Beschriftung der Y-Achse
+  ) +
+  theme_minimal()                         # verwendet ein schlichtes Plot-Design
 ```
 
 The NES distribution across all 597 pathways is bimodal, with one peak around NES ≈ −1 (pathways more active in normal tissue) and another around NES ≈ +1 (pathways more active in tumor tissue), though magnitudes are mostly moderate rather than extreme. The p-value distribution is largely flat, with only a slight excess near p ≈ 0, indicating a real but limited signal.
@@ -826,32 +1062,26 @@ Together, these results suggest that while a genuine biological difference exist
 
 #### Enrichment plot of a selected pathway
 ```{r}
-library(ggplot2)
-
-# === GSEA ENRICHMENT PLOT: REACTOME PYRIMIDINE SALVAGE ===
-
-# Pathway für die Visualisierung festlegen
-gsea_pathway <- "REACTOME_PYRIMIDINE_SALVAGE"
-
+library(ggplot2)   # lädt ggplot2 für die Gestaltung des Enrichment Plots
+# Pathway auswählen, der im Enrichment Plot dargestellt werden soll
+gsea_pathway <- "REACTOME_PYRIMIDINE_SALVAGE"   # speichert den Namen des ausgewählten Pathways
 # Enrichment Plot für den ausgewählten Pathway erstellen
-# plotEnrichment() zeigt, wie die Gene des Pathways entlang der
-# gesamten Genliste (Ranking) verteilt sind:
-# → Anstieg der Kurve: Gene des Pathways konzentrieren sich am oberen Ende (Tumor-enriched)
-# → Abfall der Kurve: Gene konzentrieren sich am unteren Ende (Normal-enriched)
-# → Flache Kurve: keine systematische Anreicherung
 plotEnrichment(
-  pathway_list_filtered[[gsea_pathway]],  # Genliste des ausgewählten Pathways
-  ranking                                  # Absteigend sortierter Ranking-Vektor
+  pathway_list_filtered[[gsea_pathway]],         # [[ ]] greift auf die Genliste des ausgewählten Pathways zu
+  ranking                                        # verwendet die absteigend sortierte Rangliste aller Gene
 ) +
   labs(
-    title = "GSEA Enrichment Plot: Reactome Pyrimidine Salvage",
-    x     = "Ranked genes",
-    y     = "Enrichment score"
+    title = "GSEA Enrichment Plot: Reactome Pyrimidine Salvage", # Titel des Plots
+    x = "Ranked genes",                            # X-Achse: Position der Gene in der sortierten Rangliste
+    y = "Enrichment score"                         # Y-Achse: laufender Enrichment Score
   ) +
-  theme_classic(base_size = 15)
-
-# Dieser Plot dient als Validierung: Er überprüft, ob beide Analysemethoden
-# (Wilcoxon-Test und GSEA) für diesen Pathway konsistente Ergebnisse liefern
+  theme_classic(
+    base_size = 15                                 # verwendet ein klassisches Design mit Schriftgröße 15
+  )
+# Interpretation:
+# Ein positiver Ausschlag zeigt eine Anreicherung am oberen Ende des Rankings und spricht bei diesem Ranking für eine Anreicherung im Tumorgewebe.
+# Ein negativer Ausschlag zeigt eine Anreicherung am unteren Ende des Rankings  und spricht für eine Anreicherung im Normalgewebe.
+# Der Plot kann mit dem Ergebnis des Wilcoxon-Tests verglichen werden, um zu prüfen, ob beide Methoden eine ähnliche Richtung zeigen.
 ```
 The enrichment plot for the Reactome Pyrimidine Salvage pathway showed a strong positive enrichment signal near the top of the ranked gene list. This indicates that many genes belonging to this pathway were more highly expressed in tumor samples compared to normal tissue.
 The strong enrichment score and the accumulation of pathway genes at the tumor-associated end of the ranking support the hypothesis that pyrimidine salvage metabolism is activated in THCA tumors.
@@ -861,22 +1091,23 @@ Importantly, this result was consistent with the pathway score analysis, suggest
 ### Comparison of pathway score analysis and GSEA
 To compare the two pathway-based approaches, significant pathways from the pathway score analysis and from GSEA were intersected.
 ```{r}
-# Signifikante Pathways aus der Wilcoxon-basierten Pathway-Score-Analyse (FDR < 0.05)
-wilcox_sig <- wilcox_results$Pathway[wilcox_results$FDR < 0.05]
-
-# Signifikante Pathways aus der GSEA (padj < 0.05)
-gsea_sig <- fgsea_results$pathway[fgsea_results$padj < 0.05]
-
-# Schnittmenge: Pathways, die in beiden Methoden als signifikant identifiziert wurden
-# → Übereinstimmungen erhöhen die biologische Glaubwürdigkeit der Ergebnisse,
-#   da zwei unabhängige statistische Methoden zum selben Schluss gelangen
-common_pathways <- intersect(wilcox_sig, gsea_sig)
-
-# Anzahl der gemeinsamen Pathways ausgeben
-length(common_pathways)
-
-# Namen der gemeinsamen Pathways ausgeben
-common_pathways
+# Signifikante Pathways aus der Wilcoxon-basierten Pathway-Score-Analyse auswählen
+wilcox_sig <- wilcox_results$Pathway[
+  wilcox_results$FDR < 0.05                 # behält nur Pathways mit FDR kleiner als 0,05
+]
+# Signifikante Pathways aus der GSEA auswählen
+gsea_sig <- fgsea_results$pathway[
+  fgsea_results$padj < 0.05                 # behält nur Pathways mit korrigiertem p-Wert kleiner als 0,05
+]
+# Gemeinsame signifikante Pathways beider Methoden bestimmen
+common_pathways <- intersect(
+  wilcox_sig,                               # signifikante Pathways aus dem Wilcoxon-Test
+  gsea_sig                                  # signifikante Pathways aus der GSEA
+)                                           # intersect() gibt nur die Pathways zurück, die in beiden Vektoren vorkommen
+# Anzahl der gemeinsamen Pathways anzeigen
+length(common_pathways)                     # length() gibt die Anzahl der Elemente im Vektor zurück
+# Namen der gemeinsamen Pathways anzeigen
+common_pathways                             # gibt alle Pathways aus, die in beiden Methoden signifikant sind
 ```
 Three pathways were identified as significant by both approaches: amino acid metabolism, KRAS signaling, and the p53 pathway. This overlap suggests that both methods captured consistent biological changes, although GSEA was more selective overall.
 
@@ -914,6 +1145,8 @@ grid.draw(venn.diagram(
 
 The Venn diagram shows that the pathway score analysis detected many more significant pathways than GSEA, whereas GSEA identified only a small subset of strongly enriched pathways. The overlap of three pathways indicates robust findings supported by both independent methods.
 
+#Sumary Tumor-Normal Analysis
+The pathways identified in this study are consistent with findings reported in the literature on thyroid carcinoma. In particular, HALLMARK_KRAS_SIGNALING_DN and HALLMARK_P53_PATHWAY represent well-established signaling pathways involved in thyroid cancer development and progression, as described by Nikiforov (2008). Likewise, the identification of REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES and WP_FATTY_ACID_OMEGAOXIDATION is in agreement with the metabolic reprogramming that characterizes thyroid carcinoma, as reported by Coelho et al. (2018). The concordance between our results and previous studies supports the biological relevance of the selected pathways and suggests that the applied analytical approach successfully captured key molecular mechanisms associated with thyroid cancer.
 
 ###Preparation for Regression Analysis: 
 #### Checking for Gene Overlap Between Selected Pathways
@@ -974,7 +1207,7 @@ pheatmap(
   cluster_cols    = FALSE,      # Keine Umsortierung der Spalten
   fontsize        = 8,          # Allgemeine Schriftgröße
   fontsize_row    = 7,          # Schriftgröße der Zeilenbeschriftungen
-  fontsize_col    = 7,          # Schriftgröße der Spaltenbeschriftungen
+  fontsize_col    = 5,          # Schriftgröße der Spaltenbeschriftungen
   fontsize_number = 8,          # Schriftgröße der Zahlenwerte in den Zellen
   cellwidth       = 25,         # Breite der einzelnen Zellen
   cellheight      = 25,         # Höhe der einzelnen Zellen
@@ -1016,44 +1249,44 @@ table(model_data$Group)  # Verteilung der Tumor- und Normalproben
 #### Multicollinearity Check: Correlation Between Selected Pathway Scores
 
 While gene set overlap assesses biological redundancy at the gene level, this correlation analysis evaluates whether the computed pathway scores are statistically independent within the data. High correlations (|r| > 0.8)  would indicate multicollinearity, which could compromise the interpretability of the regression coefficients.
-
-
 ```{r}
+# Vier ausgewählte Pathway-Scores aus dem Datensatz übernehmen
 selected_scores <- model_data[, c(
-  "WP_FATTY_ACID_OMEGAOXIDATION",
-  "REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES",
-  "HALLMARK_KRAS_SIGNALING_DN",
-  "HALLMARK_P53_PATHWAY"
-)]
+  "WP_FATTY_ACID_OMEGAOXIDATION",                              # Score der Fettsäure-Omega-Oxidation
+  "REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES",       # Score des Aminosäurestoffwechsels
+  "HALLMARK_KRAS_SIGNALING_DN",                               # Score des herunterregulierten KRAS-Signalwegs
+  "HALLMARK_P53_PATHWAY" )]                                   # Score des P53-Signalwegs
 
 # Pearson-Korrelationsmatrix berechnen
-cor_matrix <- cor(selected_scores)
-cor_matrix
+# cor() berechnet die Korrelation zwischen allen ausgewählten Pathways
+cor_matrix <- cor(selected_scores )
+cor_matrix                                                    # gibt die berechnete Korrelationsmatrix aus
 
-# Spaltennamen kürzen für bessere Darstellung
+# Spalten- und Zeilennamen für eine übersichtlichere Darstellung kürzen
 colnames(cor_matrix) <- rownames(cor_matrix) <- c(
-  "Fatty Acid Omega-Ox.",
-  "AA Metabolism",
-  "KRAS Signaling DN",
-  "P53 Pathway"
-)
-# Farbskala auf den tatsächlichen Wertebereich anpassen (alle Werte positiv)
-breaks_vals <- seq(0, 1, length.out = 51)
-
-# Korrelationsmatrix als Heatmap visualisieren
-library(pheatmap)
-pheatmap(
-  cor_matrix,
-  display_numbers = TRUE,
-  main            = "Correlation Between Selected Pathway Scores",
-  color           = colorRampPalette(c("white", "#E4875E"))(50),
-  breaks          = breaks_vals,
-  cluster_rows    = FALSE,
-  cluster_cols    = FALSE,
-  fontsize        = 8,
-  angle_col       = 45
+  "Fatty Acid Omega-Ox.",                                     # kurzer Name für Fettsäure-Omega-Oxidation
+  "AA Metabolism",                                            # kurzer Name für Aminosäurestoffwechsel
+  "KRAS Signaling DN",                                        # kurzer Name für KRAS-Signaling
+  "P53 Pathway"                                               # kurzer Name für den P53-Pathway
 )
 
+# Farbskala von 0 bis 1 festlegen
+ # 0 kleinster dargestellter Korrelationswert, #1  größter dargestellter Korrelationswert
+# seq() erzeugt 51 gleichmäßig verteilte Grenzwerte
+breaks_vals <- seq( 0, 1, length.out = 51)
+library(pheatmap)                                          # lädt das Paket zur Erstellung der Heatmap
+
+# Korrelationsmatrix als Heatmap darstellen
+pheatmap( cor_matrix,                                      # Matrix mit den Pearson-Korrelationskoeffizienten
+display_numbers = TRUE,                                    # zeigt die Korrelationswerte direkt in den Feldern an
+main = "Correlation Between Selected Pathway Scores",      # Titel der Heatmap
+  color = colorRampPalette( c("white", "#E4875E") )(50),   # Farbverlauf von Weiß bis Orange  # erzeugt 50 Farbstufen
+  breaks = breaks_vals,                                     # ordnet die Farben dem Wertebereich von 0 bis 1 zu
+  cluster_rows = FALSE,                                       # Zeilen werden nicht automatisch neu sortiert
+  cluster_cols = FALSE,                                       # Spalten werden nicht automatisch neu sortiert
+  fontsize = 8,                                               # allgemeine Schriftgröße
+  angle_col = 45                                              # dreht die Spaltennamen um 45 Grad
+)
 ```
 The pathway scores show moderate to high positive correlations. HALLMARK_KRAS_SIGNALING_DN exhibits the strongest correlations with both WP_FATTY_ACID_OMEGAOXIDATION (r = 0.74) and HALLMARK_P53_PATHWAY (r = 0.74), indicating potential multicollinearity. To ensure model stability, HALLMARK_KRAS_SIGNALING_DN will be excluded from the logistic regression. The remaining three pathways show acceptable intercorrelations and will be retained as predictors.
 
@@ -1065,31 +1298,26 @@ To test whether selected pathway activities can distinguish tumor from normal sa
 To check whether tumor and normal samples were available from the same patients, patient IDs were extracted from the TCGA sample identifiers. TCGA sample names contain patient-level information in the first 12 characters. This step was important because matched tumor-normal samples should not be split across training and test sets in the later model evaluation.
 
 ```{r}
-# Patient-ID und Outcome fuer die Regression erstellen
 # Patient-ID als eigene Spalte speichern
-# Diese Spalte wird spaeter fuer den Patient-Level-Split gebraucht
-model_data$Patient_ID <- substr(rownames(model_data), 1, 12)
 
-# Outcome als Faktor speichern
-# outcome ist die Zielvariable fuer die logistische Regression
-# Wenn Group schon "Normal" und "Tumor" enthaelt, koennen wir sie direkt verwenden
+model_data$Patient_ID <- substr( rownames(model_data),1,12) # rownames() gibt die Namen der Probenzeilen zurück
+# Outcome für die logistische Regression erstellen
 model_data$outcome <- factor(
-  model_data$Group,
-  levels = c("Normal", "Tumor")
-)
+  model_data$Group,              # verwendet die vorhandene Gruppenzuordnung als Zielvariable
+  levels = c(
+    "Normal",                    # Referenzkategorie
+    "Tumor"   ))                 # zweite Kategorie, die durch das Modell vorhergesagt wird
 
-# Kontrolle:
-# Es sollten 59 Normal- und 59 Tumorproben vorhanden sein
-table(model_data$outcome)
-
-# Kontrolle:
-# Anzahl eindeutiger Patienten
-length(unique(model_data$Patient_ID))
+# Anzahl der Normal- und Tumorproben kontrollieren
+table( model_data$outcome)  # table() zählt, wie oft jede Outcome-Kategorie vorkommt
+# Anzahl der eindeutigen Patienten kontrollieren
+length(
+  unique(model_data$Patient_ID)  # unique() entfernt doppelte Patienten-IDs
+)                                # length() zählt die verbleibenden eindeutigen Patienten
 ```
 
 
 ```{r}
-
 # Ziel:
 # Wir wollen pruefen, welche Patienten sowohl eine Tumorprobe
 # als auch eine Normalprobe im Datensatz haben.
@@ -1105,32 +1333,27 @@ length(unique(model_data$Patient_ID))
 # Zuerst werden alle Sample-Namen der Tumorproben genommen.
 # Aus diesen Sample-Namen werden die ersten 12 Zeichen extrahiert.
 # Dadurch erhalten wir die Patient-IDs aller Tumorproben.
+# Patient-IDs der Tumorproben extrahieren
 tumor_ids <- substr(
-  rownames(model_data)[model_data$Group == "Tumor"],
-  1,
-  12
+  rownames(model_data)[model_data$Group == "Tumor"],  # wählt die Zeilennamen der Tumorproben aus
+  1,                                                  # beginnt beim ersten Zeichen
+  12                                                  # nimmt die ersten 12 Zeichen als Patienten-ID
 )
-
-# Dasselbe machen wir fuer die Normalproben.
-# Auch hier extrahieren wir aus den Sample-Namen die Patient-IDs.
+# Patient-IDs der Normalproben extrahieren
 normal_ids <- substr(
-  rownames(model_data)[model_data$Group == "Normal"],
-  1,
-  12
+  rownames(model_data)[model_data$Group == "Normal"], # wählt die Zeilennamen der Normalproben aus
+  1,                                                  # beginnt beim ersten Zeichen
+  12                                                  # nimmt die ersten 12 Zeichen als Patienten-ID
 )
-
-# Kontrolle:
-# Hier pruefen wir fuer jede Tumor-Patient-ID,
-# ob sie auch in der Liste der Normal-Patient-IDs vorkommt.
-# TRUE bedeutet: Dieser Patient hat auch eine Normalprobe.
-matched_check <- tumor_ids %in% normal_ids
-
-# Anzahl der Tumorpatienten mit passender Normalprobe
-sum(matched_check)
-
-# Die Patient-IDs ausgeben, die sowohl Tumor- als auch Normaldaten besitzen
-intersect(tumor_ids, normal_ids)
-
+# Prüfen, welche Tumorpatienten auch eine Normalprobe besitzen
+matched_check <- tumor_ids %in% normal_ids            # %in% gibt für jede Tumor-ID TRUE oder FALSE zurück
+# Anzahl der Tumorpatienten mit passender Normalprobe bestimmen
+sum(matched_check)                                    # sum() zählt die TRUE-Werte, da TRUE als 1 gewertet wird
+# Gemeinsame Patienten-IDs von Tumor- und Normalproben ausgeben
+intersect(
+  tumor_ids,                                          # Patienten-IDs der Tumorproben
+  normal_ids                                          # Patienten-IDs der Normalproben
+)                                                     # intersect() gibt nur IDs zurück, die in beiden Vektoren vorkommen
 ```
 Patient IDs were extracted from the TCGA sample identifiers to identify matched tumor-normal pairs. In total, 59 tumor samples had a corresponding normal sample from the same patient. These matched samples are important because they reduce inter-individual variability in tumor-normal comparisons. For the regression analysis, this information was also used to avoid data leakage: samples from the same patient should not be split between training and test data.
 
@@ -1142,205 +1365,199 @@ In each iteration, patients were randomly split into 70% training patients and 3
 The model was trained on the training set and evaluated on unseen test patients. For each iteration, we calculated AUC, accuracy, sensitivity, and specificity. In addition, all test-set predictions were stored for later error analysis.
 
 ```{r}
-# ------------------------------------------------------------
-# Monte Carlo Cross-Validation auf Patientenebene
-# ------------------------------------------------------------
-
-# Anzahl der zufälligen Wiederholungen
-# In jeder Wiederholung wird ein neuer 70/30 Train-Test-Split erzeugt
-n_reps <- 100
-
-# Leere Ergebnistabelle vorbereiten
-# Jede Zeile entspricht einer Monte-Carlo-Iteration
-# AUC: Trennleistung über alle möglichen Schwellenwerte
-# Accuracy: Anteil korrekt klassifizierter Proben bei Schwellenwert 0.5
-# Sensitivity: Anteil korrekt erkannter Tumorproben
-# Specificity: Anteil korrekt erkannter Normalproben
+# Monte-Carlo-Cross-Validation auf Patientenebene
+# Anzahl der zufälligen Wiederholungen festlegen
+n_reps <- 100                             # das Modell wird mit 100 unterschiedlichen Train-Test-Aufteilungen geprüft
+# Leere Ergebnistabelle für die Performance jeder Wiederholung erstellen
 mc_results <- data.frame(
-  rep         = 1:n_reps,
-  AUC         = NA,
-  Accuracy    = NA,
-  Sensitivity = NA,
-  Specificity = NA
+  rep = 1:n_reps,                                  # Nummer der jeweiligen Wiederholung
+  AUC = NA,                                        # Platzhalter für die AUC
+  Accuracy = NA,                                   # Platzhalter für die Genauigkeit
+  Sensitivity = NA,                                # Platzhalter für die Sensitivität
+  Specificity = NA                                 # Platzhalter für die Spezifität
 )
-
-# Tabelle fuer alle einzelnen Test-Vorhersagen aus allen Iterationen
-# Diese Tabelle wird spaeter fuer die Fehleranalyse verwendet
-all_predictions <- data.frame()
-
-# Alle eindeutigen Patienten bestimmen
-# Aus dieser Liste werden in jeder Iteration Trainingspatienten gezogen
-patients <- unique(model_data$Patient_ID)
-
-# Monte-Carlo-Schleife
-for (i in 1:n_reps) {
-
-  # Seed setzen, damit jede Iteration reproduzierbar ist
-  # Durch set.seed(i) bekommt jede Wiederholung einen anderen, aber reproduzierbaren Split
-  set.seed(i)
-
-  # 70% der Patienten zufällig fuer das Training auswählen
+# Leere Tabelle für alle einzelnen Testvorhersagen erstellen
+all_predictions <- data.frame()                    # hier werden später die Vorhersagen aller Wiederholungen gesammelt
+# Alle eindeutigen Patienten-IDs bestimmen
+patients <- unique(model_data$Patient_ID)           # unique() entfernt mehrfach vorkommende Patienten-IDs
+# Monte-Carlo-Schleife starten
+for (i in 1:n_reps) {                              # wiederholt alle folgenden Schritte 100-mal
+  # Zufallsgenerator für diese Wiederholung festlegen
+  set.seed(i)                                      # erzeugt unterschiedliche, aber reproduzierbare Aufteilungen
+  
+  # 70 % der Patienten zufällig für das Training auswählen
   train_patients_mc <- sample(
-    patients,
-    size = round(0.7 * length(patients))
+    patients,                                      # Liste aller eindeutigen Patienten
+    size = round(0.7 * length(patients))           # Anzahl der Trainingspatienten: ungefähr 70 %
   )
-
-  # Trainingsdaten: alle Samples der ausgewählten Trainingspatienten
+  # Trainingsdaten auswählen
   train_mc <- model_data[
-    model_data$Patient_ID %in% train_patients_mc,
+    model_data$Patient_ID %in% train_patients_mc,  # behält alle Proben der ausgewählten Trainingspatienten
+    ,                                              # alle Spalten bleiben erhalten
+    drop = FALSE                                   # Ergebnis bleibt eine Tabelle
   ]
-
-  # Testdaten: alle Samples der übrigen Patienten
+ # Testdaten auswählen
   test_mc <- model_data[
-    !model_data$Patient_ID %in% train_patients_mc,
+    !model_data$Patient_ID %in% train_patients_mc, # ! wählt alle Patienten aus, die nicht im Training sind
+    ,                                              # alle Spalten bleiben erhalten
+    drop = FALSE                                   # Ergebnis bleibt eine Tabelle
   ]
 
-  # Logistisches Regressionsmodell trainieren
-  # Zielvariable: outcome, also Normal vs. Tumor
-  # Prädiktoren: drei ausgewählte Pathway-Aktivitätsscores
-  # family = binomial, weil die Zielvariable binär ist
+  # Logistisches Regressionsmodell mit den Trainingsdaten erstellen
   fit_mc <- glm(
     outcome ~ WP_FATTY_ACID_OMEGAOXIDATION +
       REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES +
-      HALLMARK_P53_PATHWAY,
-    data = train_mc,
-    family = binomial
-  )
+      HALLMARK_P53_PATHWAY,                        # drei Pathway-Scores werden als Prädiktoren verwendet
 
-  # Vorhersage der Tumor-Wahrscheinlichkeit fuer die Testdaten
-  # type = "response" gibt Wahrscheinlichkeiten zwischen 0 und 1 zurück
+    data = train_mc,                               # Modell wird ausschließlich mit den Trainingsdaten angepasst
+    family = binomial                              # binomiales Modell für eine Zielvariable mit zwei Klassen
+  )
+  # Tumorwahrscheinlichkeit für jede Testprobe berechnen
   pred_prob_mc <- predict(
-    fit_mc,
-    newdata = test_mc,
-    type = "response"
+    fit_mc,                                        # zuvor trainiertes Regressionsmodell
+    newdata = test_mc,                             # Vorhersagen werden für die Testdaten berechnet
+    type = "response"                              # gibt Wahrscheinlichkeiten zwischen 0 und 1 zurück
   )
-
-  # Wahrscheinlichkeiten in Klassen umwandeln
-  # Schwellenwert 0.5:
-  # > 0.5  = Tumor
-  # <= 0.5 = Normal
+  # Vorhergesagte Wahrscheinlichkeiten in Klassen umwandeln
   pred_class_mc <- factor(
-    ifelse(pred_prob_mc > 0.5, "Tumor", "Normal"),
-    levels = c("Normal", "Tumor")
+    ifelse(
+      pred_prob_mc > 0.5,                          # prüft, ob die vorhergesagte Tumorwahrscheinlichkeit über 0,5 liegt
+      "Tumor",                                     # Wahrscheinlichkeit über 0,5: Tumor
+      "Normal"                                     # Wahrscheinlichkeit bis 0,5: Normal
+    ),
+    levels = c("Normal", "Tumor")                  # legt Reihenfolge und Referenz der Klassen fest
   )
-
-  # Alle Vorhersagen dieser Iteration speichern
-  # Das erlaubt spaeter zu untersuchen, welche Samples wiederholt falsch klassifiziert wurden
+  
+  # Vorhersagen dieser Wiederholung in einer Tabelle speichern
   tmp_predictions <- data.frame(
-    rep = i,
-    Sample_ID = rownames(test_mc),
-    Patient_ID = test_mc$Patient_ID,
-    outcome = test_mc$outcome,
-    predicted_class = pred_class_mc,
-    predicted_prob = pred_prob_mc,
-    correct = pred_class_mc == test_mc$outcome
+    rep = i,                                       # Nummer der aktuellen Wiederholung
+    Sample_ID = rownames(test_mc),                 # Sample-ID der jeweiligen Testprobe
+    Patient_ID = test_mc$Patient_ID,               # zugehörige Patienten-ID
+    outcome = test_mc$outcome,                     # tatsächliche Klasse
+    predicted_class = pred_class_mc,               # vorhergesagte Klasse
+    predicted_prob = pred_prob_mc,                 # vorhergesagte Tumorwahrscheinlichkeit
+    correct = pred_class_mc == test_mc$outcome     # TRUE bei korrekter, FALSE bei falscher Vorhersage
   )
-
+  # Vorhersagen an die bisherige Gesamttabelle anhängen
   all_predictions <- rbind(
-    all_predictions,
-    tmp_predictions
-  )
-
-  # ROC-Kurve und AUC berechnen
-  # AUC bewertet, wie gut die vorhergesagten Wahrscheinlichkeiten
-  # Normal- und Tumorproben voneinander trennen
+    all_predictions,                               # bereits gespeicherte Vorhersagen
+    tmp_predictions                                # Vorhersagen der aktuellen Wiederholung
+  )                                                # rbind() fügt Tabellen zeilenweise zusammen
+  # ROC-Kurve für die Testdaten berechnen
   roc_mc <- roc(
-    test_mc$outcome,
-    pred_prob_mc,
-    levels = c("Normal", "Tumor"),
-    quiet = TRUE
+    test_mc$outcome,                               # tatsächliche Klassen der Testproben
+    pred_prob_mc,                                  # vorhergesagte Tumorwahrscheinlichkeiten
+    levels = c("Normal", "Tumor"),                 # legt Normal als negative und Tumor als positive Klasse fest
+    quiet = TRUE                                   # unterdrückt zusätzliche Meldungen der Funktion
   )
-
+  # AUC der ROC-Kurve speichern
   mc_results$AUC[i] <- as.numeric(
-    auc(roc_mc)
-  )
-
-  # Confusion Matrix fuer den festen Schwellenwert 0.5 erstellen
+    auc(roc_mc)                                    # auc() berechnet die Fläche unter der ROC-Kurve
+  )                                                # as.numeric() wandelt das Ergebnis in eine Zahl um
+  # Confusion Matrix erstellen
   cm <- table(
-    Predicted = pred_class_mc,
-    True = test_mc$outcome
+    Predicted = pred_class_mc,                     # Zeilen: vorhergesagte Klassen
+    True = test_mc$outcome                         # Spalten: tatsächliche Klassen
   )
-
-  # Werte aus der Confusion Matrix extrahieren
-  # TP: Tumor korrekt als Tumor klassifiziert
-  # TN: Normal korrekt als Normal klassifiziert
-  # FP: Normal falsch als Tumor klassifiziert
-  # FN: Tumor falsch als Normal klassifiziert
-  #
-  # Die ifelse-Abfragen verhindern Fehler, falls in einem kleinen Testset
-  # eine Klasse zufaellig nicht in der Vorhersage vorkommt
+  # True Positives bestimmen
   TP <- ifelse(
-    "Tumor" %in% rownames(cm) && "Tumor" %in% colnames(cm),
-    cm["Tumor", "Tumor"],
-    0
+    "Tumor" %in% rownames(cm) &&
+      "Tumor" %in% colnames(cm),                   # prüft, ob die benötigte Zelle vorhanden ist
+    cm["Tumor", "Tumor"],                          # korrekt vorhergesagte Tumorproben
+    0                                              # falls die Zelle fehlt, wird 0 verwendet
   )
-
+  # True Negatives bestimmen
   TN <- ifelse(
-    "Normal" %in% rownames(cm) && "Normal" %in% colnames(cm),
-    cm["Normal", "Normal"],
-    0
+    "Normal" %in% rownames(cm) &&
+      "Normal" %in% colnames(cm),                  # prüft, ob die benötigte Zelle vorhanden ist
+    cm["Normal", "Normal"],                        # korrekt vorhergesagte Normalproben
+    0                                              # falls die Zelle fehlt, wird 0 verwendet
   )
-
+  # False Positives bestimmen
   FP <- ifelse(
-    "Tumor" %in% rownames(cm) && "Normal" %in% colnames(cm),
-    cm["Tumor", "Normal"],
-    0
+    "Tumor" %in% rownames(cm) &&
+      "Normal" %in% colnames(cm),                  # prüft, ob die benötigte Zelle vorhanden ist
+    cm["Tumor", "Normal"],                         # Normalprobe wurde fälschlich als Tumor klassifiziert
+    0                                              # falls die Zelle fehlt, wird 0 verwendet
   )
-
+  # False Negatives bestimmen
   FN <- ifelse(
-    "Normal" %in% rownames(cm) && "Tumor" %in% colnames(cm),
-    cm["Normal", "Tumor"],
-    0
+    "Normal" %in% rownames(cm) &&
+      "Tumor" %in% colnames(cm),                   # prüft, ob die benötigte Zelle vorhanden ist
+    cm["Normal", "Tumor"],                         # Tumorprobe wurde fälschlich als Normal klassifiziert
+    0                                              # falls die Zelle fehlt, wird 0 verwendet
+  )
+  
+  # Anteil aller korrekt klassifizierten Proben berechnen
+  mc_results$Accuracy[i] <- (TP + TN) / (
+    TP + TN + FP + FN
   )
 
-  # Performance-Metriken berechnen
-  mc_results$Accuracy[i] <- (TP + TN) / (TP + TN + FP + FN)
 
-  # Sensitivity = Anteil korrekt erkannter Tumorproben
-  # Wichtig fuer die Frage, wie viele Tumore erkannt werden
-  mc_results$Sensitivity[i] <- TP / (TP + FN)
+  # Anteil der korrekt erkannten Tumorproben berechnen
+  mc_results$Sensitivity[i] <- TP / (
+    TP + FN
+  )
 
-  # Specificity = Anteil korrekt erkannter Normalproben
-  # Wichtig fuer die Frage, wie viele Normalproben nicht faelschlich als Tumor klassifiziert werden
-  mc_results$Specificity[i] <- TN / (TN + FP)
+  # Anteil der korrekt erkannten Normalproben berechnen
+  mc_results$Specificity[i] <- TN / (
+    TN + FP
+  )
 }
-
-# Erste Zeilen der Ergebnistabelle anzeigen
-head(mc_results)
+# Erste sechs Zeilen der Ergebnistabelle anzeigen
+head(mc_results)                                  # head() dient zur schnellen Kontrolle der berechneten Ergebnisse
 ```
 
 Model performance was stored for each iteration, allowing us to summarize both the average performance and its variability across different patient-level splits.
 
 ```{r}
-# fit_final vorab erzeugen, damit er in den folgenden Abschnitten verfügbar ist
-median_auc <- median(mc_results$AUC)
-best_rep <- which.min(abs(mc_results$AUC - median_auc))
-
-set.seed(best_rep)
-train_patients_final <- sample(
-  patients,
-  size = round(0.7 * length(patients))
+# Dieser Codeabschnitt definiert das finale Modell und die benötigten Variablen vorab, damit sie in den folgenden Analyseschritten direkt verwendet werden können.
+# Finales Modell anhand einer typischen Monte-Carlo-Wiederholung erstellen
+# Dafür wird die Wiederholung gewählt, deren AUC am nächsten an der medianen AUC liegt
+median_auc <- median(
+  mc_results$AUC,                         # median() berechnet den mittleren AUC-Wert aller Wiederholungen
+  na.rm = TRUE                            # fehlende AUC-Werte werden ignoriert
 )
+best_rep <- which.min(
+  abs(mc_results$AUC - median_auc)        # abs() berechnet den Abstand jeder AUC zur medianen AUC
+)                                         # which.min() gibt die Position des kleinsten Abstands zurück
+
+# Gleichen Train-Test-Split wie in der ausgewählten Wiederholung erzeugen
+set.seed(best_rep)                         # stellt den Split der ausgewählten Wiederholung wieder her
+train_patients_final <- sample(
+  patients,                               # Liste aller eindeutigen Patienten
+  size = round(0.7 * length(patients))    # wählt ungefähr 70 % der Patienten für das Training aus
+)
+
+# Trainingsdaten erstellen
 train_final <- model_data[
-  model_data$Patient_ID %in% train_patients_final,
-]
-test_final <- model_data[
-  !model_data$Patient_ID %in% train_patients_final,
+  model_data$Patient_ID %in% train_patients_final,  # behält alle Proben der ausgewählten Trainingspatienten
+  ,                                                 # alle Spalten bleiben erhalten
+  drop = FALSE                                      # Ergebnis bleibt eine Tabelle
 ]
 
+# Testdaten erstellen
+test_final <- model_data[
+  !model_data$Patient_ID %in% train_patients_final, # wählt alle übrigen Patienten für das Testset aus
+  ,                                                 # alle Spalten bleiben erhalten
+  drop = FALSE                                      # Ergebnis bleibt eine Tabelle
+]
+
+# Finales logistisches Regressionsmodell trainieren
 fit_final <- glm(
   outcome ~ WP_FATTY_ACID_OMEGAOXIDATION +
     REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES +
-    HALLMARK_P53_PATHWAY,
-  data = train_final,
-  family = binomial
+    HALLMARK_P53_PATHWAY,                  # drei Pathway-Scores werden als Prädiktoren verwendet
+
+  data = train_final,                      # Modell wird mit den finalen Trainingsdaten angepasst
+  family = binomial                        # binomiales Modell für die Klassen Normal und Tumor
 )
 
-# pathway_cols vorab definieren, damit es überall verfügbar ist
+# Namen der verwendeten Pathway-Spalten speichern
 pathway_cols <- c(
-  "WP_FATTY_ACID_OMEGAOXIDATION",
-  "REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES",
-  "HALLMARK_P53_PATHWAY"
+  "WP_FATTY_ACID_OMEGAOXIDATION",                         # erster Modellprädiktor
+  "REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES",  # zweiter Modellprädiktor
+  "HALLMARK_P53_PATHWAY"                                  # dritter Modellprädiktor
 )
 ```
 
@@ -1349,95 +1566,98 @@ pathway_cols <- c(
 To better interpret the model, we inspected the coefficients of the final logistic regression model. These coefficients represent the model weights of the three pathway activity scores. Positive coefficients indicate that higher pathway activity shifts the prediction towards tumor, whereas negative coefficients shift the prediction towards normal.
 
 ```{r}
-class(fit_final)
-summary(fit_final)
-coef(fit_final)
+# Eigenschaften des finalen Regressionsmodells anzeigen
+class(fit_final)      # class() zeigt den Objekttyp des Modells an
+summary(fit_final)    # summary() gibt eine ausführliche Zusammenfassung des Modells aus (Koeffizienten, Standardfehler, p-Werte und Modellgüte)
+coef(fit_final)       # coef() gibt nur die geschätzten Regressionskoeffizienten des Modells aus
 ```
 
 ```{r}
-# Pathway weights from the final logistic regression model
-
-# Koeffizienten aus dem finalen logistischen Regressionsmodell extrahieren.
+# Pathway-Gewichtungen aus dem finalen logistischen Regressionsmodell darstellen
+# Regressionskoeffizienten aus dem Modell extrahieren
 coef_table <- data.frame(
-  Pathway = names(coef(fit_final)),
-  Coefficient = as.numeric(coef(fit_final))
+  Pathway = names(coef(fit_final)),              # names() gibt die Namen der Modellvariablen zurück
+  Coefficient = as.numeric(coef(fit_final))      # coef() gibt die Koeffizienten aus, as.numeric() wandelt sie in Zahlen um
 )
-
-# Intercept entfernen, weil er keine Pathway-Gewichtung ist.
+# Intercept entfernen, da er keinem einzelnen Pathway entspricht
 coef_table <- coef_table[
-  coef_table$Pathway != "(Intercept)",
+  coef_table$Pathway != "(Intercept)",           # behält nur Zeilen, die nicht der Intercept sind
+  ,                                              # alle Spalten bleiben erhalten
+  drop = FALSE                                   # Ergebnis bleibt eine Tabelle
 ]
-
-# Technische Pathway-Namen in lesbare Namen umwandeln.
+# Technische Pathway-Namen durch lesbare Namen ersetzen
 coef_table$Pathway <- factor(
-  coef_table$Pathway,
-  levels = pathway_cols,
-  labels = c(
+  coef_table$Pathway,                            # vorhandene Pathway-Namen
+  levels = pathway_cols,                         # legt die Reihenfolge der technischen Namen fest
+  labels = c(                                    # ersetzt sie durch verständliche Beschriftungen
     "Fatty acid omega oxidation",
     "Amino acid metabolism",
     "P53 pathway"
   )
 )
-
-# Farben passend zur Richtung der Koeffizienten:
-# positiv = tumor-foerdernd
-# negativ = normal-foerdernd
+# Richtung des Effekts anhand des Vorzeichens bestimmen
 coef_table$Direction <- ifelse(
-  coef_table$Coefficient > 0,
-  "Toward tumor",
-  "Toward normal"
+  coef_table$Coefficient > 0,                    # prüft, ob der Koeffizient positiv ist
+  "Toward tumor",                                # positiver Koeffizient erhöht die Tumorwahrscheinlichkeit
+  "Toward normal"                                # negativer Koeffizient senkt die Tumorwahrscheinlichkeit
 )
 
-# Zahlen fuer die Beschriftung runden
-coef_table$Label <- round(coef_table$Coefficient, 2)
 
-# Plot
-ggplot(coef_table, aes(x = Pathway, y = Coefficient, fill = Direction)) +
-  
-  # Balken
-  geom_col(width = 0.65) +
-  
-  # Nulllinie
-  geom_hline(yintercept = 0, linetype = "dashed") +
-  
-  # Koeffizientenwerte direkt auf den Balken schreiben
+# Koeffizienten für die Beschriftung auf zwei Dezimalstellen runden
+coef_table$Label <- round(
+  coef_table$Coefficient,                        # ursprüngliche Koeffizienten
+  2                                              # auf zwei Nachkommastellen runden
+)
+# Balkendiagramm der Pathway-Koeffizienten erstellen
+ggplot(
+  coef_table,                                    # Tabelle mit Pathway-Namen und Koeffizienten
+  aes(
+    x = Pathway,                                 # Pathways auf der X-Achse
+    y = Coefficient,                             # Höhe der Balken entspricht dem Koeffizienten
+    fill = Direction                             # Balkenfarbe richtet sich nach der Effektrichtung
+  )
+) +
+  geom_col(
+    width = 0.65                                 # Breite der Balken
+  ) +
+  geom_hline(
+    yintercept = 0,                              # Referenzlinie bei einem Koeffizienten von 0
+    linetype = "dashed"                          # gestrichelte Linie
+  ) +
   geom_text(
     aes(
-      label = Label,
-      hjust = ifelse(Coefficient > 0, -0.15, 1.15)
+      label = Label,                             # zeigt den gerundeten Koeffizienten am Balken
+      hjust = ifelse(
+        Coefficient > 0,                         # prüft, ob der Balken positiv oder negativ ist
+        -0.15,                                   # positive Werte rechts außerhalb des Balkens
+        1.15                                     # negative Werte links außerhalb des Balkens
+      )
     ),
-    size = 4.2
+    size = 4.2                                   # Schriftgröße der Zahlen
   ) +
-  
-  # horizontaler Plot
-  coord_flip() +
-  
-  # Farben passend zu euren bisherigen Plots
-  scale_fill_manual(
+
+  coord_flip() +  scale_fill_manual(            # tauscht X- und Y-Achse für horizontale Balken
     values = c(
-      "Toward normal" = "#F4A09C",   # rosa / normal
-      "Toward tumor"  = "#4DD0D8"    # türkis / tumor
+      "Toward normal" = "#F4A09C",               # Farbe für negative Koeffizienten
+      "Toward tumor"  = "#4DD0D8"                # Farbe für positive Koeffizienten
     )
   ) +
-  
-  # Achsenbereich etwas erweitern, damit die Zahlen nicht abgeschnitten werden
-  expand_limits(y = c(-8, 7)) +
-  
-  labs(
-    title = "Pathway weights in the logistic regression model",
-    subtitle = "Positive coefficients shift predictions toward tumor;\nnegative coefficients shift predictions toward normal",
-    x = "Pathway",
-    y = "Model coefficient",
-    fill = "Effect direction"
+  expand_limits(
+    y = c(-8, 7)                                 # erweitert den Achsenbereich, damit Beschriftungen sichtbar bleiben
   ) +
-  
-  theme_bw() +
-  theme(
-    plot.title = element_text(face = "bold"),
-    plot.subtitle = element_text(size = 11),
-    axis.text.y = element_text(size = 11),
-    legend.position = "top",
-    plot.margin = margin(10, 30, 10, 10)
+  labs(
+    title = "Pathway weights in the logistic regression model", # Titel des Plots
+    subtitle = "Positive coefficients shift predictions toward tumor;\nnegative coefficients shift predictions toward normal",
+    x = "Pathway",                                # Beschriftung der Pathway-Achse
+    y = "Model coefficient",                      # Beschriftung der Koeffizienten-Achse
+    fill = "Effect direction"                     # Titel der Legende
+  ) +
+  theme_bw() +                                       # verwendet ein weißes Plot-Design mit Rasterlinien
+   theme( plot.title = element_text(face = "bold"),  # Titel fett darstellen
+    plot.subtitle = element_text(size = 11),     # Schriftgröße des Untertitels
+    axis.text.y = element_text(size = 11),       # Schriftgröße der Pathway-Namen
+    legend.position = "top",                     # Legende oberhalb des Plots
+    plot.margin = margin(10, 30, 10, 10)         # äußerer Abstand: oben, rechts, unten, links
   )
 ```
 
@@ -1453,153 +1673,153 @@ The ROC curve visualizes the ability of the logistic regression model to separat
 
 ```{r}
 # Repräsentative ROC-Kurve aus der Monte-Carlo-Analyse auswählen
-# Wir machen hier keine neue Analyseidee, sondern rekonstruieren nur den Split,
-# dessen AUC am nächsten an der Median-AUC aller 100 Iterationen liegt.
-
-library(pROC)
-
-# Median-AUC aus allen 100 Monte-Carlo-Iterationen berechnen
-median_auc <- median(mc_results$AUC)
-
-# Iteration finden, deren AUC am nächsten an dieser Median-AUC liegt
-best_rep <- which.min(abs(mc_results$AUC - median_auc))
-
-# Split dieser Iteration reproduzieren
-# Das funktioniert, weil in der Monte-Carlo-Schleife set.seed(i) benutzt wurde
-set.seed(best_rep)
-
-train_patients_final <- sample(
-  patients,
-  size = round(0.7 * length(patients))
+# Der Split mit der AUC, die am nächsten an der Median-AUC liegt, wird rekonstruiert.
+library(pROC)   # lädt die Funktionen roc(), auc() und ci.auc()
+# Median der AUC-Werte aus allen Monte-Carlo-Iterationen berechnen
+median_auc <- median(
+  mc_results$AUC,                         # AUC-Werte aller 100 Iterationen
+  na.rm = TRUE                            # fehlende Werte werden ignoriert
 )
-
+# Repräsentative Iteration bestimmen
+best_rep <- which.min(
+  abs(mc_results$AUC - median_auc)        # abs() berechnet den Abstand jeder AUC zur Median-AUC
+)                                         # which.min() gibt die Iteration mit dem kleinsten Abstand zurück
+# Train-Test-Split dieser Iteration reproduzieren
+set.seed(best_rep)                         # erzeugt denselben zufälligen Split wie in der Monte-Carlo-Schleife
+train_patients_final <- sample(
+  patients,                               # Liste aller eindeutigen Patienten
+  size = round(0.7 * length(patients))    # wählt etwa 70 % der Patienten für das Training aus
+)
+# Trainingsdaten auswählen
 train_final <- model_data[
-  model_data$Patient_ID %in% train_patients_final,
+  model_data$Patient_ID %in% train_patients_final,  # alle Proben der Trainingspatienten
+  ,                                                 # alle Spalten bleiben erhalten
+  drop = FALSE                                      # Ergebnis bleibt eine Tabelle
 ]
-
+# Testdaten auswählen
 test_final <- model_data[
-  !model_data$Patient_ID %in% train_patients_final,
+  !model_data$Patient_ID %in% train_patients_final, # alle Patienten, die nicht im Training sind
+  ,                                                 # alle Spalten bleiben erhalten
+  drop = FALSE                                      # Ergebnis bleibt eine Tabelle
 ]
-
-# Dasselbe logistische Regressionsmodell erneut für diesen einen Split fitten
-# Das ist nur nötig, damit wir für diesen repräsentativen Split die ROC-Kurve plotten können
+# Dasselbe logistische Regressionsmodell für diesen Split trainieren
 fit_final <- glm(
   outcome ~ WP_FATTY_ACID_OMEGAOXIDATION +
     REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES +
-    HALLMARK_P53_PATHWAY,
-  data = train_final,
-  family = binomial
-)
+    HALLMARK_P53_PATHWAY,                  # verwendete Pathway-Scores
 
-# Tumor-Wahrscheinlichkeiten für die Testdaten berechnen
+  data = train_final,                      # Modell wird mit den Trainingsdaten angepasst
+  family = binomial                        # logistische Regression für zwei Klassen
+)
+# Tumorwahrscheinlichkeiten für die Testproben berechnen
 pred_prob_final <- predict(
-  fit_final,
-  newdata = test_final,
-  type = "response"
+  fit_final,                              # trainiertes logistisches Regressionsmodell
+  newdata = test_final,                   # Testdaten, die nicht zum Training verwendet wurden
+  type = "response"                       # gibt Wahrscheinlichkeiten zwischen 0 und 1 zurück
 )
-
-# ROC-Objekt für diesen repräsentativen Testsplit erstellen
+# ROC-Objekt für den repräsentativen Testsplit erstellen
 roc_final <- roc(
-  test_final$outcome,
-  pred_prob_final,
-  levels = c("Normal", "Tumor"),
-  direction = "<"
+  test_final$outcome,                     # tatsächliche Klassen der Testproben
+  pred_prob_final,                        # vorhergesagte Tumorwahrscheinlichkeiten
+  levels = c("Normal", "Tumor"),          # Normal = negative, Tumor = positive Klasse
+  direction = "<"                         # höhere Wahrscheinlichkeit entspricht eher der Tumorklasse
 )
-
-# AUC dieser repräsentativen ROC-Kurve anzeigen
-auc(roc_final)
-
-# DeLong-Konfidenzintervall für diese einzelne ROC-Kurve
-# Wichtig: Das ist nicht das Hauptintervall der Monte-Carlo-Analyse
-ci.auc(roc_final)
+# AUC der repräsentativen ROC-Kurve ausgeben
+auc(roc_final)                            # berechnet die Fläche unter der ROC-Kurve
+# 95%-Konfidenzintervall der AUC berechnen
+ci.auc(roc_final)                         # berechnet das DeLong-Konfidenzintervall für diese einzelne ROC-Kurve
 ```
 
 ```{r}
-# ROC-Kurve der repräsentativen Iteration plotten
+# ROC-Kurve der repräsentativen Monte-Carlo-Iteration darstellen
 plot(
-  roc_final,
-  main = paste0(
+  roc_final,                                    # ROC-Objekt der ausgewählten repräsentativen Iteration
+
+  main = paste0(                                # paste0() verbindet Text und berechneten AUC-Wert
     "ROC Curve (AUC = ",
-    round(auc(roc_final), 3),
+    round(auc(roc_final), 3),                   # auc() berechnet die AUC, round() rundet auf drei Stellen
     ")"
   ),
-  col = "steelblue",
-  lwd = 2
+  col = "steelblue",                            # Farbe der ROC-Kurve
+  lwd = 2                                       # Dicke der ROC-Linie
 )
-
-# Empirisches Intervall aus allen 100 Monte-Carlo-Iterationen berechnen
-auc_ci_low <- quantile(mc_results$AUC, 0.025)
-auc_ci_high <- quantile(mc_results$AUC, 0.975)
-
+# Empirisches 95%-Intervall aus den AUC-Werten aller 100 Iterationen berechnen
+auc_ci_low <- quantile(
+  mc_results$AUC,                               # AUC-Werte aller Monte-Carlo-Iterationen
+  0.025,                                        # untere Grenze: 2,5%-Quantil
+  na.rm = TRUE                                  # fehlende Werte werden ignoriert
+)
+auc_ci_high <- quantile(
+  mc_results$AUC,                               # AUC-Werte aller Monte-Carlo-Iterationen
+  0.975,                                        # obere Grenze: 97,5%-Quantil
+  na.rm = TRUE                                  # fehlende Werte werden ignoriert
+)
 # Legende mit Median-AUC und empirischem 95%-Intervall einfügen
 legend(
-  "bottomright",
-  legend = paste0(
+  "bottomright",                                # Position der Legende unten rechts
+  legend = paste0(                              # erstellt den Text der Legende
     "Median AUC (100 iterations) = ",
-    round(median_auc, 3),
-    "\n95% interval: [",
-    round(auc_ci_low, 3),
+    round(median_auc, 3),                       # Median-AUC auf drei Stellen runden
+    "\n95% interval: [",                        # \n erzeugt einen Zeilenumbruch
+    round(auc_ci_low, 3),                       # untere Grenze des Intervalls
     " - ",
-    round(auc_ci_high, 3),
+    round(auc_ci_high, 3),                      # obere Grenze des Intervalls
     "]"
   ),
-  bty = "n",
-  cex = 0.9
+  bty = "n",                                    # entfernt den Rahmen der Legende
+  cex = 0.9                                     # verkleinert die Schriftgröße leicht
 )
 ```
+
 #### Summary of Monte Carlo performance
 
 While the ROC curve shows one representative split, the overall model performance was summarized across all 100 Monte Carlo iterations. This allows us to assess not only the typical performance, but also how much the performance varied depending on the random patient-level train-test split.
 
 ```{r}
-# ------------------------------------------------------------
-# Zusammenfassung der Modellleistung ueber alle 100 Iterationen
-# ------------------------------------------------------------
-
-# Die Spalte "rep" enthaelt nur die Nummer der Iteration
-# Fuer die Zusammenfassung interessieren uns nur die Performance-Metriken
+# Modellleistung über alle 100 Monte-Carlo-Iterationen zusammenfassen
+# Nur die Performance-Metriken auswählen
 performance_metrics <- mc_results[, c(
-  "AUC",
-  "Accuracy",
-  "Sensitivity",
-  "Specificity"
+  "AUC",                                      # Trennleistung des Modells
+  "Accuracy",                                 # Anteil aller korrekt klassifizierten Proben
+  "Sensitivity",                              # Anteil korrekt erkannter Tumorproben
+  "Specificity"                               # Anteil korrekt erkannter Normalproben
 )]
-
-# Klassische R-Zusammenfassung:
-# Minimum, 1. Quartil, Median, Mittelwert, 3. Quartil und Maximum
-summary(performance_metrics)
-
-# Median und empirisches 95%-Intervall berechnen
-# Das Intervall basiert auf den 2.5%- und 97.5%-Quantilen
-# und beschreibt die Streuung der Ergebnisse ueber die 100 Splits
+# Klassische statistische Zusammenfassung ausgeben
+summary(performance_metrics)                  # zeigt Minimum, Quartile, Median, Mittelwert und Maximum
+# Median und empirisches 95%-Intervall für jede Metrik berechnen
 performance_summary <- apply(
-  performance_metrics,
-  2,
-  function(x) {
+  performance_metrics,                       # Tabelle mit den vier Performance-Metriken
+  2,                                         # apply() wird spaltenweise ausgeführt
+  function(x) {                              # x enthält nacheinander die Werte einer Metrik
     c(
-      Median = round(median(x), 3),
-      CI_low = round(quantile(x, 0.025), 3),
-      CI_high = round(quantile(x, 0.975), 3)
+      Median = round(
+        median(x, na.rm = TRUE),             # berechnet den Median und ignoriert fehlende Werte
+        3                                    # rundet auf drei Nachkommastellen
+      ),
+
+      CI_low = round(
+        quantile(x, 0.025, na.rm = TRUE),    # berechnet das 2,5%-Quantil als untere Grenze
+        3
+      ),
+
+      CI_high = round(
+        quantile(x, 0.975, na.rm = TRUE),    # berechnet das 97,5%-Quantil als obere Grenze
+        3
+      )
     )
   }
 )
 
-# Zusammenfassung anzeigen
-performance_summary
+# Berechnete Zusammenfassung anzeigen
+performance_summary                           # zeigt Median und empirisches 95%-Intervall jeder Metrik
 ```
 Across the 100 patient-level Monte Carlo iterations, the logistic regression model showed strong and stable classification performance. The median AUC was 0.951, with an empirical 95% interval from 0.889 to 0.994. Median accuracy was 0.889, meaning that approximately 89% of test samples were correctly classified in a typical split. Median sensitivity and specificity were both 0.889, indicating that tumor and normal samples were classified with similar performance. Overall, these results suggest that the selected pathway activity scores contain strong information for separating THCA tumor and normal samples.
 
 ### Error analysis across Monte Carlo iterations
 After evaluating the overall model performance, we investigated which samples were repeatedly misclassified across the 100 Monte Carlo iterations. This analysis helps to distinguish occasional classification errors from samples that were systematically difficult to classify. For each sample, we counted how often it appeared in a test set and how often it was incorrectly classified. The resulting misclassification rate describes the proportion of test occurrences in which the sample was assigned to the wrong class.
-```{r}
-
-```
 
 ```{r}
-# ------------------------------------------------------------
 # Fehlklassifikationen ueber alle Monte-Carlo-Iterationen analysieren
-# ------------------------------------------------------------
-
 # Fuer jedes Sample zusammenfassen:
 # 1. Wie oft war das Sample im Testset?
 # 2. Wie oft wurde es falsch klassifiziert?
@@ -1665,10 +1885,7 @@ misclassified_with_pathways
 To visualize which samples were most frequently misclassified, we plotted the misclassification rate for all samples with at least one incorrect prediction. The color indicates the true class of each sample.
 
 ```{r}
-# ------------------------------------------------------------
 # Fehlklassifikationsrate pro Sample visualisieren
-# ------------------------------------------------------------
-
 library(ggplot2)
 
 ggplot(
@@ -1770,11 +1987,7 @@ class_summary_median
 Mean and median pathway activities were calculated for all normal and tumor samples to provide a reference for interpreting the misclassified normal samples. This helps determine whether repeatedly misclassified normal samples are shifted toward the tumor distribution in one or more model pathways.
 
 ```{r}
-
-# ------------------------------------------------------------
 # Pathway profiles of frequently misclassified normal samples
-# ------------------------------------------------------------
-
 # Plot-Datensatz erstellen
 plot_data <- model_data[, c("outcome", pathway_cols)]
 plot_data$Sample_ID <- rownames(model_data)
@@ -2171,10 +2384,7 @@ ggplot(plot_long, aes(x = outcome, y = Pathway_score, fill = outcome)) +
 Because fatty acid omega oxidation showed the clearest separation between normal and tumor samples and appeared relevant for the misclassified samples, we tested how model performance changed when this pathway was removed from the logistic regression model.
 
 ```{r}
-# ------------------------------------------------------------
 # Modellvergleich: ohne Fatty-acid-omega-oxidation
-# ------------------------------------------------------------
-
 # Ziel:
 # Wir testen, wie stark sich die Modellleistung verschlechtert,
 # wenn der Pathway WP_FATTY_ACID_OMEGAOXIDATION entfernt wird.
@@ -2297,10 +2507,7 @@ no_fatty_summary <- apply(
 no_fatty_summary
 ```
 ```{r}
-# ------------------------------------------------------------
 # Vollmodell und reduziertes Modell vergleichen
-# ------------------------------------------------------------
-
 # Zusammenfassung des Vollmodells
 full_model_summary <- apply(
   mc_results[, -1],
@@ -2325,9 +2532,7 @@ model_comparison
 ```
 Removing fatty acid omega oxidation clearly reduced model performance. The median AUC decreased from 0.951 in the full model to 0.802 in the reduced model. Median accuracy decreased from 0.889 to 0.750, and median sensitivity decreased from 0.889 to 0.722. This indicates that more tumor samples were misclassified as normal when fatty acid omega oxidation was excluded. Therefore, fatty acid omega oxidation contributed strongly to the separation between tumor and normal samples in the full model. This reduced model was not intended to replace the full model, but to test how much the classification performance depended on fatty acid omega oxidation.
 
-
 ##### Metadata analysis of repeatedly misclassified normal samples
-
 After identifying the repeatedly misclassified samples, we focused on the normal samples that were often predicted as tumor. These false-positive samples are important because they show where the logistic regression model has systematic difficulties.
 
 Among these samples, TCGA-BJ-A28W-11 was the most prominent false-positive case. This normal sample was tested 33 times and was misclassified in all 33 Monte Carlo iterations, resulting in a misclassification rate of 1.000. Therefore, it was always predicted as tumor when it appeared in the test set.
@@ -2660,131 +2865,177 @@ False-negative cases are particularly relevant because they represent tumor samp
 To better understand why these samples were repeatedly misclassified, we performed a gene set enrichment analysis (GSEA) directly comparing the misclassified normal samples (true normal, predicted as tumor) to the misclassified tumor samples (true tumor, predicted as normal). For each gene, we calculated the median expression difference between the two error groups and used this ranking as input for fgsea(), following the same procedure as in the original tumor-vs-normal GSEA above. This analysis is purely exploratory and intended to characterize the biological profile of the model's errors, rather than to derive new predictors for the classification model. Given the small number of samples in each group (n = 4–6), the results should be interpreted with caution and not as a robust, generalizable finding.
 
 ```{r}
-# GSEA: Misklassifizierte Normalproben vs. misklassifizierte Tumorproben
-# Ziel: NICHT ein neues Feature fürs Modell finden, sondern verstehen, welche biologischen Pathways die beiden "Fehlerrichtungen" unterscheiden. Diese Analyse dient ausschließlich der Interpretation der bestehenden Modellfehler (vgl. Diskussion oben zu Overfitting/Data Leakage).
+# GSEA zur biologischen Interpretation der beiden Fehlklassifikationsrichtungen
+# Verglichen werden häufig falsch klassifizierte Normal- und Tumorproben
+library(fgsea)   # lädt das Paket für die Gene Set Enrichment Analysis
 
-library(fgsea)
-
-# Wir verwenden die beiden Tabellen, die wir oben mit der Schwelle misclass_rate >= 0.5 erstellt haben:
-# - strong_misclassified_normals: echte Normalproben, die in mind. 50% der  Monte-Carlo-Iterationen faelschlich als Tumor klassifiziert wurden
-# - strong_misclassified_tumors: echte Tumorproben, die in mind. 50% der Monte-Carlo-Iterationen faelschlich als Normal klassifiziert wurden
+# Sample-IDs der häufig falsch klassifizierten Normalproben übernehmen
+# $Sample_ID greift auf die Spalte mit den Sample-IDs zu
 misclassified_normals_ids <- strong_misclassified_normals$Sample_ID
-misclassified_tumors_ids  <- strong_misclassified_tumors$Sample_ID
 
-# Aus der vollstaendigen Expressionsmatrix (Gene x alle Samples)  nur die Spalten der beiden Fehlergruppen herausfiltern.
-# Dadurch enthaelt expr_misclass nur noch die Gene-Expressionswerte der ausgewaehlten misklassifizierten Normal- und Tumorproben.
-expr_misclass <- expr_pathway[, c(misclassified_normals_ids, misclassified_tumors_ids)]
-
-# Gruppenzuordnung (Labels) fuer jede Spalte in expr_misclass erstellen.
-# Die Reihenfolge muss exakt der Reihenfolge der Spalten in expr_misclass  entsprechen: zuerst alle Normal_misclassified-Samples, dann alle Tumor_misclassified-Samples.
+# Sample-IDs der häufig falsch klassifizierten Tumorproben übernehmen
+misclassified_tumors_ids <- strong_misclassified_tumors$Sample_ID
+# Diese Tumorproben wurden in mindestens 50 % der Iterationen als Normal klassifiziert
+# Expressionsmatrix auf die beiden Fehlklassifikationsgruppen beschränken
+expr_misclass <- expr_pathway[
+  ,                                                        # alle Gene beziehungsweise Zeilen behalten
+  c(
+    misclassified_normals_ids,                             # zuerst die falsch klassifizierten Normalproben
+    misclassified_tumors_ids                               # danach die falsch klassifizierten Tumorproben
+  ),
+  drop = FALSE                                             # Ergebnis bleibt eine Matrix
+]
+# Gruppenzuordnung für die ausgewählten Samples erstellen
 error_group <- c(
-  rep("Normal_misclassified", length(misclassified_normals_ids)),
-  rep("Tumor_misclassified",  length(misclassified_tumors_ids))
+  rep(
+    "Normal_misclassified",                                # Gruppenname
+    length(misclassified_normals_ids)                      # rep() wiederholt ihn für jede Normalprobe
+  ),
+
+  rep(
+    "Tumor_misclassified",                                 # Gruppenname
+    length(misclassified_tumors_ids)                       # Wiederholung für jede Tumorprobe
+  )
 )
+
+# Die Reihenfolge von error_group entspricht exakt der Spaltenreihenfolge
+# in expr_misclass: zuerst Normalproben, danach Tumorproben.
 ```
 
 #### Wilcoxon-Test pro Gen: Normal_misclassified vs. Tumor_misclassified
 For each individual gene, we test whether its expression differs between the two error groups. The result forms the basis for the ranking that is subsequently used as input for the GSEA.
 
 ```{r}
-# Wilcoxon-Test pro Gen: Normal_misclassified vs. Tumor_misclassified
-# Leere Ergebnistabelle anlegen: eine Zeile pro Gen, mit Platz fuer die Median-Differenz und den p-Wert aus dem Wilcoxon-Test
+# Wilcoxon-Test für jedes Gen zwischen den beiden Fehlklassifikationsgruppen durchführen
+# Leere Ergebnistabelle erstellen
 gene_results_error <- data.frame(
-  Gene              = rownames(expr_misclass),
-  median_difference = NA,
-  p_value           = NA
+  Gene = rownames(expr_misclass),             # übernimmt die Gennamen aus den Zeilennamen der Expressionsmatrix
+  median_difference = NA,                     # Platzhalter für die Median-Differenz
+  p_value = NA                                # Platzhalter für den p-Wert
 )
-
-# Schleife ueber alle Gene (Zeilen der Expressionsmatrix)
-for (i in 1:nrow(expr_misclass)) {
-
-  # Expressionswerte des aktuellen Gens in den misklassifizierten Tumorproben extrahieren
-  tumor_mis_values  <- as.numeric(expr_misclass[i, error_group == "Tumor_misclassified"])
-
-  # Expressionswerte des aktuellen Gens in den misklassifizierten Normalproben extrahieren
-  normal_mis_values <- as.numeric(expr_misclass[i, error_group == "Normal_misclassified"])
-
-  # Wilcoxon-Rangsummentest durchfuehren, um zu pruefen, ob sich die  Expression des Gens zwischen den beiden Fehlergruppen unterscheidet
-  # exact = FALSE vermeidet Warnungen bei Bindungen (Ties) in den Raengen
-  wt <- wilcox.test(tumor_mis_values, normal_mis_values, exact = FALSE)
-
-  # Median-Differenz berechnen (Tumor_misclassified - Normal_misclassified)
-  # Positive Werte: höher in den falsch klassifizierten Tumorproben
-  # Negative Werte: höher in den falsch klassifizierten Normalproben
-  gene_results_error$median_difference[i] <- median(tumor_mis_values) - median(normal_mis_values)
-
-  # p-Wert des Tests fuer dieses Gen in der Ergebnistabelle speichern
-  gene_results_error$p_value[i] <- wt$p.value
+# Schleife über alle Gene starten
+for (i in 1:nrow(expr_misclass)) {            # nrow() gibt die Anzahl der Gene beziehungsweise Zeilen zurück
+  # Expressionswerte des aktuellen Gens in den falsch klassifizierten Tumorproben auswählen
+  tumor_mis_values <- as.numeric(
+    expr_misclass[
+      i,                                      # aktuelles Gen
+      error_group == "Tumor_misclassified"    # nur falsch klassifizierte Tumorproben auswählen
+    ]
+  )
+  # Expressionswerte des aktuellen Gens in den falsch klassifizierten Normalproben auswählen
+  normal_mis_values <- as.numeric(
+    expr_misclass[
+      i,                                      # aktuelles Gen
+      error_group == "Normal_misclassified"   # nur falsch klassifizierte Normalproben auswählen
+    ]
+  )
+  # Wilcoxon-Rangsummentest zwischen den beiden Gruppen durchführen
+  wt <- wilcox.test(
+    tumor_mis_values,                         # Expressionswerte der falsch klassifizierten Tumorproben
+    normal_mis_values,                        # Expressionswerte der falsch klassifizierten Normalproben
+    exact = FALSE                             # verwendet eine approximative Berechnung und vermeidet Warnungen bei gleichen Werten
+  )
+  # Median-Differenz berechnen und speichern
+  gene_results_error$median_difference[i] <-
+    median(tumor_mis_values, na.rm = TRUE) -  # Median der falsch klassifizierten Tumorproben
+    median(normal_mis_values, na.rm = TRUE)   # Median der falsch klassifizierten Normalproben
+  # p-Wert des aktuellen Gens speichern
+  gene_results_error$p_value[i] <- wt$p.value # $p.value greift auf den p-Wert des Wilcoxon-Tests zu
 }
-
-# Erste Zeilen der Ergebnistabelle zur Qualitaetskontrolle ausgeben
-head(gene_results_error)
+# Erste sechs Zeilen der Ergebnistabelle anzeigen
+head(gene_results_error)                     # head() dient zur schnellen Qualitätskontrolle
 ```
 The table shows the per-gene Wilcoxon test results for the first six genes (in the order they appear in the expression matrix, not ranked by significance). For each gene, median_difference reflects the difference in median expression between the misclassified tumor samples and the misclassified normal samples (Tumor_misclassified − Normal_misclassified). Most of these genes (RAB4B, TIGAR, RPL23A, ZNF708, PHEX) show negative median differences, indicating higher expression in the misclassified normal samples, while MOGAT2 shows a positive difference, indicating higher expression in the misclassified tumor samples. None of these six genes reach statistical significance individually (all p-values > 0.03, several close to 1), which is expected given the small sample size per group; this is exactly why GSEA, which aggregates signal across many genes within a pathway, is more appropriate here than relying on individual gene-level significance.
 
 #### Ranking fuer die GSEA erstellen
 ```{r}
-# fgsea() braucht einen benannten, absteigend sortierten Vektor:
-# Name = Gen, Wert = Median-Differenz (Mass fuer die Effektrichtung/-staerke)
+# Ranking-Vektor für fgsea() vorbereiten
+# Name = Gen, Wert = Median-Differenz zwischen den beiden Fehlklassifikationsgruppen
+ranking_error <- gene_results_error$median_difference   # übernimmt die Median-Differenzen als Ranking-Werte
+names(ranking_error) <- gene_results_error$Gene         # weist jedem Wert den zugehörigen Gennamen zu
+# Zufallszahlengenerator festlegen
+set.seed(123)                                           # sorgt dafür, dass das minimale Rauschen reproduzierbar bleibt
 
-# Ranking-Vektor aus der Median-Differenz erstellen, Gennamen als Labels setzen
-ranking_error <- gene_results_error$median_difference
-names(ranking_error) <- gene_results_error$Gene
-
-# Zufallszahlen-Generator fixieren, damit die folgenden Zufallswerte reproduzierbar sind (wichtig fuer Nachvollziehbarkeit der Ergebnisse)
-set.seed(123)
-
-# Minimales Rauschen hinzufuegen, um identische Rangwerte (Ties) aufzuloesen.
-# GSEA benoetigt eine eindeutige Sortierung ohne Bindungen, sonst gibt fgsea() Warnungen oder instabile Ergebnisse
-ranking_error <- ranking_error + rnorm(length(ranking_error), mean = 0, sd = 1e-10)
-
-# Fehlende und nicht-finite Werte entfernen (NA, Inf, -Inf), da diese in der GSEA nicht verarbeitet werden koennen
-ranking_error <- ranking_error[!is.na(ranking_error) & is.finite(ranking_error)]
-
-# Ranking absteigend sortieren: oben Gene mit hoeherer Expression in  Tumor_misclassified, unten Gene mit hoeherer Expression in Normal_misclassified
-ranking_error <- sort(ranking_error, decreasing = TRUE)
-
-# Erste 10 Gene des Rankings zur Qualitaetskontrolle ausgeben
-head(ranking_error, 10)
+# Minimales Rauschen hinzufügen, um identische Ranking-Werte aufzulösen
+ranking_error <- ranking_error + rnorm(
+  length(ranking_error),                               # erzeugt für jedes Gen einen kleinen Zufallswert
+  mean = 0,                                            # Mittelwert der Zufallswerte ist 0
+  sd = 1e-10                                           # extrem kleine Streuung, die das Ranking praktisch nicht verändert
+)
+# Fehlende und unendliche Werte entfernen
+ranking_error <- ranking_error[
+  !is.na(ranking_error) &                              # entfernt fehlende Werte
+  is.finite(ranking_error)                             # entfernt Inf und -Inf
+]
+# Ranking absteigend sortieren
+ranking_error <- sort(
+  ranking_error,
+  decreasing = TRUE                                    # höchste Werte stehen oben, niedrigste Werte unten
+)
+# Erste zehn Gene zur Kontrolle anzeigen
+head(
+  ranking_error,
+  10                                                   # gibt die ersten zehn Einträge des Rankings aus
+)
 ```
 The ranking is dominated at the top by genes with strongly positive median differences, indicating much higher expression in the misclassified tumor samples compared to the misclassified normal samples (e.g., APOA2, CDSN, PLA2G12B, COX8C). Several genes share an identical value (5.3576), which likely reflects genes with very low or zero expression in most samples but a single non-zero value driving the median difference — a common pattern when only 6-7 samples are compared per group. This top-of-ranking gene list is the input that subsequently drives the GSEA enrichment results.
 
 
 #### GSEA
 ```{r}
-# fgsea() prueft fuer jeden Pathway, ob die zugehoerigen Gene systematisch am oberen oder unteren Ende des Rankings (ranking_error) konzentriert sind.
-# Dabei berechnet fgsea() automatisch sowohl den rohen p-Wert (pval) als auch den FDR-korrigierten p-Wert (padj, Benjamini-Hochberg-Korrektur ueber alle getesteten Pathways). Fuer die Interpretation verwenden wir ausschliesslich padj, um Probleme durch Mehrfachtestung zu vermeiden.
+# GSEA für den Vergleich der beiden Fehlklassifikationsgruppen durchführen
+# fgsea() prüft, ob die Gene eines Pathways überwiegend oben oder unten im Ranking liegen
 fgsea_results_error <- fgsea(
-  pathways = pathway_list_filtered,  # gefilterte Pathway-Genesets
-  stats    = ranking_error,          # absteigend sortiertes Ranking (Median-Differenz)
-  minSize  = 5,                      # Pathways mit weniger als 5 Genen werden ausgeschlossen  -> zu kleine Pathways liefern instabile Ergebnisse
-  maxSize  = 500                     # Pathways mit mehr als 500 Genen werden ausgeschlossen  -> zu grosse Pathways sind biologisch schwer interpretierbar
+  pathways = pathway_list_filtered,   # Liste der gefilterten Pathways mit den zugehörigen Genen
+  stats = ranking_error,              # benannter und absteigend sortierter Ranking-Vektor
+  minSize = 5,                        # Pathways mit weniger als 5 vorhandenen Genen ausschließen
+  maxSize = 500,                      # Pathways mit mehr als 500 vorhandenen Genen ausschließen
+  nPermSimple = 10000                 # Anzahl einfacher Permutationen zur genaueren p-Wert-Berechnung
 )
-nPermSimple = 10000
-# Ergebnisse nach FDR-korrigiertem p-Wert (padj) aufsteigend sortieren,
-# damit die statistisch signifikantesten Pathways oben stehen
-fgsea_results_error <- fgsea_results_error[order(fgsea_results_error$padj)]
-
-# Filter
-sig_gsea_error <- fgsea_results_error[
-  !is.na(fgsea_results_error$padj) &
-  fgsea_results_error$padj < 0.05,
+# Ergebnisse nach dem FDR-korrigierten p-Wert sortieren
+fgsea_results_error <- fgsea_results_error[
+  order(fgsea_results_error$padj),     # order() sortiert vom kleinsten zum größten padj-Wert
+  ,                                    # alle Spalten bleiben erhalten
+  drop = FALSE                         # Ergebnis bleibt eine Tabelle
 ]
-
-#visualisation
-par(mar = c(5, 22, 4, 2))
-gsea_plot_error <- sig_gsea_error[order(sig_gsea_error$NES), ]
-bar_colors_error <- ifelse(gsea_plot_error$NES > 0, "#841E14", "#467F81")
-
+# Signifikante Pathways auswählen
+sig_gsea_error <- fgsea_results_error[
+  !is.na(fgsea_results_error$padj) &   # entfernt Pathways ohne berechneten padj-Wert
+  fgsea_results_error$padj < 0.05,     # behält nur Pathways mit padj kleiner als 0,05
+  ,                                    # alle Spalten bleiben erhalten
+  drop = FALSE                         # Ergebnis bleibt eine Tabelle
+]
+# Linken Rand vergrößern, damit lange Pathway-Namen lesbar sind
+par(
+  mar = c(5, 22, 4, 2)                 # Reihenfolge: unten, links, oben, rechts
+)
+# Signifikante Pathways nach dem NES sortieren
+gsea_plot_error <- sig_gsea_error[
+  order(sig_gsea_error$NES),            # sortiert vom negativsten zum positivsten NES
+  ,
+  drop = FALSE
+]
+# Farben abhängig von der Anreicherungsrichtung festlegen
+bar_colors_error <- ifelse(
+  gsea_plot_error$NES > 0,              # prüft, ob der NES positiv ist
+  "#841E14",                            # positiv: angereichert in Tumor_misclassified
+  "#467F81"                             # negativ: angereichert in Normal_misclassified
+)
+# Horizontalen Balkenplot der signifikanten Pathways erstellen
 barplot(
-  gsea_plot_error$NES,
-  names.arg = gsea_plot_error$pathway,
-  horiz     = TRUE,
-  las       = 1,
-  cex.names = 0.6,
-  col       = bar_colors_error,
-  main      = "Significant GSEA Pathways:\nMisclassified Normal vs. Tumor",
-  xlab      = "Normalized Enrichment Score (NES)"
+  gsea_plot_error$NES,                  # Balkenlänge entspricht dem NES
+  names.arg = gsea_plot_error$pathway,  # Pathway-Namen als Beschriftung
+  horiz = TRUE,                         # horizontale Balken
+  las = 1,                              # Pathway-Namen horizontal ausrichten
+  cex.names = 0.6,                      # Schriftgröße der Pathway-Namen
+  col = bar_colors_error,               # Farben entsprechend der NES-Richtung
+  main = "Significant GSEA Pathways:\nMisclassified Normal vs. Tumor",
+  xlab = "Normalized Enrichment Score (NES)"
+)
+# Referenzlinie bei NES = 0 einfügen
+abline(
+  v = 0,                                # trennt positive und negative Anreicherung
+  lty = 2                               # gestrichelte Linie
 )
 ```
 The GSEA analysis revealed distinct pathway enrichment patterns between the two misclassified groups. Most significant pathways showed negative normalized enrichment scores (NES), indicating higher activity in the misclassified normal samples. These pathways were mainly related to inflammatory and immune signaling (HALLMARK_INFLAMMATORY_RESPONSE, WP_CYTOKINECYTOKINE_RECEPTOR_INTERACTION, Inflam_AACR, Inflam_PRO), proliferation (Prol_JAK_STAT, Prol_RAS, Prol_ERK, HALLMARK_KRAS_SIGNALING_DN), and T-cell activation. This suggests that the misclassified normal samples exhibit a more tumor-like molecular profile, which may contribute to their classification as tumors.
@@ -2805,4 +3056,9 @@ We therefore analyzed false-positive normal samples and false-negative tumor sam
 
 In conclusion, the logistic regression model is a useful simple classifier, but it cannot reliably classify all samples. 
 
-
+# Methodological references
+* Monte Carlo Cross-Validation: Shan G. (2022) – justification for using repeated random train–test splits to obtain robust performance estimates with a binary outcome and limited sample size.
+* 70/30 Train–Test Split: Allgaier J., & Pryss R. (2024) – guidance on selecting an appropriate train–test split for cross-validation.
+* Logistic Regression: Hosmer D. W., Jr., Lemeshow S., & Sturdivant R. X. (2013) – statistical foundation for logistic regression.
+* ROC Curve and AUC: Fawcett T. (2006) – methodology for evaluating classification performance using ROC analysis and AUC.
+* Patient-Level Split / Data Leakage: Kapoor S., & Narayanan A. (2023) – recommendation to perform train–test splitting at the patient level to avoid data leakage and overly optimistic performance estimates.
