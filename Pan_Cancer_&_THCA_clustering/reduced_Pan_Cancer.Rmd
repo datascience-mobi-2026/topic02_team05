@@ -3,6 +3,11 @@ title: "Pan Cancer Analysis"
 output:
   html_document:
     number_sections: true
+    toc: true
+    toc_float:
+      collapsed: false    
+      smooth_scroll: true 
+    toc_depth: 4          
     code_folding: hide
 ---
 
@@ -34,25 +39,6 @@ tcga_annot <- readRDS("Data Cleaning/tcga_annot_clean_final.rds")
 
 tumor_types <- as.factor(tcga_annot$cancer_type_abbreviation)
 ```
-
-```{r, eval=FALSE}
-# DELETE LATER
-# Set working directory to the project folder
-setwd("C:/Users/joych/OneDrive/文档/Cancer Hallmarks/topic02_team05")
-
-# Load cleaned TCGA sample annotation data
-tcga_annot <- readRDS("Data Cleaning/tcga_annot_clean_final.rds")
-
-# Load gene set list for pathway activity calculation
-geneset_list <- readRDS("Genesets/genesets_final.rds")
-
-# Load pre-computed pan-cancer pathway scores
-pathway_scores <- readRDS("Pan_Cancer_&_THCA_clustering/tcga_exp_pathway_scores.rds")
-
-# Extract cancer type abbreviations as a factor for downstream grouping
-tumor_types <- as.factor(tcga_annot$cancer_type_abbreviation)
-```
-
 
 ```{r}
 # Load color scheme
@@ -122,7 +108,7 @@ tumor_colors <- setNames(
 
 ## Pan-Cancer Analysis
 
-In this part, it was analyzed how hallmark and metabolic pathway activity profiles differ across cancer types.
+In this part, hallmark and metabolic pathway activity profiles across cancer types were analyzed.
 
 ### Preparing the Dataset
 #### Z-Score
@@ -193,7 +179,7 @@ head(pathway_scores[, 1:5])
 #saveRDS(pathway_scores, file = "tcga_exp_pathway_scores.rds")
 ```
 
-### Exploratory analysis
+### Exploratory Analysis
 
 Before specific pathways were examined, the global structure of the data was visualized using UMAP as well as several clustering methods such as hierarchical clustering, k-means, and Leiden clustering.
 
@@ -201,7 +187,7 @@ Before specific pathways were examined, the global structure of the data was vis
 
 First, UMAP was applied as an unsupervised dimensionality reduction method to investigate whether pathway activity profiles form distinct cancer-type–specific structures.
 
-```{r fig.width=6, fig.height=4, dpi=300}
+```{r fig.width=10, fig.height=6, dpi=300}
 # create UMAP object
 set.seed(123)
 um <- umap(pathway_scores)
@@ -243,7 +229,7 @@ par(xpd = TRUE)
 
 # legend
 legend("topright",
-       inset = c(-0.5, 0),
+       inset = c(-0.2, 0),
        legend = levels(tumor_types),
        col = 1:length(levels(tumor_types)),
        pch = 16,
@@ -383,38 +369,26 @@ As expected, the first principal component accounted for the largest proportion 
 
 Added after THCA analysis: Lastly, PC1 is analyzed to see if it aligns with the overall pathway activity axis identified later in the THCA analysis. 
 
-```{r}
-# Compute overall pathway activity magnitude per sample
-# as the mean absolute pathway score across all pathways
-pathway_magnitude <- rowMeans(abs(pathway_scores))
+```{r fig.width=10, fig.height=6}
+# Compute the signed mean pathway activity per sample across all pathways
+# (unlike absolute/mean-absolute activity, this preserves direction and
+# allows a direct linear comparison against PC1)
+overall_activity_signed <- rowMeans(pathway_scores, na.rm = TRUE)
 
-# Compute Pearson correlation between PC1 scores and pathway magnitude
-cor_pc1_magnitude <- cor(
-  pca$x[, 1],
-  pathway_magnitude,
-  method = "pearson"
-)
-cor_pc1_magnitude
+# Test whether PC1 correlates with this signed overall activity measure
+cor.test(pca$x[,1], overall_activity_signed)
 
-# Visualize the relationship between PC1 and pathway magnitude
-plot(
-  pca$x[, 1],
-  pathway_magnitude,
-  pch = 16,
-  cex = 0.5,
-  col = adjustcolor("grey30", alpha.f = 0.4),
-  xlab = "PC1",
-  ylab = "Mean absolute pathway activity",
-  main = "PC1 vs. overall pathway activity magnitude"
-)
-abline(
-  lm(pathway_magnitude ~ pca$x[, 1]),
-  col = col_salmon,
-  lwd = 2
-)
+# Visualize the relationship between PC1 and signed overall pathway activity
+plot(pca$x[,1], overall_activity_signed,
+     xlab = "PC1", ylab = "Mean activity (signed)",
+     main = "PC1 vs. signed overall pathway activity")
+
+# Add a linear regression line to illustrate the (near-)linear relationship
+abline(lm(overall_activity_signed ~ pca$x[,1]), col = col_dark_red)
 ```
 
-Since the correlation is relatively low compared to the THCA dataset, PC1 can be interpreted as a biological axis rather than an activity axis explained by the extreme heterogeneity within the Pan-Cancer dataset.
+
+PC1 correlates near-perfectly with signed mean pathway activity across all samples (r = -0.997), confirming it reflects a generic activity gradient rather than a cancer-type-specific signature.
 
 ##### Variance Decomposition
 
@@ -1059,6 +1033,51 @@ Increasing the number of clusters from k = 2 to k = 3 and k = 6 uncovered additi
 
 This indicates that those two pathway activity axes subdivide the major variation captured by PC1 and PC2 into transitional biological profiles with higher specificity at higher clustering resolutions.
 
+PC1 and PC2 were analyzed for their top loadings since they differentiate the k-means clusters well.
+```{r}
+# Extract top 20 loadings for PC1 
+top_loadings_pc1_pancancer <- pca$rotation[, 1] %>%
+  sort(decreasing = TRUE) %>%
+  head(20) %>%
+  as.data.frame() %>%
+  tibble::rownames_to_column("Pathway") %>%
+  setNames(c("Pathway", "Loading"))
+
+# Extract top 20 loadings for PC2 
+top_loadings_pc2_pancancer <- pca$rotation[, 2] %>%
+  sort(decreasing = TRUE) %>%
+  head(20) %>%
+  as.data.frame() %>%
+  tibble::rownames_to_column("Pathway") %>%
+  setNames(c("Pathway", "Loading"))
+
+# Formatted table for PC1
+top_loadings_pc1_pancancer %>%
+  kable(
+    col.names = c("Pathway", "Loading"),
+    digits = 4,
+    caption = "Top 20 PC1 loadings (Pan-Cancer PCA)"
+  ) %>%
+  kable_styling(
+    bootstrap_options = c("striped", "hover", "condensed"),
+    full_width = FALSE
+  )
+
+# Formatted table for PC2
+top_loadings_pc2_pancancer %>%
+  kable(
+    col.names = c("Pathway", "Loading"),
+    digits = 4,
+    caption = "Top 20 PC2 loadings (Pan-Cancer PCA)"
+  ) %>%
+  kable_styling(
+    bootstrap_options = c("striped", "hover", "condensed"),
+    full_width = FALSE
+  )
+```
+
+Top PC1 loadings are dominated by lipid and fatty acid metabolism, with uniformly small loading magnitudes, consistent with a broad, non-specific activity axis. Top PC2 loadings are dominated by cell cycle and DNA replication/repair pathways, with substantially larger loading magnitudes than PC1, suggesting PC2 captures a distinct proliferation/genomic instability axis.
+
 ###### Differences in pathway activity across clusters
 
 For k=2:
@@ -1612,7 +1631,7 @@ While the k = 6 clustering provided a more detailed subdivision of the samples, 
 
 #### Leiden Clustering
 
-To complement the K-means analysis, Leiden clustering was applied. Leiden is a graph-based clustering method that identifies groups of samples based on their similarity network. Unlike K-means, it does not rely on spherical cluster shapes and is well suited for detecting complex biological structures in high-dimensional data.
+To complement the K-means analysis, Leiden clustering was applied. 
 
 ##### Preparation of PCs
 
@@ -1701,7 +1720,7 @@ table(leiden$membership)
 ```
 
 ```{r}
-# Save Leiden Clusteing
+# Save Leiden Clustering
 leiden_df <- data.frame(
   sample = rownames(pan_cancer),
   leiden_cluster = factor(
@@ -1777,18 +1796,27 @@ The Adjusted Rand Index indicated a low to moderate agreement between Leiden clu
 These relationships and cancer types were then visualized using a table and stack barplots.
 
 ```{r}
-# cancer type distribution 
+# top cancer type per Leiden cluster
 table(leiden$membership, tumor_types) %>%
   prop.table(margin = 1) %>%
   `*`(100) %>%
   round(1) %>%
   as.data.frame() %>%
   setNames(c("Leiden_Cluster", "Cancer_Type", "Percent")) %>%
-  arrange(Leiden_Cluster, desc(Percent)) %>%
-  filter(Percent > 0)
+  filter(Percent > 0) %>%
+  group_by(Leiden_Cluster) %>%
+  slice_max(Percent, n = 1) %>%
+  ungroup() %>%
+  kable(
+    col.names = c("Leiden Cluster", "Top Cancer Type", "Percent (%)"),
+    caption = "Most prevalent cancer type per Leiden cluster"
+  ) %>%
+  kable_styling(
+    bootstrap_options = c("striped", "hover", "condensed"),
+    full_width = FALSE
+  )
 ```
 
-100% LAML in cluster 5, LIHC 96,9% in cluster 11, THCA 85,3% in cluster 10. 
 
 ```{r fig.width=10, fig.height=6}
 # Merge Leiden cluster assignments with tumor type annotations per sample
@@ -1898,8 +1926,6 @@ p_tumor
 
 Both methods converge on a similar underlying structure (ARI k=6 > ARI k=3), suggesting that the pathway activity landscape is robustly organized into approximately 6 biologically meaningful groups. The Leiden clustering additionally reveals tumor-type-specific subgroups that are consistent with known cancer biology, supporting the validity of both approaches.
 
-Although Leiden clustering identified multiple pathway activity communities, the relative proportions of cancer types were broadly similar across clusters. This suggests that the detected communities are not simply reflecting tissue of origin, but may capture shared pathway activity states across different cancer types.
-
 Then, a heatmap of the mean pathway activities was plotted. 
 
 ```{r fig.width=10, fig.height=7}
@@ -1936,7 +1962,7 @@ pheatmap(
 )
 ```
 
-The heatmap reveals distinct pathway activity profiles across the 12 Leiden clusters. Clusters 2, 4, and 5, which are largely composed of mixed solid tumors including BRCA, LUAD, and KIRC, show moderate heterogeneous activity. Cluster 1, dominated by LGG (~75%), displays strong downregulation across most pathways, consistent with the distinct transcriptional program of lower-grade gliomas. In contrast, Cluster 11, enriched for LIHC (~95%), shows the most pronounced upregulation, reflecting the highly aberrant pathway activity characteristic of hepatocellular carcinoma..
+The heatmap reveals distinct pathway activity profiles across the 12 Leiden clusters. Clusters 2, 4, and 9 show low cancer-type purity (≤16%), reflecting mixed activity across multiple solid tumors. In contrast, several clusters show near-complete purity for a single cancer type: Cluster 1, dominated by LGG (76.5%), displays strong downregulation across most pathways, consistent with the distinct transcriptional program of lower-grade gliomas. Cluster 11, enriched for LIHC (96.9%), shows the most pronounced upregulation, reflecting the highly aberrant pathway activity characteristic of hepatocellular carcinoma.
 
 Lastly, to identify the biological processes driving community formation, the range of mean pathway activity across Leiden clusters was calculated for each pathway. Pathways with the largest ranges were considered the strongest contributors to cluster differentiation.
 
@@ -1981,12 +2007,9 @@ top_leiden_df <- data.frame(
 top_leiden_df
 ```
 
-The most discriminative pathways were enriched for ECM and membrane receptor signaling, chromatin remodeling and histone modification, DNA damage response, angiogenesis-related signaling, FGFR1 signaling, fatty acid metabolism, and PI3K/PTEN-associated pathways. These results suggest that the Leiden communities are primarily separated by differences in extracellular matrix organization, epigenetic regulation, genomic stability, and growth factor signaling.
-
-For each of the top 20 differentiating pathways, the clusters showing the strongest up- and downregulation were linked to their dominant tumor types to assess the biological basis of the observed variation.
+The most discriminative pathways were enriched for ECM and membrane receptor signaling, chromatin remodeling and histone modification, DNA damage response, angiogenesis-related signaling (including SARS-CoV-2-associated angiogenesis and innate immune pathways), FGFR1 signaling, fatty acid and amino acid metabolism, cell cycle/mitosis, and PI3K/PTEN- and NF-κB-associated signaling. These results suggest that the Leiden communities are primarily separated by differences in extracellular matrix organization, epigenetic regulation, genomic stability, immune signaling, and growth factor pathways.
 
 To determine which Leiden clusters showed particularly high or low activity for the most differentiating pathways, the mean pathway scores of the top variable pathways were extracted and compared across clusters.
-
 
 ```{r fig.width=10, fig.height=7}
 # Heatmap of top 10 Leiden-differentiating pathways
@@ -2154,7 +2177,7 @@ ggplot(
 
 Cluster 1 (LGG-enriched) shows strong upregulation of neuronal signaling pathways including RAS/NMDA and FGFR1, reflecting the neuroectodermal origin of gliomas. Clusters 2 and 3 are characterized by circadian clock, lysosome biogenesis, and TGF-β signaling. Cluster 5 displays strong downregulation of ECM and membrane receptor pathways. Clusters 8 and 9 show upregulation of metabolic pathways including branched-chain amino acid catabolism and pyruvate metabolism. Cluster 11 (LIHC-enriched) shows the strongest upregulation of fatty acid oxidation and lipid metabolism, consistent with the metabolic dependencies of hepatocellular carcinoma.
 
-```{r fig.width=7.5, fig.height=5}
+```{r fig.width=10, fig.height=7}
 # Dotplot for poster 
 # Map pathway names to biological categories for poster readability
 pathway_categories <- c(
@@ -2258,7 +2281,7 @@ Hierarchical clustering revealed several major groups of samples with distinct p
 
 K-means clustering identified an optimal solution of k = 2 based on the silhouette score, separating samples primarily along a major pathway activity gradient. However, the PCA visualization suggested that this separation represented a relatively continuous transition rather than two completely distinct groups. A secondary solution with k = 3 further subdivided this gradient into broader pathway activity states, while the k = 6 solution revealed additional substructure and more distinct cluster-specific pathway signatures. Differential pathway analysis showed that several of the k = 6 clusters were characterized by significant differences in pathways related to DNA damage response, cell cycle regulation, metabolism and apoptosis, indicating finer layers of biological heterogeneity within the broader k = 3 groups.
 
-Leiden clustering provided an even higher-resolution view of the dataset and identified 12 communities with distinct activity patterns in pathways related to chromatin remodeling, histone modification, DNA damage response, PI3K signaling, angiogenesis, YAP1-associated signaling and fatty acid metabolism. Several Leiden communities shared similar profiles and grouped together in the hierarchical clustering dendrogram, suggesting that they represent finer subdivisions of broader biological states already captured by K-means.
+Leiden clustering provided an even higher-resolution view of the dataset and identified 12 communities with distinct activity patterns relating to the cancer types. Several Leiden communities shared similar profiles and grouped together in the hierarchical clustering dendrogram, suggesting that they represent finer subdivisions of broader biological states already captured by K-means.
 
 Taken together, all clustering approaches consistently indicated that pathway activity profiles contain sufficient information to stratify samples into biologically meaningful groups. While K-means primarily captured the broader global structure of the data, higher-resolution clustering approaches such as k = 6 K-means and Leiden clustering revealed additional local substructure and pathway-specific activity states, highlighting multiple layers of pan-cancer heterogeneity.
 
@@ -2695,6 +2718,7 @@ length(get_pathway_intersection("THCA", 14))
 Taken together, the overlap between PCA loadings and differential pathway analysis varied substantially across cancer types. LAML showed the strongest agreement between both approaches, whereas LIHC, ESCA, OV, UVM, and GBM exhibited more modest overlaps. These results suggest that some cancer types are characterized by pathway activity differences captured predominantly by a single principal component, while for others the relevant biological variation is distributed across multiple dimensions of the pathway activity space.
 
 ### Logistic Regression Model predicting Cancer Type
+
 To further investigate whether selected cancer types can be distinguished based on pathway activity, a logistic regression model was built to classify samples as LAML, LIHC as well as LGG and more versus all other cancer types, using PCs as predictors based on a specific PCA for top pathways differentiated before.
 
 #### Preparing Data as Predictors and Testing Data
