@@ -172,32 +172,45 @@ any(is.na(thca_heatmap))
 ```{r}
 # Create sample annotation data frame for heatmap
 
-# create THCA-specific annotation dataframe with shortened labels
 annotation_df_thca <- data.frame(
-  Histological_Type = factor(
-    histological_types,
-    levels = c(
-      "Other, specify",
-      "Thyroid Papillary Carcinoma - Classical/usual",
-      "Thyroid Papillary Carcinoma - Follicular (>= 99% follicular patterned)",
-      "Thyroid Papillary Carcinoma - Tall Cell (>= 50% tall cell features)"
-    ),
-    labels = c(
-      "Other",
-      "Classical/usual",
-      "Follicular (>= 99% follicular patterned)",
-      "Tall Cell (>= 50% tall cell features)"
-    )
+  Histological_Type = dplyr::case_when(
+    grepl("Classical", histological_types)  ~ "Classical",
+    grepl("Follicular", histological_types) ~ "Follicular",
+    grepl("Tall Cell", histological_types)  ~ "Tall Cell",
+    TRUE                                     ~ "Other"
   ),
   Tumor_Stage = pathologic_tumor_stages
 )
 
+annotation_df_thca$Histological_Type <- factor(annotation_df_thca$Histological_Type)
+
+# Relabel missing stage entries
+annotation_df_thca$Tumor_Stage <- as.character(annotation_df_thca$Tumor_Stage)
+annotation_df_thca$Tumor_Stage[annotation_df_thca$Tumor_Stage == "" | is.na(annotation_df_thca$Tumor_Stage)] <- "Not Available"
+annotation_df_thca$Tumor_Stage <- factor(annotation_df_thca$Tumor_Stage)
+
+annotation_colors_thca <- list(
+  Histological_Type = c(
+    "Classical"  = col_light_teal,
+    "Follicular" = col_dark_red,
+    "Tall Cell"  = col_salmon,
+    "Other"      = "grey80"
+  ),
+  Tumor_Stage = c(
+    "Stage I"       = col_dark_teal,
+    "Stage II"      = col_light_teal,
+    "Stage III"     = col_salmon,
+    "Stage IV"      = col_medium_red,
+    "Stage IVA"     = col_dark_red,
+    "Stage IVC"     = col_light_salmon,
+    "Not Available" = "grey80"
+  )
+)
+
 # Set rownames to match sample IDs (required for heatmap annotation)
 rownames(annotation_df_thca) <- rownames(thca_heatmap)
-
-# Relabel missing stage entries for clearer heatmap legend
-levels(pathologic_tumor_stages)[levels(pathologic_tumor_stages) == ""] <- "Not Available"
 ```
+
 
 To highlight relative differences in pathway activity within the THCA cohort, the pathway scores were re-scaled per pathway (column-wise z-scoring) prior to visualization, allowing samples to be compared relative to the THCA-specific distribution of each pathway.
 
@@ -211,6 +224,7 @@ breaks <- seq(-2, 2, length.out = length(heatmap_colors) + 1)
 pheatmap(
   thca_heatmap,
   annotation_row = annotation_df_thca,  # add histological type & tumor stage as row annotations
+  annotation_colors = annotation_colors_thca,
   scale = "column",                      # column-wise z-scoring
   clustering_distance_rows = "euclidean",# distance metric for clustering samples
   clustering_distance_cols = "euclidean",# distance metric for clustering pathways
@@ -1042,7 +1056,7 @@ cluster_scores_thca_k4 <- as.data.frame(thca_kmeans_data)
 cluster_scores_thca_k4$cluster <- factor(kmeans_thca_4$cluster)
 
 # check result
-head(cluster_scores_thca_k4)
+#head(cluster_scores_thca_k4)
 
 # check number of samples per cluster
 table(cluster_scores_thca_k4$cluster)
@@ -1121,7 +1135,7 @@ diff_results_thca_k4 <- diff_results_thca_k4 %>%
   )
 
 # preview results
-head(diff_results_thca_k4)
+#head(diff_results_thca_k4)
 
 # top 20 most significant cluster-pathway results overall
 diff_results_thca_k4[
@@ -1521,7 +1535,6 @@ The progressive increase in effect sizes of literature-derived pathways associat
 
 Follow-up check: WP_OXIDATIVE_PHOSPHORYLATION was flagged as an ATC-associated pathway that behaves inconsistently across clusters (depleted in Cluster 4, despite being expected to align with the dedifferentiation gradient). The following checks investigate whether this reflects a Warburg-like metabolic shift, i.e. whether glycolysis and TCA cycle activity move in the opposite direction.
 ```{r}
-
 # 1) Check glycolysis/lactate-related pathways specifically in Cluster 4: if these are enriched while OXPHOS is depleted, this would support a Warburg shift toward glycolysis in the most dedifferentiated cluster.
 volcano_thca_cluster4 %>%
   filter(pathway %in% glycolysis_lactate_generation) %>%
@@ -1547,7 +1560,7 @@ pathway_scores_thca %>%
   select(WP_OXIDATIVE_PHOSPHORYLATION) %>%
   bind_cols(cluster = factor(kmeans_thca_4$cluster)) %>%
   ggplot(aes(x = cluster, y = WP_OXIDATIVE_PHOSPHORYLATION)) +
-  geom_boxplot() +
+  geom_boxplot(fill = col_light_teal) +
   geom_jitter(alpha = 0.3, width = 0.15)
 ```
 WP_OXIDATIVE_PHOSPHORYLATION showed a biphasic pattern across clusters, declining in Cluster 4 despite its ATC association. This coincided with enrichment of glycolysis- and TCA-related pathways (e.g., WP_AEROBIC_GLYCOLYSIS_AUGMENTED, WP_TCA_CYCLE_AND_DEFICIENCY_OF_PYRUVATE_DEHYDROGENASE_COMPLEX_PDHC) in the same cluster. One possible explanation is a Warburg-like metabolic shift toward glycolysis in the most dedifferentiated cells, though this was not directly tested and remains a plausible interpretation rather than a confirmed mechanism.
