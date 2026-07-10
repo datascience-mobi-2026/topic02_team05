@@ -300,7 +300,7 @@ text(
 )
 ```
 
-```{r, fig.width=4, fig.height=3}
+```{r}
 
 # A density plot shows the smoothed distribution of gene-level RNA-protein correlations.
 # Each rho value represents the Spearman correlation between RNA and protein abundance
@@ -541,14 +541,17 @@ nrow(significant_genes) #Wie viele Gene zeigen überhaupt eine signifikante RNA�
 head(significant_genes)  #Welche Gene sind das konkret?
 ```
 
-Among the 361 shared genes, 77 genes showed a significant and biologically relevant RNA–protein association, corresponding to approximately 21% of the analyzed genes.
+
+Among the 361 shared genes, 77 genes showed a significant and biologically relevant RNA-protein association, corresponding to approximately 21% of the analyzed genes.
 
 This indicates that only a subset of genes shows a clear correspondence between transcript abundance and protein abundance.
 
-To visualize the strongest RNA–protein relationships, scatterplots were generated for the top 2 genes ranked by absolute Spearman correlation.
+Scatterplots were generated for IDO1 and CDKN2A as selected examples of strong RNA-protein associations. Both genes showed high Spearman correlations and were chosen because they are biologically interpretable in cancer. CDKN2A encodes a cell-cycle regulator and tumor suppressor involved in G1 cell-cycle control, whereas IDO1 encodes an enzyme of tryptophan catabolism that is linked to immune regulation and peripheral immune tolerance. It has been associated with the thyroid carcinoma microenvironment.
+
+Other highly correlated genes were also biologically meaningful: CD4 is related to immune-cell infiltration, PHGDH to serine metabolism, and MMP14 to extracellular matrix remodeling and invasion. EPPK1 has reported cancer expression but a less direct THCA-specific interpretation. Therefore, IDO1 and CDKN2A were chosen as representative examples with strong RNA-protein agreement and clearer relevance to THCA-related tumor biology.
 
 
-```{r, fig.width=6.2, fig.height=3}
+```{r}
 
 # Select two illustrative genes with strong RNA-protein agreement.
 # IDO1 and CDKN2A were chosen as biologically interpretable examples
@@ -1024,17 +1027,19 @@ Because only a small number of genes changed after filtering, these findings sug
 
 #### Conclusion
 
-RNA–protein correlation analysis in THCA tumor samples revealed an overall weak to moderate positive relationship between transcript abundance and protein levels.
+The RNA-protein analysis was limited to 361 shared genes across 54 matched THCA tumor samples, because proteome data covered only a small subset of the genes measured by RNA-seq. Therefore, the analysis does not represent the full transcriptome, but only genes with available protein measurements. The generally weak to moderate correlations are biologically plausible, since mRNA abundance does not directly determine protein abundance. Translation efficiency, protein stability, degradation and post-translational regulation can all influence protein levels. Thus, RNA expression can partly reflect protein abundance for specific genes, but it is not a complete proxy for protein levels in THCA tumors.
 
-Although most genes showed relatively low correlation values, a subset of genes displayed strong and significant RNA–protein associations, indicating that transcript abundance can predict protein levels for specific genes.
+Although most genes showed relatively low correlation values, a subset of genes displayed strong and significant RNA-protein associations, indicating that transcript abundance can predict protein levels for specific genes.
 
-Variance filtering had only a minor impact on the results, suggesting that the identified RNA–protein relationships are relatively robust and are not primarily driven by proteins with low variability.
+Variance filtering had only a minor impact on the results, suggesting that the identified RNA-protein relationships are relatively robust and are not primarily driven by proteins with low variability.
 
 Overall, these findings suggest that RNA expression partially explains protein abundance, while additional regulatory mechanisms likely contribute substantially to protein regulation in THCA tumors.
 
 
 
+
 ### RNA and proteome pathway comparison
+
 The aim of this analysis was to investigate whether pathway activities
 observed at the RNA level are also reflected at the protein level.
 Therefore, pathway activities were calculated separately for both datasets
@@ -1494,7 +1499,7 @@ pathway_cor_results <- pathway_cor_results[
 The distribution is centered close to zero (median rho = 0.05). Only 8 pathways exceed rho > 0.5, and 18 reached statistical significance after FDR correction (FDR < 0.05)
 
 
-```{r, fig.width=4, fig.height=3}
+```{r}
 
 # Calculate the median pathway-level RNA-protein correlation.
 # This value is used for the dashed median line and its label.
@@ -1646,7 +1651,7 @@ This highlights the added value of proteomics data beyond
 transcriptomics alone in THCA.
 
 
-```{r, fig.width=6.2, fig.height=3}
+```{r}
 # Select the two significant tumor-vs-normal pathways that are also available
 # in the matched RNA-protein pathway score dataset.
 # These pathways were significant in the tumor-vs-normal pathway analysis
@@ -1914,7 +1919,7 @@ ggplot(bar_df, aes(x = Group, y = Count, fill = Group)) +
   # Add title and axis labels.
 
   labs(
-    title = "RNA-protein correlation: significant vs. not significant pathways",
+    title = "RNA-protein correlation:\nsignificant vs. not significant pathways",
     x     = "",
     y     = "Number of pathways"
   ) +
@@ -1936,9 +1941,7 @@ ggplot(bar_df, aes(x = Group, y = Count, fill = Group)) +
 
 
 #### Influence of protein coverage on pathway correlations
-To investigate whether pathways with more available proteins show stronger or
-more stable RNA–protein relationships, the number of available proteins per
-pathway was compared with the corresponding RNA–protein correlation.
+To investigate whether pathways with more available proteins show stronger or more stable RNA–protein relationships, the number of available proteins per pathway was compared with the corresponding RNA–protein correlation.
 
 ```{r}
 # Merge pathway correlation results with pathway coverage information.
@@ -2035,18 +2038,14 @@ agreement between RNA and protein activity.
 
 
 #### Evaluation of biologically relevant pathways
-The selected pathways showed strong differences between tumor and normal
-samples and were therefore considered biologically relevant candidates.
 
-To further investigate these pathways, RNA–protein pathway correlations,
-FDR values and the number of available proteins were examined.
+Overall, RNA-based pathway activity showed only limited agreement with protein-based pathway activity in matched THCA tumor samples. Although 334 pathways could be analyzed after filtering for sufficient protein coverage, most RNA-protein pathway correlations were weak and close to zero. This suggests that RNA expression is generally not a reliable proxy for protein-level pathway activity in THCA tumors.
 
-Higher RNA–protein correlations indicate stronger agreement between pathway
-activity at both molecular levels, whereas weak correlations may suggest that
-additional regulatory mechanisms influence pathway activity beyond RNA
-expression alone.
+However, a small subset of pathways showed significant positive RNA-protein agreement, including inflammatory response, TP53-related signaling, angiogenesis and EMT-related pathways. These results indicate that for selected biologically regulated cancer pathways, transcript-level activity can partly reflect protein-level activity.
 
+Protein coverage alone did not explain the strength of RNA-protein agreement, since the number of available proteins per pathway was not significantly correlated with the RNA-protein correlation coefficients. Therefore, the weak pathway-level agreement is likely not only a technical coverage issue, but also reflects biological regulation between RNA and protein levels, such as translation efficiency, protein stability, degradation and post-translational regulation.
 
+In conclusion, RNA-based pathway scores can capture protein-level pathway activity only for selected pathways, but they should not be interpreted as a general substitute for proteome-based pathway activity in THCA.
 
 
 
