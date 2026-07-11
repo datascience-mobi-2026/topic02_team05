@@ -1,0 +1,199 @@
+---
+title: 'Ver2: PCA and UMAP post cleanup'
+author: "Group 5"
+date: "2026-05-12"
+output: html_document
+---
+## Data Cleanup
+### PCA of Cleaned RNA Expression Data
+
+```{r}
+library(ggplot2)
+```
+
+```{r}
+# Load cleaned datasets
+setwd("C:/Users/joych/OneDrive/文档/Cancer Hallmarks/topic02_team05")
+tcga_annot_clean <- readRDS("Data Cleaning/tcga_annot_clean_final.rds")
+tcga_exp_clean <- readRDS("Data Cleaning/tcga_exp_clean.rds")
+```
+
+```{r}
+# Calculate variance per gene
+gene_var <- apply(tcga_exp_clean, 1, var)
+```
+
+```{r}
+# Select genes with highest variance: Top 2000 for Project Proposal
+n_top_genes <- 2000
+top_genes <- names(sort(gene_var, decreasing = TRUE))[1:n_top_genes]
+
+tcga_exp_pca <- tcga_exp_clean[top_genes, ]
+```
+
+```{r}
+# Document how many genes were removed and used
+
+n_genes_total <- nrow(tcga_exp_clean)       # total genes before filtering
+n_genes_used <- nrow(tcga_exp_pca)          # genes kept for PCA (top variable)
+n_genes_removed <- n_genes_total - n_genes_used  # genes excluded
+
+variance_filter_summary <- data.frame(
+  Step = c("Cleaned expression dataset", "Used for PCA", "Removed before PCA"),
+  Genes = c(n_genes_total, n_genes_used, n_genes_removed),
+  Percentage = round(c(
+    100,                                       # baseline, 100%
+    n_genes_used / n_genes_total * 100,        # % retained
+    n_genes_removed / n_genes_total * 100      # % excluded
+  ), 2)
+)
+
+variance_filter_summary  # print summary table
+```
+
+```{r}
+# Transpose: PCA needs samples = rows, genes =columns
+exp_t <- t(tcga_exp_pca)
+```
+
+```{r}
+# Perform PCA
+pca_cleanup <- prcomp(
+  exp_t,
+  center = TRUE,
+  scale. = TRUE
+)
+```
+
+```{r}
+# Calculate explained variance
+var_explained_cleanup <- (pca_cleanup$sdev)^2 / sum((pca_cleanup$sdev)^2)
+```
+
+```{r}
+# Save results as dataframe
+pca_cleanup_df <- as.data.frame(pca_cleanup$x)
+pca_cleanup_df$sample <- rownames(pca_cleanup_df)
+```
+
+```{r}
+# Test for annotations
+colnames(tcga_annot_clean)
+```
+
+```{r}
+# Add annotations
+pca_cleanup_df$cancer_type <- tcga_annot_clean$cancer_type_abbreviation[
+  match(pca_cleanup_df$sample, tcga_annot_clean$sample)
+]
+```
+
+```{r fig.width=10, fig.height=7}
+# Plot PCA
+ggplot(pca_cleanup_df, aes(x = PC1, y = PC2, color = cancer_type)) +
+  geom_point(alpha = 0.6, size = 2) +
+  theme_bw() +
+  labs(
+    title = "PCA of cleaned RNA expression data using top variable genes",
+    x = paste0("PC1 (", round(var_explained_cleanup[1] * 100, 1), "%)"),
+    y = paste0("PC2 (", round(var_explained_cleanup[2] * 100, 1), "%)"),
+    color = "Cancer type"
+  )
+```
+
+```{r fig.width=10, fig.height=7}
+# PCA with selected cancer types
+#Define cancer types
+
+selected_types <- c("BRCA", "KIRC", "LUAD", "PRAD", "THCA")
+
+#Define Subset
+
+pca_cleanup_df_subset <- pca_cleanup_df[pca_cleanup_df$cancer_type %in% selected_types, ]
+
+#Plot PCA
+
+ggplot(pca_cleanup_df_subset, aes(x = PC1, y = PC2, color = cancer_type)) +
+  geom_point(alpha = 0.7, size = 2) +
+  theme_bw() +
+  labs(
+    title = "PCA (RNA exp. data) of selected cancer types",
+    x = paste0("PC1 (", round(var_explained_cleanup[1]*100, 1), "%)"),
+    y = paste0("PC2 (", round(var_explained_cleanup[2]*100, 1), "%)"),
+    color = "Cancer type"
+  )
+```
+
+
+### UMAP of Cleaned RNA Expression Data
+
+```{r}
+# Load library
+library(ggplot2)
+library(umap)
+```
+
+```{r}
+# Compute UMAP
+# Calculate eigenvalues from PCA
+eigenvalues <- pca_cleanup$sdev^2
+# Kaiser rule: select PCs with eigenvalue > 1
+selected_pcs <- which(eigenvalues > 1)
+# Check: how many PCs were selected?
+length(selected_pcs)
+selected_pcs
+# UMAP input: use only these PCs
+umap_input_cleanup <- pca_cleanup_df[, paste0("PC", selected_pcs)]
+# Convert to numeric matrix
+umap_input_cleanup <- as.matrix(umap_input_cleanup)
+# Check
+class(umap_input_cleanup)
+dim(umap_input_cleanup)
+# Compute UMAP
+set.seed(123)
+umap_result_cleanup <- umap(umap_input_cleanup)
+```
+
+```{r}
+# Convert to dataframe
+umap_df_cleanup <- as.data.frame(umap_result_cleanup$layout)
+colnames(umap_df_cleanup) <- c("UMAP1", "UMAP2")
+```
+
+```{r}
+# Add sample and cancer type
+umap_df_cleanup$sample <- pca_cleanup_df$sample
+umap_df_cleanup$cancer_type <- pca_cleanup_df$cancer_type
+```
+
+```{r fig.width=10, fig.height=7}
+# Plot UMAP
+ggplot(umap_df_cleanup, aes(x = UMAP1, y = UMAP2, color = cancer_type)) +
+  geom_point(alpha = 0.7, size = 2) +
+  theme_bw() +
+  labs(
+    title = "UMAP based on PCA components",
+    x = "UMAP1",
+    y = "UMAP2",
+    color = "Cancer type"
+  )
+```
+
+```{r fig.width=10, fig.height=7}
+# Plot selected cancer types
+# Our 5 cancer types
+selected_types <- c("BRCA", "KIRC", "LUAD", "PRAD", "THCA")
+# Create subset
+umap_df_cleanup_subset <- umap_df_cleanup[umap_df_cleanup$cancer_type %in% selected_types, ]
+# Plot
+library(ggplot2)
+ggplot(umap_df_cleanup_subset, aes(x = UMAP1, y = UMAP2, color = cancer_type)) +
+  geom_point(alpha = 0.7, size = 2) +
+  theme_bw() +
+  labs(
+    title = "UMAP based on PCA components of selected cancer types",
+    x = "UMAP1",
+    y = "UMAP2",
+    color = "Cancer type"
+  )
+```
