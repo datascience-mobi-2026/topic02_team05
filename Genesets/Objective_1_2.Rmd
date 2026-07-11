@@ -181,9 +181,11 @@ abline(
   lwd = 2
 )
 ```
+A threshold of 0.82 was chosen based on the elbow in the curve. Further reduction of the similarity threshold would have resulted in an approximately linear decrease in the number of retained gene sets. Because biologically related pathways naturally share genes, the Jaccard threshold was set to remove excessive redundancy without collapsing related gene sets that may provide complementary biological resolution.
+
 
 ```{r}
-# delete redundant genesets with a Jaccard similarity above threashhold
+# delete redundant genesets with a Jaccard similarity above threshold
 threshold <- 0.82
 
 redundant_pairs <- which(
