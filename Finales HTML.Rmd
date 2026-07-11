@@ -1,0 +1,3262 @@
+---
+title: "finales HTML"
+author: "Group 5"
+date: "2026-07-11"
+output:
+  html_document:
+    toc: true
+    number_sections: true
+    toc_float: true
+    code_folding: hide
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## R Markdown
+
+This is an R Markdown document. Markdown is a simple formatting syntax for authoring HTML, PDF, and MS Word documents. For more details on using R Markdown see <http://rmarkdown.rstudio.com>.
+
+When you click the **Knit** button a document will be generated that includes both content as well as the output of any embedded R code chunks within the document. You can embed an R code chunk like this:
+
+```{r cars}
+summary(cars)
+```
+
+## Including Plots
+
+You can also embed plots, for example:
+
+```{r pressure, echo=FALSE}
+plot(pressure)
+```
+
+Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.
+
+
+## Data Loading
+
+clening teil:
+```{r} 
+tcga_annot <- readRDS(file.choose())
+tcga_tumor_norm <- readRDS(file.choose())
+genesets <- readRDS(file.choose())
+tcga_exp <- readRDS(file.choose())
+```
+
+proteom teil:
+```{r}
+thca_tumor_clean <- readRDS("data cleaning/thca_tumor_clean.rds")
+thca <- tcga_tumor_norm[["THCA"]]
+thca_prot <- thca[["proteome"]]
+pathway_list <- readRDS("Genesets/genesets_final.rds")
+```
+
+
+## Package Loading
+```{r}
+library(ggplot2)
+library(patchwork)
+library(reshape2)
+```
+
+
+
+### Cleaning: tcga_exp and tcga_annot
+
+#### Overview of datasets
+```{r}
+# Dimensionen der Datensätze anzeigen
+dim(tcga_exp)                 # dim() zeigt Anzahl der Zeilen und Spalten der Expressionsmatrix
+dim(tcga_annot)               # zeigt Anzahl der Zeilen und Spalten der klinischen Daten
+
+# Erste fünf Zeilen und Spalten kontrollieren
+tcga_exp[1:5, 1:5]            # zeigt einen kleinen Ausschnitt der Expressionsmatrix
+tcga_annot[1:5, 1:5]          # zeigt einen kleinen Ausschnitt der klinischen Datentabelle
+
+# Zeilen- und Spaltennamen der Expressionsdaten anzeigen
+rownames(tcga_exp)[1:10]      # rownames() gibt die ersten zehn Gennamen zurück
+colnames(tcga_exp)[1:10]      # colnames() gibt die ersten zehn Sample-Namen zurück
+
+# Zeilen- und Spaltennamen der klinischen Daten anzeigen
+rownames(tcga_annot)[1:10]    # zeigt die ersten zehn Sample-Namen der Annotation
+colnames(tcga_annot)          # zeigt alle vorhandenen klinischen Variablen
+```
+
+#### Clean gene IDs in tcga_exp
+```{r}
+#before speichern
+gene_names_before <- rownames(tcga_exp)
+```
+
+
+```{r}
+# Gennamen der Expressionsmatrix bereinigen
+gene_names_before <- rownames(tcga_exp)     # ursprüngliche Gennamen vor der Bereinigung speichern
+gene_names <- rownames(tcga_exp)            # aktuelle Zeilennamen der Expressionsmatrix übernehmen
+
+# Gensymbol aus dem Text nach dem Zeichen "|" extrahieren
+gene_symbols <- sub(
+  ".*\\|",                                 # sucht den gesamten Text bis zum letzten "|"
+  "",                                      # entfernt diesen Teil
+  gene_names                               # ursprüngliche Gennamen
+)
+
+# Leere oder fehlende Gensymbole durch den ursprünglichen Namen ersetzen
+missing_symbols <- gene_symbols == "" | is.na(gene_symbols)  # prüft auf leere Werte und NA
+
+gene_symbols[missing_symbols] <- gene_names[
+  missing_symbols                            # verwendet dort den ursprünglichen Gennamen
+]
+
+# Doppelte Gennamen eindeutig machen
+gene_symbols_unique <- make.unique(
+  gene_symbols                              # ergänzt bei Duplikaten z. B. ".1", ".2"
+)
+
+# Bereinigte Gennamen als neue Zeilennamen setzen
+rownames(tcga_exp) <- gene_symbols_unique
+# Bereinigung kontrollieren
+head(
+  rownames(tcga_exp)                        # zeigt die ersten sechs bereinigten Gennamen
+)
+
+sum(
+  duplicated(rownames(tcga_exp))            # zählt noch vorhandene doppelte Gennamen
+)                                           # sollte 0 ergeben
+
+# Bereinigte Gennamen speichern
+gene_names_after <- rownames(tcga_exp)
+
+# Ursprüngliche und bereinigte Gennamen vergleichen
+gene_comparison <- data.frame(
+  Before = gene_names_before[1:10],         # erste zehn ursprüngliche Gennamen
+  After = gene_names_after[1:10]            # erste zehn bereinigte Gennamen
+)
+gene_comparison                             # Vergleichstabelle anzeigen
+```
+
+#### Check for Missing Values
+```{r}
+# Auf fehlende Werte in der Expressionsmatrix prüfen
+sum(
+  is.na(tcga_exp)                 # is.na() prüft jedes Element auf fehlende Werte (NA)
+)                                 # sum() zählt die Anzahl aller fehlenden Werte
+
+# Ergebnis:
+# 0 bedeutet, dass keine fehlenden Werte in der Expressionsmatrix vorhanden sind.
+```
+
+#### Low-Variance filtering
+
+```{r}
+# Varianz jedes Gens berechnen
+gene_var <- apply(
+  tcga_exp,                              # Expressionsmatrix
+  1,                                     # apply() wird zeilenweise, also für jedes Gen, ausgeführt
+  var                                    # var() berechnet die Varianz der Expressionswerte
+)
+
+# Schwellenwert für die niedrigsten 25 % der Varianzen bestimmen
+var_threshold <- quantile(
+  gene_var,                              # Vektor mit den Genvarianzen
+  0.25                                   # 25 %-Quantil
+)
+
+# Histogramm der Genvarianzen erstellen
+hist(
+  gene_var,                              # Varianzen aller Gene
+  breaks = 100,                          # Anzahl der Histogramm-Klassen
+  col = "skyblue",                       # Füllfarbe der Balken
+  border = "white",                      # weiße Umrandung der Balken
+  main = "Distribution of Gene Variance",# Titel des Histogramms
+  xlab = "Gene Variance",                # Beschriftung der X-Achse
+  ylab = "Number of Genes",              # Beschriftung der Y-Achse
+  cex.main = 1.4,                        # Schriftgröße des Titels
+  cex.lab = 1.2                          # Schriftgröße der Achsenbeschriftungen
+)
+
+# Schwellenwert als vertikale Linie einzeichnen
+abline(
+  v = var_threshold,                     # Position der Linie
+  col = "red",                           # Linienfarbe
+  lwd = 3,                               # Linienbreite
+  lty = 2                                # gestrichelte Linie
+)
+
+# Beschriftung für den Schwellenwert hinzufügen
+text(
+  x = var_threshold,                     # X-Position des Textes
+  y = par("usr")[4] * 0.9,               # Y-Position nahe dem oberen Rand des Plots
+  labels = paste(
+    "25% cutoff =",                      # Text vor dem Schwellenwert
+    round(var_threshold, 2)              # Schwellenwert auf zwei Nachkommastellen runden
+  ),
+  col = "red",                           # Textfarbe
+  pos = 4,                               # Text rechts der Linie platzieren
+  cex = 1                                # Schriftgröße
+)
+
+# Gene mit ausreichend hoher Varianz behalten
+tcga_exp_var_filtered <- tcga_exp[
+  gene_var > var_threshold,              # behält nur Gene oberhalb des Schwellenwertes
+  ,
+  drop = FALSE                           # Ergebnis bleibt eine Matrix
+]
+```
+Gene variance showed a strongly right-skewed distribution, with most genes exhibiting low variability across samples. To remove low-information genes and reduce noise, the lowest 25% of genes (variance < 1,71) were filtered out. The remaining genes were retained for all subsequent analyses.
+
+#### Pathway-Reduced Pan-Cancer Expressions-Data
+```{r}
+#Pathway reduzierte pan-cancer Daten
+# Pathway-Liste laden
+pathway_list <- readRDS(file.choose())
+```
+
+```{r}
+# Falls das Objekt eine Unterliste namens "genesets" enthält, wird diese verwendet.
+# Andernfalls wird das gesamte Objekt als Pathway-Liste übernommen.
+if ("genesets" %in% names(genesets)) {     # prüft, ob ein Element mit dem Namen "genesets" vorhanden ist
+  pathway_list <- genesets$genesets        # übernimmt die enthaltene Gene-Set-Liste
+} else {
+  pathway_list <- genesets                 # verwendet das ursprüngliche Objekt direkt
+}
+# Namen der ersten zehn Pathways anzeigen
+names(pathway_list)[1:10]                  # names() gibt die Namen der Pathways zurück
+
+# Alle Gene aus allen Pathways in einem Vektor sammeln
+pathway_genes <- unique(
+  unlist(pathway_list)                     # unlist() verbindet alle Genlisten zu einem Vektor
+)                                          # unique() entfernt doppelte Gene
+
+# Gennamen aus den varianzgefilterten Expressionsdaten übernehmen
+tcga_genes_final <- rownames(
+  tcga_exp_var_filtered                    # rownames() gibt die Gene der gefilterten Matrix zurück
+)
+
+# Versionsnummern aus Ensembl-IDs entfernen, falls vorhanden
+tcga_genes_clean <- sub(
+  "\\..*$",                                # sucht einen Punkt und alle folgenden Zeichen
+  "",                                      # entfernt diesen Teil
+  tcga_genes_final
+)
+
+pathway_genes_clean <- sub(
+  "\\..*$",                                # entfernt ebenfalls Versionsnummern aus den Pathway-Genen
+  "",
+  pathway_genes
+)
+
+# Gene bestimmen, die sowohl in den Expressionsdaten als auch in den Pathways vorkommen
+genes_in_pathways_tcga <- intersect(
+  tcga_genes_clean,                        # Gene aus den gefilterten RNA-Daten
+  pathway_genes_clean                      # Gene aus den Pathway-Listen
+)                                          # intersect() gibt nur gemeinsame Gene zurück
+
+# Neue Expressionsmatrix nur mit Pathway-relevanten Genen erstellen
+tcga_exp_pathway <- tcga_exp_var_filtered[
+  tcga_genes_clean %in% genes_in_pathways_tcga,  # behält Gene, die in den Pathway-Listen vorkommen
+  ,
+  drop = FALSE                                   # Ergebnis bleibt eine Matrix
+]
+
+# Anzahl der Gene nach Varianzfilterung ausgeben
+cat(
+  "Genes after variance filtering:",
+  nrow(tcga_exp_var_filtered),             # nrow() zählt die verbliebenen Gene
+  "\n"                                     # erzeugt einen Zeilenumbruch
+)
+
+# Anzahl eindeutiger Gene in den Pathway-Listen ausgeben
+cat(
+  "Unique genes in pathway lists:",
+  length(pathway_genes_clean),             # length() zählt die Gene im Vektor
+  "\n"
+)
+
+# Anzahl der Gene für die Pathway-Analyse ausgeben
+cat(
+  "Genes used for pathway analysis:",
+  nrow(tcga_exp_pathway),                  # Anzahl der tatsächlich verwendeten Gene
+  "\n"
+)
+
+# Anzahl der entfernten Gene berechnen
+cat(
+  "Genes removed because not in pathway lists:",
+  nrow(tcga_exp_var_filtered) -
+    nrow(tcga_exp_pathway),                # Differenz zwischen gefilterten und verwendeten Genen
+  "\n"
+)
+
+# Anteil der gefilterten Gene berechnen, die für die Pathway-Analyse verwendet werden
+cat(
+  "Percentage of filtered RNA genes used for pathway analysis:",
+  round(
+    nrow(tcga_exp_pathway) /
+      nrow(tcga_exp_var_filtered) * 100,   # Anteil in Prozent berechnen
+    2                                      # auf zwei Nachkommastellen runden
+  ),
+  "%\n"
+)
+```
+
+##### Visualize Expression Distribution after Pathway Filtering
+```{r}
+# Alle Expressionswerte aus der pathway-gefilterten Matrix in einen Vektor umwandeln
+expr_values <- as.numeric(
+  as.matrix(tcga_exp_pathway)             # as.matrix() stellt sicher, dass die Daten als Matrix vorliegen
+)                                         # as.numeric() sammelt alle Matrixwerte in einem numerischen Vektor
+# Fehlende Werte entfernen
+expr_values <- expr_values[
+  !is.na(expr_values)                     # behält nur Werte, die nicht NA sind
+]
+# Schwellenwert für niedrige Expression festlegen
+expr_threshold <- -5                      # Werte über -5 gelten als ausreichend exprimiert
+# Dichteverteilung der Expressionswerte berechnen
+dens <- density(
+  expr_values                             # density() schätzt die Verteilung aller Expressionswerte
+)
+# Density Plot erstellen
+plot(
+  dens,                                   # berechnete Dichteverteilung
+  xlab = "log2(TPM)",                     # Beschriftung der X-Achse
+  ylab = "Density",                       # Beschriftung der Y-Achse
+  lwd = 3,                                # Linienbreite
+  col = "darkblue",                       # Linienfarbe
+  main = "Expression Distribution after Pathway Filtering" # Titel des Plots
+)
+# Vertikale Linie am Expressionsschwellenwert einzeichnen
+abline(
+  v = expr_threshold,                     # Position der Linie bei -5
+  col = "red",                            # Linienfarbe
+  lwd = 3,                                # Linienbreite
+  lty = 2                                 # gestrichelte Linie
+)
+
+# Schwellenwert im Plot beschriften
+text(
+  x = expr_threshold,                     # X-Position des Textes
+  y = max(dens$y) * 0.9,                  # Y-Position nahe dem oberen Rand
+  labels = paste(
+    "Threshold =",
+    expr_threshold                        # fügt den Schwellenwert in die Beschriftung ein
+  ),
+  col = "red",                            # Textfarbe
+  pos = 4,                                # Text rechts von der Linie platzieren
+  cex = 1                                 # Schriftgröße
+)
+```
+The density plot shows the distribution of all expression values in the pathway-filtered dataset. The distribution contains a strong peak at very low expression values and a broader peak at higher expression levels. The threshold at log2(TPM) = −7 was used to identify low-expression values. Genes were subsequently retained only if their expression exceeded this threshold in at least 10% of the samples.
+
+#### Low-Expression Filtering
+```{r}
+# Schwellenwert für ausreichend hohe Genexpression festlegen
+expr_threshold <- -5   # Expressionswerte über -5 gelten als ausreichend exprimiert
+
+# Mindestanzahl an Samples berechnen
+min_samples <- ceiling(
+  0.10 * ncol(tcga_exp_pathway)   # ein Gen muss in mindestens 10 % aller Samples über dem Threshold liegen
+)                                  # ceiling() rundet auf die nächste ganze Zahl auf
+
+# Für jedes Gen zählen, in wie vielen Samples die Expression über dem Threshold liegt
+n_expr_samples <- rowSums(
+  tcga_exp_pathway > expr_threshold,   # TRUE, wenn der Expressionswert über -5 liegt
+  na.rm = TRUE                         # fehlende Werte werden ignoriert
+)                                      # rowSums() zählt die TRUE-Werte pro Gen
+
+# Gene auswählen, die in genügend Samples exprimiert sind
+keep_genes <- n_expr_samples >= min_samples   # TRUE = Gen behalten, FALSE = Gen entfernen
+
+# Gefilterte Expressionsmatrix erstellen
+tcga_exp_clean <- tcga_exp_pathway[
+  keep_genes,                              # nur ausreichend exprimierte Gene behalten
+  ,
+  drop = FALSE                             # Ergebnis bleibt eine Matrix
+]
+# Ergebnisse der Filterung anzeigen
+cat(
+  "Expression threshold:",
+  expr_threshold,
+  "\n"
+)
+cat(
+  "Original genes:",
+  nrow(tcga_exp_pathway),                  # Anzahl der Gene vor der Filterung
+  "\n"
+)
+cat(
+  "Filtered genes:",
+  nrow(tcga_exp_clean),                    # Anzahl der Gene nach der Filterung
+  "\n"
+)
+cat(
+  "Removed genes:",
+  sum(!keep_genes),                        # Anzahl der entfernten Gene
+  "\n"
+)
+cat(
+  "Minimum samples:",
+  min_samples,                             # erforderliche Mindestanzahl an Samples
+  "\n"
+)
+```
+#### summary RNA seq Cleaning
+Summary RNA seq cleaning inklusive Pathway analysis
+```{r}
+library(ggplot2)   # lädt ggplot2 zur Erstellung des Balkendiagramms
+# Anzahl der Gene vor der Filterung bestimmen
+n_genes_start <- nrow(
+  tcga_exp                            # nrow() gibt die Anzahl der Gene bzw. Zeilen zurück
+)
+# Anzahl der Gene nach dem Varianzfilter bestimmen
+n_after_variance <- nrow(
+  tcga_exp_var_filtered               # enthält nur Gene oberhalb des Varianz-Schwellenwertes
+)
+# Anzahl der Gene nach dem Pathway-Filter bestimmen
+n_after_pathway <- nrow(
+  tcga_exp_pathway                    # enthält nur Gene, die in den Pathway-Listen vorkommen
+)
+# Anzahl der Gene nach dem Expressionsfilter bestimmen
+n_after_expression <- nrow(
+  tcga_exp_clean                      # enthält nur ausreichend exprimierte Gene
+)
+# Übersichtstabelle für die einzelnen Filterungsschritte erstellen
+filter_summary <- data.frame(
+  Step = factor(
+    c(
+      "Original",
+      "Variance Filter",
+      "Pathway Filter",
+      "Expression Filter"
+    ),
+
+    levels = c(
+      "Original",
+      "Variance Filter",
+      "Pathway Filter",
+      "Expression Filter"
+    )                                  # legt die Reihenfolge der Balken fest
+  ),
+
+  Genes = c(
+    n_genes_start,                     # ursprüngliche Anzahl der Gene
+    n_after_variance,                  # Anzahl nach Varianzfilter
+    n_after_pathway,                   # Anzahl nach Pathway-Filter
+    n_after_expression                 # Anzahl nach Expressionsfilter
+  )
+)
+# Prozentualen Anteil der verbleibenden Gene berechnen
+filter_summary$Percentage_remaining <- round(
+  (filter_summary$Genes / n_genes_start) * 100,  # Anteil relativ zur ursprünglichen Genanzahl
+  2                                              # auf zwei Nachkommastellen runden
+)
+# Balkendiagramm erstellen
+ggplot(
+  filter_summary,                              # Datensatz mit Filterungsschritten und Genanzahl
+  aes(
+    x = Step,                                  # X-Achse: Filterungsschritt
+    y = Genes,                                 # Y-Achse: Anzahl der Gene
+    fill = Step                                # jeder Schritt erhält eine eigene Farbe
+  )
+) +
+  geom_bar(
+    stat = "identity",                         # verwendet die vorhandenen Genanzahlen direkt als Balkenhöhe
+    width = 0.7,                               # Breite der Balken
+    color = "black",                           # schwarze Umrandung
+    alpha = 0.9                                # leichte Transparenz
+  ) +
+
+  geom_text(
+    aes(
+      label = paste0(
+        Genes,                                 # absolute Anzahl der Gene
+        " genes\n(",                           # \n erzeugt einen Zeilenumbruch
+        Percentage_remaining,                  # prozentual verbleibender Anteil
+        "%)"
+      )
+    ),
+    vjust = -0.6,                              # Text leicht oberhalb der Balken platzieren
+    size = 3,                                  # Schriftgröße
+    fontface = "bold",                         # Text fett darstellen
+    color = "#240046"                          # Textfarbe
+  ) +
+
+  expand_limits(
+    y = max(filter_summary$Genes) * 1.12       # erweitert die Y-Achse, damit Beschriftungen nicht abgeschnitten werden
+  ) +
+
+  scale_fill_manual(
+    values = c(
+      "Original" = "#4361EE",                  # Farbe für ursprüngliche Genanzahl
+      "Variance Filter" = "#F72585",           # Farbe für Varianzfilter
+      "Pathway Filter" = "#7209B7",            # Farbe für Pathway-Filter
+      "Expression Filter" = "#4CC9F0"          # Farbe für Expressionsfilter
+    )
+  ) +
+
+  theme_bw()                                   # verwendet ein weißes Plot-Design mit Rahmen
+  +
+  labs(
+    title = "Gene Counts After Filtering",     # Titel des Plots
+    x = "",                                    # keine zusätzliche X-Achsenbeschriftung
+    y = "Number of Genes"                      # Beschriftung der Y-Achse
+  ) +
+
+  theme(
+    plot.title = element_text(
+      face = "bold",                           # Titel fett darstellen
+      hjust = 0.5,                             # Titel zentrieren
+      size = 18,                               # Schriftgröße des Titels
+      color = "#3A0CA3"                        # Titelfarbe
+    ),
+
+    axis.title.y = element_text(
+      face = "bold",                           # Y-Achsentitel fett darstellen
+      size = 13                                # Schriftgröße des Y-Achsentitels
+    ),
+
+    axis.text.x = element_text(
+      face = "bold",                           # Beschriftungen der Filterungsschritte fett
+      size = 12,                               # Schriftgröße
+      color = "black",                         # Textfarbe
+      angle = 15,                              # Beschriftungen leicht drehen
+      hjust = 1                                # horizontale Ausrichtung nach der Drehung
+    ),
+
+    axis.text.y = element_text(
+      size = 11,                               # Schriftgröße der Y-Achsenwerte
+      color = "black"                          # Textfarbe
+    ),
+
+    legend.position = "none",                  # Legende ausblenden, da die Schritte bereits beschriftet sind
+    panel.grid.minor = element_blank(),        # kleinere Gitternetzlinien entfernen
+    panel.grid.major.x = element_blank()       # vertikale Hauptgitternetzlinien entfernen
+  )
+```
+The sequential filtering strategy substantially reduced the number of genes included in the analysis. Starting from 60,498 genes, variance filtering retained 45,373 genes (75.0%), indicating that approximately one quarter of genes showed little variability across samples. Restricting the dataset to genes represented in pathway databases further reduced the dataset to 30,839 genes (51.0% of the original set). Finally, applying the expression filter retained 7,694 genes (12.7% of the original dataset), representing genes that were both biologically relevant for pathway analysis and sufficiently expressed across samples.
+
+#### Save cleaned datasets (tcga_exp)
+
+```{r}
+# Save cleaned datasets
+saveRDS(
+  tcga_exp_clean,
+  "tcga_exp_clean_final.rds"
+)
+saveRDS(
+  tcga_annot_clean,
+  "tcga_annot_clean_final.rds"
+)
+```
+
+
+
+
+
+### THCA RNA data preparation and cleaning
+
+Before performing the THCA-specific analyses, the tumor and matched normal RNA expression matrices were extracted from the provided TCGA dataset. The data were then cleaned to ensure consistent gene identifiers, matching gene sets and suitable expression values for the subsequent pathway-level analyses.
+
+#### Extraction of the THCA data
+
+```{r}
+#### Extraction of the THCA data
+
+# ------------------------------------------------------------
+# ALLGEMEIN: Dieser Chunk waehlt den THCA-Datensatz (Thyroid 
+# Carcinoma) aus der Gesamtliste aller Tumorarten aus und trennt 
+# ihn in Tumor- und Normalprobenmatrix. Zusaetzlich werden die 
+# Original-Gennamen gesichert, bevor sie im naechsten Schritt 
+# bereinigt werden.
+# ------------------------------------------------------------
+
+# tcga_tumor_norm ist eine Liste mit einem Eintrag pro Tumorart.
+# Hier wird gezielt der Eintrag "THCA" herausgegriffen.
+thca <- tcga_tumor_norm[["THCA"]]
+
+# thca ist selbst wieder eine Liste mit den Eintraegen "tumor" 
+# und "normal". Hier holen wir die Tumor-Expressionsmatrix raus.
+#
+# Zeilen: Gene
+# Spalten: Tumorproben
+# Werte: Genexpressionswerte
+thca_tumor <- thca[["tumor"]]
+
+# Gleiches Prinzip, aber fuer die gematchten Normalproben 
+# (gesundes Gewebe derselben Patienten).
+#
+# Zeilen: Gene
+# Spalten: Normalproben
+# Werte: Genexpressionswerte
+thca_normal <- thca[["normal"]]
+
+# Die Zeilennamen (= Gennamen) der Tumormatrix werden separat 
+# gespeichert, BEVOR sie veraendert werden. So haben wir spaeter 
+# noch den Vergleich "vorher/nachher" fuer das Cleaning.
+gene_names_tumor <- rownames(thca_tumor)
+
+# Gleiches fuer die Normalmatrix.
+gene_names_normal <- rownames(thca_normal)
+```
+
+### Cleaning tumor gene identifiers
+##### THCA tumor samples
+The original tumor gene identifiers contained combined identifiers separated by a vertical bar. Only the gene symbol after this separator was retained. Missing or empty gene symbols were replaced with the original identifier, and duplicated symbols were converted into unique row names.
+
+```{r}
+#### Cleaning tumor gene identifiers
+
+# ------------------------------------------------------------
+# ALLGEMEIN: Die Original-Gen-IDs bestehen aus zusammengesetzten 
+# Bezeichnungen, getrennt durch "|" (z.B. "GeneName|EntrezID"). 
+# Dieser Chunk extrahiert nur das eigentliche Gensymbol, ersetzt 
+# fehlende Werte durch die Original-ID und macht doppelte Symbole 
+# eindeutig, damit sie als Zeilennamen verwendet werden koennen.
+# ------------------------------------------------------------
+
+# Zeilennamen (Gen-IDs) der Tumormatrix erneut holen.
+gene_names_tumor <- rownames(thca_tumor)
+
+# sub(".*\\|", "", x) entfernt alles bis einschliesslich des 
+# letzten "|". Uebrig bleibt nur das Gensymbol nach dem Strich.
+# Beispiel: "TP53|7157" -> "7157" bleibt NICHT stehen, sondern 
+# der Teil NACH dem "|" wird behalten (hier: alles vor dem 
+# letzten "|" wird geloescht).
+gene_symbols_tumor <- sub(".*\\|", "", gene_names_tumor)
+ 
+# Falls ein Gensymbol nach dem Splitten leer ("") oder NA ist,
+# wird stattdessen die urspruengliche, vollstaendige ID 
+# eingesetzt. So geht kein Gen verloren, nur weil das Splitten 
+# nicht funktioniert hat.
+gene_symbols_tumor[gene_symbols_tumor == "" | is.na(gene_symbols_tumor)] <-
+   gene_names_tumor[gene_symbols_tumor == "" | is.na(gene_symbols_tumor)]
+ 
+# make.unique() haengt an doppelte Eintraege ein Suffix an 
+# (z.B. "TP53", "TP53.1", "TP53.2"), damit jeder Zeilenname 
+# eindeutig ist. Das ist noetig, weil R keine doppelten 
+# Zeilennamen in einer Matrix erlaubt bzw. das spaeter Probleme 
+# beim Indizieren macht.
+gene_symbols_tumor_unique <- make.unique(gene_symbols_tumor)
+ 
+# Die bereinigten, eindeutigen Gensymbole werden als neue 
+# Zeilennamen der Tumormatrix gesetzt.
+rownames(thca_tumor) <- gene_symbols_tumor_unique
+```
+
+##### THCA normal samples
+The same cleaning procedure was applied to the normal sample gene identifiers, 
+ensuring that both the tumor and normal matrices use consistent, unique gene symbols.
+
+```{r}
+#### Cleaning normal gene identifiers
+
+# ------------------------------------------------------------
+# ALLGEMEIN: Exakt dieselbe Bereinigung wie oben, jetzt fuer die 
+# Normalprobenmatrix, damit Tumor- und Normaldaten am Ende 
+# dieselbe Gen-ID-Logik verwenden.
+# ------------------------------------------------------------
+
+# Zeilennamen (Gen-IDs) der Normalmatrix holen.
+gene_names_normal <- rownames(thca_normal)
+ 
+# Wie oben: nur das Gensymbol nach dem "|" behalten.
+gene_symbols_normal <- sub(".*\\|", "", gene_names_normal)
+ 
+# Wie oben: leere/NA Symbole durch Original-ID ersetzen.
+gene_symbols_normal[gene_symbols_normal == "" | is.na(gene_symbols_normal)] <-
+   gene_names_normal[gene_symbols_normal == "" | is.na(gene_symbols_normal)]
+ 
+# Wie oben: doppelte Symbole eindeutig machen.
+gene_symbols_normal_unique <- make.unique(gene_symbols_normal)
+ 
+# Neue, eindeutige Zeilennamen setzen.
+rownames(thca_normal) <- gene_symbols_normal_unique
+```
+
+##### Verification of unique gene identifiers
+As a control step, the number of duplicated row names was checked in both matrices 
+to confirm that the gene identifiers are now unique.
+
+```{r}
+# c) Kontrolle
+
+# ------------------------------------------------------------
+# ALLGEMEIN: Prueft, ob nach dem Cleaning noch doppelte 
+# Gennamen vorhanden sind. Sollte 0 sein, da make.unique() 
+# bereits alle Duplikate aufgeloest hat.
+# ------------------------------------------------------------
+
+# Zaehlt, wie viele Zeilennamen in thca_tumor doppelt vorkommen.
+sum(duplicated(rownames(thca_tumor)))
+
+# Gleiche Pruefung fuer thca_normal.
+sum(duplicated(rownames(thca_normal)))
+```
+##### Visualization of gene ID cleaning
+To illustrate the effect of the cleaning step, a comparison table shows the first 
+eight gene identifiers before and after processing.
+
+```{r}
+# d) Visualize gene ID cleaning
+
+# ------------------------------------------------------------
+# ALLGEMEIN: Erstellt eine kleine Vergleichstabelle, die zeigt, 
+# wie die ersten 8 Gen-IDs vor und nach dem Cleaning aussehen. 
+# Dient nur der Dokumentation/Nachvollziehbarkeit, veraendert 
+# keine Daten.
+# ------------------------------------------------------------
+
+# data.frame mit zwei Spalten: 
+# "Before" = urspruengliche Gen-IDs (erste 8), 
+# "After"  = bereinigte Gen-IDs (erste 8, gleiche Reihenfolge).
+gene_id_comparison <- data.frame(
+   Before = gene_names_tumor[1:8],
+   After = rownames(thca_tumor)[1:8]
+ )
+ 
+# knitr::kable() gibt die Tabelle formatiert im Report/HTML aus.
+knitr::kable(
+   gene_id_comparison,
+   caption = "Gene IDs before and after cleaning"
+ )
+```
+
+#### Initial dimensions of the THCA matrices
+The dimensions of the tumor and normal expression matrices were checked prior to matching, to serve as a reference point for tracking how many genes are removed  in subsequent steps.
+
+```{r}
+# Dimensionen vor Cleaning
+
+# ------------------------------------------------------------
+# ALLGEMEIN: Zeigt die Anzahl Gene (Zeilen) und Proben (Spalten) 
+# in beiden Matrizen an, bevor Gene gefiltert/gematcht werden. 
+# Dient als Referenzpunkt, um spaeter zu sehen, wie viele Gene 
+# durch die folgenden Schritte entfernt wurden.
+# ------------------------------------------------------------
+
+# dim() gibt einen Vektor mit c(Anzahl Zeilen, Anzahl Spalten) 
+# zurueck, also c(Anzahl Gene, Anzahl Tumorproben).
+dim(thca_tumor)
+
+# Gleiches fuer die Normalmatrix: c(Anzahl Gene, Anzahl Normalproben).
+dim(thca_normal)
+```
+#### Assessment of missing values
+The number of missing values (NA) was checked in both matrices as a quality control step before further computations.
+
+```{r}
+# Missing Values pruefen
+
+# ------------------------------------------------------------
+# ALLGEMEIN: Zaehlt, wie viele fehlende Werte (NA) in den beiden 
+# Expressionsmatrizen vorhanden sind. Wichtig zu wissen, bevor 
+# man mit den Werten rechnet (z.B. Mittelwerte, Filter), da NAs 
+# sonst zu Fehlern oder falschen Ergebnissen fuehren koennen.
+# ------------------------------------------------------------
+
+# sum(is.na(x)) zaehlt alle NA-Werte in der gesamten Matrix 
+# (ueber alle Zeilen und Spalten hinweg).
+sum(is.na(thca_tumor))
+
+# Gleiche Pruefung fuer die Normalmatrix.
+sum(is.na(thca_normal))
+```
+
+#### Matching genes between tumor and normal samples
+Tumor and normal matrices were restricted to their common set of genes and  reordered so that gene identifiers align across both matrices, ensuring that each row corresponds to the same gene in both datasets.
+
+```{r}
+# Match genes between tumor and normal
+
+# ------------------------------------------------------------
+# ALLGEMEIN: Tumor- und Normalmatrix enthalten nicht zwangslaeufig 
+# exakt dieselben Gene in derselben Reihenfolge. Dieser Chunk 
+# reduziert beide Matrizen auf die gemeinsame Gen-Schnittmenge 
+# und bringt sie in dieselbe Zeilen-Reihenfolge, damit Gen X in 
+# Zeile i in beiden Matrizen wirklich dasselbe Gen ist.
+# ------------------------------------------------------------
+
+# intersect() findet alle Gennamen, die in BEIDEN Matrizen 
+# vorkommen (Schnittmenge der Zeilennamen).
+common_genes <- intersect(rownames(thca_tumor), rownames(thca_normal))
+
+# Tumormatrix auf die gemeinsamen Gene reduzieren.
+thca_tumor <- thca_tumor[common_genes, ]
+
+# Normalmatrix auf die gemeinsamen Gene reduzieren.
+thca_normal <- thca_normal[common_genes, ]
+
+# Sicherstellen, dass die Zeilenreihenfolge in thca_normal exakt 
+# der Reihenfolge in thca_tumor entspricht (nicht nur dieselben 
+# Gene, sondern auch dieselbe Anordnung).
+thca_normal <- thca_normal[rownames(thca_tumor), ]
+
+# Kontrolle: TRUE bedeutet, die Gen-Reihenfolge in beiden 
+# Matrizen stimmt jetzt exakt ueberein.
+all(rownames(thca_tumor) == rownames(thca_normal))   #true sagt, Reihenfolge passt
+```
+
+
+#### Expression-based gene filtering
+
+Genes with consistently very low expression provide little information for comparisons between tumor and normal samples. Therefore, the overall expression distribution was inspected before applying a low-expression filter.
+
+##### Expression distribution before filtering
+The tumor and normal matrices were combined to visualize the overall distribution of RNA expression values. A threshold of log2(TPM) = -7 was used to identify genes with extremely low expression. The density plot shows the global expression distribution, whereas the violin plot compares the distributions between tumor and normal samples.
+
+```{r}
+# a) Violin-QC before filtering
+
+# ------------------------------------------------------------
+# ALLGEMEIN: Dieser Chunk bestimmt einen Expressions-Schwellenwert 
+# (Threshold), um spaeter niedrig exprimierte Gene herauszufiltern. 
+# Dazu werden Tumor- und Normalproben zusammengefuehrt, die 
+# Verteilung aller Expressionswerte als Dichteplot dargestellt 
+# und zusaetzlich als Violinplot pro Gruppe (Tumor/Normal) 
+# visualisiert, jeweils mit eingezeichnetem Threshold.
+# ------------------------------------------------------------
+
+# Tumor- und Normalmatrix spaltenweise zusammenfuegen 
+# (gleiche Gene/Zeilen, Spalten = alle Proben).
+thca_combined <- cbind(thca_tumor, thca_normal)
+
+# Alle Werte der kombinierten Matrix in einen einzigen Vektor 
+# umwandeln, um die Gesamtverteilung zu betrachten.
+expr_values <- as.numeric(as.matrix(thca_combined))
+
+# NA-Werte entfernen, da density() sonst nicht funktioniert.
+expr_values <- expr_values[!is.na(expr_values)]
+
+# Manuell festgelegter Schwellenwert: Werte unterhalb gelten 
+# als "nicht/kaum exprimiert". -7 wurde anhand der Verteilung 
+# (siehe Dichteplot unten) gewaehlt.
+expr_threshold <- -7
+
+# Dichtefunktion (Density) der Expressionswerte berechnen, 
+# um die Verteilungsform sichtbar zu machen.
+dens <- density(expr_values)
+
+# Dichteplot der gesamten Expressionswerte zeichnen.
+plot(
+  dens,
+  xlab = "log2(TPM)",
+  ylab = "Density",
+  lwd = 3,
+  col = "darkblue"
+)
+
+# Vertikale Linie beim gewaehlten Threshold einzeichnen, 
+# um zu zeigen, wo der Cutoff liegt.
+abline(
+  v = expr_threshold,
+  col = "red",
+  lty = 2,
+  lwd = 2.5
+)
+
+# Beschriftung neben der Threshold-Linie.
+text(
+  x = expr_threshold + 0.5,
+  y = 0.205,
+  labels = "threshold = -7",
+  col = "red",
+  cex = 1,
+  pos = 4
+)
+
+# data.frame erstellen, das jeder Probe (Spalte) die Gruppe 
+# "Tumor" oder "Normal" zuordnet - noetig fuer den Violinplot.
+sample_group <- data.frame(
+  sample = colnames(thca_combined),
+  group = c(
+    rep("Tumor", ncol(thca_tumor)),
+    rep("Normal", ncol(thca_normal))
+  )
+)
+
+# Matrix von "wide" (Gene x Proben) in "long" Format umwandeln: 
+# eine Zeile pro Gen-Proben-Kombination. Das braucht ggplot2.
+expr_long <- melt(as.matrix(thca_combined))
+
+# Spalten sinnvoll benennen.
+colnames(expr_long) <- c(
+  "gene",
+  "sample",
+  "expression"
+)
+
+# Gruppenzugehoerigkeit (Tumor/Normal) an jede Zeile anhaengen, 
+# gematcht ueber die Spalte "sample".
+expr_long <- merge(
+  expr_long,
+  sample_group,
+  by = "sample"
+)
+
+# Violinplot: zeigt die Verteilung der Expressionswerte 
+# getrennt fuer Tumor und Normal, inkl. Boxplot und Threshold-Linie.
+ggplot(expr_long, aes(x = group, y = expression, fill = group)) +
+
+  # Farbiger Hintergrundbereich unterhalb des Thresholds, 
+  # um den "Low-Expression"-Bereich optisch hervorzuheben.
+  annotate(
+    "rect",
+    xmin = -Inf,
+    xmax = Inf,
+    ymin = -Inf,
+    ymax = expr_threshold,
+    alpha = 0.12,
+    fill = "#E9D5FF"
+  ) +
+
+  # Violinform zeigt die Verteilungsdichte pro Gruppe.
+  geom_violin(
+    trim = TRUE,
+    alpha = 0.85,
+    color = "#240046"
+  ) +
+
+  # Zusaetzlicher schmaler Boxplot in der Mitte jeder Violine 
+  # fuer Median/Quartile.
+  geom_boxplot(
+    width = 0.12,
+    outlier.shape = NA,
+    alpha = 0.9,
+    fill = "#4CC9F0",
+    color = "black"
+  ) +
+
+  # Horizontale Linie beim Threshold, diesmal im Violinplot.
+  geom_hline(
+    yintercept = expr_threshold,
+    linetype = "dashed",
+    color = "#C9184A",
+    linewidth = 1
+  ) +
+
+  # Textlabel fuer den Threshold im Plot.
+  annotate(
+    "text",
+    x = 1.5,
+    y = expr_threshold + 0.7,
+    label = "threshold = -7",
+    color = "#C9184A",
+    size = 4,
+    fontface = "bold"
+  ) +
+
+  # Manuelle Farbzuordnung: Tumor lila, Normal pink.
+  scale_fill_manual(
+    values = c(
+      "Tumor" = "#7B2CBF",
+      "Normal" = "#F72585"
+    )
+  ) +
+
+  theme_bw(base_size = 14) +
+
+  theme(
+    axis.title = element_text(
+      face = "bold",
+      color = "#240046"
+    ),
+
+    axis.text = element_text(color = "black"),
+
+    legend.position = "none",
+
+    panel.grid.major = element_line(color = "grey85"),
+
+    panel.grid.minor = element_blank()
+  ) +
+
+  labs(
+    x = "Sample Group",
+    y = "log2(TPM)"
+  )
+```
+
+
+##### Low-expression filtering
+Genes with consistently very low expression were removed before the downstream analyses. A gene was retained if its expression exceeded the previously defined threshold in at least 10% of the tumor samples or at least 10% of the normal samples.
+
+The OR condition was used to preserve genes that may be specifically expressed in only one of the two groups. This is important because genes with tumor-specific or normal-specific expression could otherwise be removed even though they may contribute to biologically relevant differences between the two tissue types.
+
+
+```{r}
+# b) Low-expression filtering based on the selected expression threshold
+
+# ------------------------------------------------------------
+# ALLGEMEIN: Entfernt Gene, die in zu wenigen Proben ausreichend 
+# exprimiert sind. Ein Gen wird behalten, wenn es in mindestens 
+# 10% der Tumor- ODER 10% der Normalproben oberhalb des zuvor 
+# festgelegten Thresholds liegt.
+# ------------------------------------------------------------
+
+# Mindestanzahl an Proben, die ein Gen exprimieren muss: 
+# 10% der Tumorproben, aufgerundet.
+min_tumor_samples  <- ceiling(0.10 * ncol(thca_tumor))
+
+# Gleiches fuer Normalproben.
+min_normal_samples <- ceiling(0.10 * ncol(thca_normal))
+
+# Fuer jedes Gen (Zeile) zaehlen, in wie vielen Tumorproben der 
+# Expressionswert oberhalb des Thresholds liegt.
+n_expr_tumor  <- rowSums(thca_tumor > expr_threshold, na.rm = TRUE)
+
+# Gleiches fuer Normalproben.
+n_expr_normal <- rowSums(thca_normal > expr_threshold, na.rm = TRUE)
+
+# Ein Gen wird behalten, wenn es ENTWEDER in genuegend 
+# Tumorproben ODER in genuegend Normalproben ausreichend 
+# exprimiert ist.
+keep_genes <- (n_expr_tumor >= min_tumor_samples) |
+              (n_expr_normal >= min_normal_samples)
+
+# Tumormatrix auf die behaltenen Gene reduzieren.
+thca_tumor_clean  <- thca_tumor[keep_genes, ]
+
+# Normalmatrix auf die behaltenen Gene reduzieren.
+thca_normal_clean <- thca_normal[keep_genes, ]
+
+# Zusammenfassung der Filterparameter und Ergebnisse ausgeben.
+cat("Expression threshold:", round(expr_threshold, 3), "\n")
+cat("Original genes:", nrow(thca_tumor), "\n")
+cat("Filtered genes:", nrow(thca_tumor_clean), "\n")
+cat("Removed genes:", sum(!keep_genes), "\n")
+cat("Minimum tumor samples:", min_tumor_samples, "\n")
+cat("Minimum normal samples:", min_normal_samples, "\n")
+```
+
+##### Restriction to pathway-associated genes
+An external pathway gene set collection was loaded, and all genes across all 
+pathways were combined into a unique gene list. The low-expression-filtered RNA 
+data were then restricted to genes present in at least one pathway, yielding the 
+pathway-level datasets `thca_tumor_pathway` and `thca_normal_pathway` used for 
+downstream pathway analyses.
+
+```{r}
+# c) Pathway gene filter for THCA tumor/normal RNA data
+
+# ------------------------------------------------------------
+# ALLGEMEIN: Reduziert die bereits low-expression-gefilterten 
+# Daten weiter auf Gene, die in mindestens einem biologischen 
+# Pathway vorkommen. Dazu wird ein externer Pathway-Datensatz 
+# geladen, alle darin enthaltenen Gene gesammelt und mit den 
+# vorhandenen RNA-Genen abgeglichen.
+# -----------------------------------------------------------
+
+
+# Alle Gene aus allen Pathways sammeln.
+# unlist() macht aus allen einzelnen Pathway-Genlisten eine 
+# lange Genliste. unique() entfernt doppelte Gene.
+pathway_genes <- unique(unlist(pathway_list))
+
+# Gene aus den bereits low-expression-gefilterten RNA-Daten holen.
+rna_genes_clean <- rownames(thca_tumor_clean)
+
+# Schnittmenge bilden: nur Gene, die sowohl in den RNA-Daten 
+# als auch in mindestens einem Pathway vorkommen.
+genes_in_pathways <- intersect(rna_genes_clean, pathway_genes)
+
+# Neue Datensaetze erstellen, die nur noch die Pathway-Gene 
+# enthalten - diese werden fuer die Pathway-Analysen verwendet.
+thca_tumor_pathway  <- thca_tumor_clean[genes_in_pathways, ]
+thca_normal_pathway <- thca_normal_clean[genes_in_pathways, ]
+
+# Kontrollausgabe der Genanzahlen in den verschiedenen 
+# Verarbeitungsstufen.
+cat("Low-expression cleaned tumor genes:", nrow(thca_tumor_clean), "\n")
+cat("Low-expression cleaned normal genes:", nrow(thca_normal_clean), "\n")
+
+cat("Pathway-filtered tumor genes:", nrow(thca_tumor_pathway), "\n")
+cat("Pathway-filtered normal genes:", nrow(thca_normal_pathway), "\n")
+```
+
+#### Summary of the cleaning procedure
+
+A summary bar chart shows the number of genes remaining after each processing step (original, low-expression filtered, pathway filtered), with percentages relative to the original dataset, providing a final visual overview of the entire cleaning and filtering pipeline.
+```{r}
+# d) Uebersicht der Cleaning-Schritte
+
+# ------------------------------------------------------------
+# ALLGEMEIN:
+# Dieser Plot zeigt, wie viele Gene nach jedem Cleaning-Schritt
+# noch im THCA-RNA-Datensatz enthalten sind.
+#
+# Die Prozentangaben beziehen sich auf die urspruengliche
+# Anzahl an Genen vor dem Filtering.
+# ------------------------------------------------------------
+
+# Tabelle mit der Anzahl der Gene nach jedem Cleaning-Schritt erstellen.
+cleaning_summary_thca <- data.frame(
+  Step = factor(
+    c(
+      "Original\nRNA data",
+      "Low-expression\nfiltered",
+      "Pathway-\nfiltered"
+    ),
+    levels = c(
+      "Original\nRNA data",
+      "Low-expression\nfiltered",
+      "Pathway-\nfiltered"
+    )
+  ),
+
+  # Anzahl der Gene nach jedem Schritt speichern.
+  Genes = c(
+    nrow(thca_tumor),
+    nrow(thca_tumor_clean),
+    nrow(thca_tumor_pathway)
+  )
+)
+
+# Prozentualen Anteil relativ zur urspruenglichen Genanzahl berechnen.
+cleaning_summary_thca$Percentage <- round(
+  cleaning_summary_thca$Genes /
+    cleaning_summary_thca$Genes[1] * 100,
+  2
+)
+
+# Beschriftung fuer jeden Balken erstellen.
+#
+# Dabei werden die absolute Genanzahl und der Prozentwert
+# in zwei getrennten Zeilen angezeigt.
+cleaning_summary_thca$Label <- paste0(
+  cleaning_summary_thca$Genes,
+  "\n(",
+  cleaning_summary_thca$Percentage,
+  "%)"
+)
+
+# Balkendiagramm erstellen.
+ggplot(
+  cleaning_summary_thca,
+  aes(
+    x = Step,
+    y = Genes,
+    fill = Step
+  )
+) +
+
+  # Balken zeichnen.
+  geom_col(
+    width = 0.65,
+    color = "black",
+    alpha = 0.9
+  ) +
+
+  # Absolute Genanzahl und Prozentwert oberhalb der Balken anzeigen.
+  geom_text(
+    aes(
+      label = Label
+    ),
+
+    # Die Beschriftung etwas oberhalb des Balkens platzieren.
+    vjust = -0.25,
+
+    size = 4,
+    fontface = "bold",
+    color = "#240046",
+    lineheight = 0.95
+  ) +
+
+  # Der y-Achse oberhalb des groessten Balkens mehr Platz geben.
+  #
+  # Dadurch werden die Zahlen ueber den Balken nicht abgeschnitten.
+  scale_y_continuous(
+    limits = c(
+      0,
+      max(cleaning_summary_thca$Genes) * 1.30
+    ),
+
+    # Tausendertrennzeichen fuer eine bessere Lesbarkeit verwenden.
+    labels = scales::comma,
+
+    # Die y-Achse direkt bei 0 beginnen lassen.
+    expand = expansion(
+      mult = c(0, 0)
+    )
+  ) +
+
+  # Farben der drei Cleaning-Schritte festlegen.
+  scale_fill_manual(
+    values = c(
+      "Original\nRNA data" = "#4361EE",
+      "Low-expression\nfiltered" = "#F72585",
+      "Pathway-\nfiltered" = "#7209B7"
+    )
+  ) +
+
+  # Einen kuerzeren Titel verwenden, damit er vollstaendig sichtbar ist.
+  labs(
+    title = "Genes retained after THCA RNA cleaning",
+    x = NULL,
+    y = "Number of genes"
+  ) +
+
+  # Weisses Hintergrunddesign verwenden.
+  theme_bw(base_size = 13) +
+
+  theme(
+    # Titel mittig und etwas kleiner darstellen.
+    plot.title = element_text(
+      face = "bold",
+      hjust = 0.5,
+      size = 14,
+      color = "#3A0CA3",
+      margin = margin(
+        b = 12
+      )
+    ),
+
+    # Beschriftung der y-Achse hervorheben.
+    axis.title.y = element_text(
+      face = "bold",
+      size = 12,
+      margin = margin(
+        r = 8
+      )
+    ),
+
+    # Beschriftungen der x-Achse lesbar darstellen.
+    axis.text.x = element_text(
+      face = "bold",
+      size = 10.5,
+      color = "black",
+      lineheight = 0.9,
+      margin = margin(
+        t = 8
+      )
+    ),
+
+    # Zahlen der y-Achse schwarz darstellen.
+    axis.text.y = element_text(
+      color = "black",
+      size = 10
+    ),
+
+    # Legende entfernen, da die Kategorien bereits
+    # auf der x-Achse angegeben sind.
+    legend.position = "none",
+
+    # Kleine Gitterlinien entfernen.
+    panel.grid.minor = element_blank(),
+
+    # Vertikale Gitterlinien entfernen.
+    panel.grid.major.x = element_blank(),
+
+    # Mehr Abstand um den gesamten Plot lassen.
+    plot.margin = margin(
+      t = 15,
+      r = 15,
+      b = 15,
+      l = 15
+    )
+  )
+```
+
+### Preparation of THCA proteome data
+
+The THCA proteome dataset contained substantially fewer measured features than the RNA expression dataset. Therefore, no additional global expression-based filtering was applied at this stage to avoid further reducing the already limited protein coverage. Proteome-specific preprocessing was performed during the RNA-protein analysis, including matching proteins to RNA genes, handling missing values and restricting pathway analyses to pathways with sufficient protein coverage.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+## Proteome analysis
+
+### RNA–Protein Correlation Analysis in THCA Tumor Samples
+
+Proteome data were only available for tumor samples. Therefore, the comparison between RNA expression and protein abundance was restricted to tumor tissue. Normal RNA samples were not included in this analysis because corresponding normal proteome measurements were unavailable.
+
+
+#### Matching RNA and Proteome Data
+Only samples and genes available in both datasets were retained, to ensure a direct comparison between transcript and protein measurements. 
+
+```{r}
+# Check dimensions of RNA and proteome datasets
+dim(thca_tumor_clean)   
+dim(thca_prot)          
+
+
+# Identify shared samples
+matched_samples <- intersect(colnames(thca_tumor_clean), colnames(thca_prot))
+length(matched_samples)
+
+# Identify shared genes/proteins
+common_genes <- intersect(rownames(thca_tumor_clean),rownames(thca_prot))
+
+length(common_genes)
+head(common_genes)
+```
+
+
+The RNA and proteome matrices were reduced to the same set of samples and genes. This ensures that each RNA value is directly compared with the corresponding protein value from the same patient and gene.
+
+```{r}
+# Reduce RNA dataset to shared genes and matched samples.
+# common_genes selects only genes/proteins that are present in both datasets.
+# matched_samples selects only samples/patients that are present in both datasets.
+# After this step, the RNA matrix only contains values that can be directly compared to proteome values.
+
+rna_matched <- thca_tumor_clean[
+  common_genes,
+  matched_samples
+]
+
+# Reduce proteome dataset to the same shared genes and matched samples.
+# We use the same common_genes and matched_samples as above.
+# This makes sure that RNA and proteome matrices contain the same rows and columns.
+
+prot_matched <- thca_prot[
+  common_genes,
+  matched_samples
+]
+
+# Check dimensions after matching.
+# Both matrices should now have the same number of rows and columns.
+# Same rows = same genes/proteins.
+# Same columns = same samples/patients.
+
+dim(rna_matched)
+dim(prot_matched)
+```
+
+#### Spearman Correlation Analysis
+For each shared gene, a Spearman correlation was calculated between RNA expression and protein abundance across the matched tumor samples. This analysis tests whether patients with higher RNA expression for a given gene also tend to show higher protein abundance for the same gene.
+
+```{r}
+# Save the gene names from the matched RNA matrix.
+# rownames() gives the names of all genes that are present in both RNA and proteome data.
+# These are the genes for which we will calculate RNA-protein correlations.
+
+gene_names <- rownames(rna_matched)
+
+# Create empty numeric vectors to store the correlation results.
+# rho_values will store the Spearman correlation coefficient for each gene.
+# p_values will store the p-value for each gene-wise correlation test.
+# The length of both vectors is the same as the number of shared genes.
+
+rho_values <- numeric(length(gene_names))
+p_values <- numeric(length(gene_names))
+
+
+# Loop over all shared genes.
+# For every gene, we compare its RNA expression values with its protein abundance values across the matched samples.
+
+for(i in 1:length(gene_names)){
+
+  # Calculate Spearman correlation between RNA and protein values for one gene.
+  # rna_matched[i, ] selects all RNA values of gene i across the matched samples.
+  # prot_matched[i, ] selects all protein values of the same gene across the same matched samples.
+  # as.numeric() makes sure the values are treated as numeric vectors.
+  # method = "spearman" is used because Spearman correlation does not assume normal distribution.
+  # exact = FALSE is used because tied values were present in the data, so asymptotic p-values are calculated.
+
+  test <- cor.test(
+    as.numeric(rna_matched[i, ]),
+    as.numeric(prot_matched[i, ]),
+    method = "spearman",
+    exact = FALSE)     #Spearman correlations were calculated using asymptotic p-values because tied values were present in the data.
+
+  # Store the Spearman rho value for this gene.
+  # unname() removes the name attached to the correlation estimate.
+  rho_values[i] <- unname(test$estimate)
+
+  # Store the p-value for this gene.
+  # The p-value tells us whether the observed RNA-protein correlation is statistically significant.
+  p_values[i] <- test$p.value}
+```
+
+```{r}
+# Combine the results into one data frame.
+# Each row represents one shared gene.
+# Gene contains the gene name.
+# rho contains the Spearman correlation coefficient.
+# pvalue contains the p-value from the correlation test.
+
+cor_results <- data.frame(
+  Gene = gene_names,
+  rho = rho_values,
+  pvalue = p_values
+)
+```
+
+
+##### Multiple Testing Correction
+Since correlations were calculated for multiple genes, p-values were adjusted using the Benjamini–Hochberg false discovery rate method. This reduces the probability of falsely identifying genes as significant due to multiple testing.
+
+Genes were considered relevant if they fulfilled both criteria:
+
+- FDR < 0.05
+- |rho| > 0.3
+
+This means that selected genes show a statistically significant and at least moderate RNA–protein association.
+
+```{r}
+# Adjust the p-values for multiple testing.
+# We tested many genes at the same time, so some genes could appear significant just by chance.
+# p.adjust() corrects the raw p-values.
+# method = "BH" means Benjamini-Hochberg correction.
+# This controls the false discovery rate, so the expected proportion of false positives among significant results is reduced.
+
+cor_results$FDR <- p.adjust(
+  cor_results$pvalue,
+  method = "BH")           # method BH = Benjamini-Hochberg
+
+# Sort the results by the absolute strength of the correlation.
+# abs(cor_results$rho) ignores whether the correlation is positive or negative.
+# This means that both strong positive and strong negative correlations are placed at the top.
+# decreasing = TRUE means strongest correlations come first.
+
+cor_results <- cor_results[
+  order(abs(cor_results$rho), decreasing = TRUE),
+]
+
+# Show the first rows of the sorted result table.
+# These are the genes with the strongest RNA-protein correlations.
+
+head(cor_results)
+```
+
+```{r}
+# Summarize the distribution of all Spearman rho values.
+# This gives an overview of the RNA-protein correlation strength across all shared genes.
+# Important values are:
+# Min. = strongest negative correlation
+# Median = typical correlation value
+# Mean = average correlation value
+# Max. = strongest positive correlation
+
+summary(cor_results$rho)
+```
+
+Genes fulfilling the significance criteria were extracted for further investigation.
+
+```{r}
+# Extract genes that fulfill both significance criteria.
+# FDR < 0.05 means the correlation remains statistically significant after multiple testing correction.
+# abs(rho) > 0.3 means the correlation has at least a moderate effect size.
+# We use both criteria because a result should be statistically significant and biologically relevant.
+
+significant_genes <- cor_results[
+  cor_results$FDR < 0.05 &
+  abs(cor_results$rho) > 0.3,
+]
+
+# Count how many genes fulfill these criteria.
+nrow(significant_genes)
+
+# Show the first significant genes.
+# These genes have the strongest evidence for RNA-protein agreement or disagreement.
+
+head(significant_genes)
+```
+
+Positive correlation coefficients indicate that higher RNA expression levels are associated with higher protein abundance, whereas negative correlation coefficients indicate an inverse relationship.
+
+Among the shared genes, several genes showed strong positive RNA–protein correlations. Examples include CD4 (ρ = 0.78), CDKN2A (ρ = 0.77), and PHGDH (ρ = 0.76), indicating that transcript abundance for these genes closely reflects protein abundance across patients.
+
+
+
+##### Distribution of RNA–Protein Correlations
+To evaluate the overall distribution of RNA–protein associations across all genes, the distribution of Spearman correlation coefficients was visualized.
+
+```{r}
+
+# Calculate the median and mean Spearman rho across all genes.
+# The median describes the typical RNA-protein correlation.
+# The mean gives the average correlation, but it can be more influenced by extreme values.
+# Here, the median is especially useful because correlation values may not be normally distributed.
+
+median_rho <- median(cor_results$rho)
+mean_rho   <- mean(cor_results$rho)
+
+# Create a histogram of all gene-wise RNA-protein correlations.
+# Each value in cor_results$rho is the Spearman correlation for one gene.
+# The histogram shows whether most genes have weak, moderate, or strong RNA-protein correlation.
+# breaks = 20 defines the number of bins.
+# col defines the fill color of the bars.
+# border defines the outline color of the bars.
+# main, xlab and ylab define the plot title and axis labels.
+
+hist(
+  cor_results$rho,
+  breaks = 20,
+  col    = "#7ECECA",
+  border = "#2E8B8A",
+  main   = "Distribution of RNA–Protein Correlations",
+  xlab   = expression(Spearman~rho),
+  ylab   = "Frequency"
+)
+
+# Add a vertical dashed line at the median rho value.
+# This helps us see where the typical correlation lies in the distribution.
+
+abline(
+  v   = median_rho,
+  col = "#8B1A1A",
+  lwd = 2,
+  lty = 2
+)
+
+# Add a text label showing the median value.
+# max(hist(..., plot = FALSE)$counts) is used to place the label near the top of the plot.
+# plot = FALSE means that R calculates the histogram counts without drawing a second histogram.
+
+text(
+  x      = median_rho + 0.02,
+  y      = max(hist(cor_results$rho, breaks = 20, plot = FALSE)$counts) * 0.95,
+  labels = paste0("median = ", round(median_rho, 2)),
+  col    = "#8B1A1A",
+  pos    = 4
+)
+```
+
+```{r}
+
+# A density plot shows the smoothed distribution of gene-level RNA-protein correlations.
+# Each rho value represents the Spearman correlation between RNA and protein abundance
+# for one gene across matched THCA tumor samples.
+
+# Count the total number of tested genes.
+n_total <- nrow(cor_results)
+
+# Count genes that fulfill both selected criteria:
+# FDR < 0.05 means statistically significant after multiple testing correction.
+# abs(rho) > 0.3 means at least moderate correlation strength.
+n_above <- sum(cor_results$FDR < 0.05 & abs(cor_results$rho) > 0.3)
+
+# Calculate the percentage of relevant genes among all tested genes.
+pct_above <- round(n_above / n_total * 100)
+
+# Create a label for the number and percentage of relevant genes.
+label_text <- paste0("n = ", n_above, " (", pct_above, "%)")
+
+# Calculate the median rho value.
+# This is used for the vertical median line and its label.
+median_rho   <- median(cor_results$rho, na.rm = TRUE)
+median_label <- paste0("median = ", round(median_rho, 2))
+
+# Create the gene-level density plot.
+p_gene_density <- ggplot(cor_results, aes(x = rho)) +
+  
+  # Draw the smoothed distribution of gene-level RNA-protein correlations.
+  geom_density(
+    fill  = "#7ECECA",
+    color = "#2E8B8A",
+    alpha = 0.7
+  ) +
+
+  # Add a dashed vertical line at the median rho value.
+  geom_vline(
+    xintercept = median_rho,
+    linetype   = "dashed",
+    color      = "gray40",
+    linewidth  = 0.6
+  ) +
+
+  # Add a dashed vertical line at rho = 0.3.
+  # This marks the threshold for at least moderate positive correlation.
+  geom_vline(
+    xintercept = 0.3,
+    linetype   = "dashed",
+    color      = "gray40",
+    linewidth  = 0.6
+  ) +
+
+  # Add a label for the median rho value.
+  annotate(
+    "text",
+    x     = median_rho - 0.06,
+    y     = 1.95,
+    label = median_label,
+    hjust = 1,
+    color = "gray40",
+    size   = 3.6,
+    family = "sans"
+  ) +
+
+  # Add a label for the rho = 0.3 threshold.
+  annotate(
+    "text",
+    x     = 0.36,
+    y     = 1.95,
+    label = "rho = 0.3",
+    hjust = 0,
+    color = "gray40",
+    size   = 3.6,
+    family = "sans"
+  ) +
+
+  # Add the multiple-testing significance threshold.
+  # BH/FDR < 0.05 is shown as text because FDR is not an x-axis value.
+  annotate(
+    "text",
+    x     = 0.36,
+    y     = 1.70,
+    label = "BH/FDR < 0.05",
+    hjust = 0,
+    color = "gray40",
+    size   = 3.4,
+    family = "sans"
+  ) +
+
+  # Define the x-axis range and tick labels.
+  # This makes the gene-level plot visually comparable to the pathway-level plot.
+  scale_x_continuous(
+    limits = c(-0.55, 0.85),
+    breaks = c(-0.5, 0, 0.5),
+    labels = c("-0.50", "0.00", "0.50")
+  ) +
+
+  # Fix the y-axis range from 0 to 2 for consistent scaling.
+  scale_y_continuous(
+    limits = c(0, 2),
+    breaks = c(0, 0.5, 1, 1.5, 2)
+  ) +
+
+  # Add title, subtitle, and axis labels.
+  labs(
+    title    = "Distribution of Spearman rho",
+    subtitle = "361 genes measured at both RNA and protein level",
+    x        = "Spearman rho (RNA vs. protein)",
+    y        = "Density"
+  ) +
+
+  # Use a clean poster-friendly theme.
+  theme_classic(base_size = 13) +
+  theme(
+    text          = element_text(family = "sans"),
+    axis.text.x   = element_text(size = 11),
+    axis.text.y   = element_text(size = 11),
+    axis.title    = element_text(size = 11),
+    plot.title    = element_text(size = 15, face = "plain", hjust = 0.5, color = "black"),
+    plot.subtitle = element_text(size = 11, hjust = 0.5, color = "gray30"),
+    plot.margin   = margin(10, 35, 10, 10)
+  )
+
+# Print the final gene-level density plot.
+p_gene_density
+```
+
+
+
+##### Results
+
+The distribution of RNA–protein correlation coefficients was shifted slightly toward positive values, with the highest density around rho ≈ 0.1–0.2.
+
+Most genes showed weak to moderate positive correlations, whereas strong positive and negative correlations were relatively uncommon.
+
+This indicates that transcript abundance explains part of the variability in protein levels, but additional regulatory mechanisms likely contribute substantially to protein abundance.
+
+```{r}
+# Show results
+# Here we summarize how many genes passed our significance criteria.
+# significant_genes already contains only genes with:
+# FDR < 0.05 and abs(rho) > 0.3.
+# These genes are interpreted as having a statistically significant and biologically relevant RNA-protein association.
+
+n_sig    <- nrow(significant_genes)
+
+# Genes that did not pass the criteria are counted as not significant.
+# This is calculated by subtracting the number of significant genes from the total number of tested genes.
+
+n_nonsig <- nrow(cor_results) - n_sig
+
+# Total number of shared genes tested for RNA-protein correlation.
+
+n_total  <- nrow(cor_results)
+
+# Create a small data frame for the bar plot.
+# Group describes the two categories shown on the x-axis.
+# Count gives the number of genes in each category.
+# Pct gives the percentage of all tested genes in each category.
+
+bar_df <- data.frame(
+  Group = c("Significant\n(ρ > 0.3)", "Not significant\n(ρ ≤ 0.3)"),
+  Count = c(n_sig, n_nonsig),
+  Pct   = c(round(n_sig / n_total * 100), round(n_nonsig / n_total * 100))
+)
+
+# Create a label combining the absolute count and the percentage.
+# This label will be printed above each bar.
+
+bar_df$Label <- paste0(bar_df$Count, "\n(", bar_df$Pct, "%)")
+
+# Create a bar plot comparing significant and not significant genes.
+# aes(x = Group, y = Count, fill = Group) means:
+# x-axis = gene category
+# y-axis = number of genes
+# fill color = category
+
+ggplot(bar_df, aes(x = Group, y = Count, fill = Group)) +
+  geom_bar(stat = "identity", width = 0.5) +
+
+  # Add count and percentage labels above the bars.
+
+  geom_text(
+    aes(label = Label),
+    vjust    = -0.3,
+    size     = 4,
+    fontface = "bold"
+  ) +
+
+  # Add some extra space above the bars so the labels are not cut off.
+
+  scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
+
+  # Manually define the colors for the two groups.
+
+  scale_fill_manual(values = c(
+    "Significant\n(ρ > 0.3)"     = "#2E8B8A",
+    "Not significant\n(ρ ≤ 0.3)" = "#7ECECA"
+  )) +
+
+  # Add title and axis labels.
+
+  labs(
+    title = "RNA–protein correlation: significant vs. not significant genes",
+    x     = "",
+    y     = "Number of genes"
+  ) +
+
+  # Use a clean theme and adjust text size.
+  # The legend is removed because the x-axis already shows the group names.
+
+  theme_classic(base_size = 12) +
+  theme(
+    text            = element_text(family = "sans"),
+    plot.title      = element_text(hjust = 0.5, face = "bold", size = 13),
+    axis.title      = element_text(size = 11),
+    axis.text       = element_text(size = 11),
+    legend.position = "none"
+  )
+```
+
+
+#### Genes with Significant RNA–Protein Associations
+Genes with significant and biologically relevant RNA–protein correlations were selected using the previously defined thresholds.
+
+
+```{r}
+
+# Count how many genes show a significant and biologically relevant RNA-protein relationship.
+# This answers the question:
+# How many of the shared genes show clear RNA-protein agreement or disagreement?
+
+nrow(significant_genes) #Wie viele Gene zeigen überhaupt eine signifikante RNA–Protein-Beziehung?
+
+# Show the first rows of the significant genes table.
+# This helps us see which genes passed the thresholds.
+# The table contains the gene name, rho, p-value and FDR.
+
+head(significant_genes)  #Welche Gene sind das konkret?
+```
+
+
+Among the 361 shared genes, 77 genes showed a significant and biologically relevant RNA-protein association, corresponding to approximately 21% of the analyzed genes.
+
+This indicates that only a subset of genes shows a clear correspondence between transcript abundance and protein abundance.
+
+Scatterplots were generated for IDO1 and CDKN2A as selected examples of strong RNA-protein associations. Both genes showed high Spearman correlations and were chosen because they are biologically interpretable in cancer. CDKN2A encodes a cell-cycle regulator and tumor suppressor involved in G1 cell-cycle control, whereas IDO1 encodes an enzyme of tryptophan catabolism that is linked to immune regulation and peripheral immune tolerance. It has been associated with the thyroid carcinoma microenvironment.
+
+Other highly correlated genes were also biologically meaningful: CD4 is related to immune-cell infiltration, PHGDH to serine metabolism, and MMP14 to extracellular matrix remodeling and invasion. EPPK1 has reported cancer expression but a less direct THCA-specific interpretation. Therefore, IDO1 and CDKN2A were chosen as representative examples with strong RNA-protein agreement and clearer relevance to THCA-related tumor biology.
+
+
+```{r}
+
+# Select two illustrative genes with strong RNA-protein agreement.
+# IDO1 and CDKN2A were chosen as biologically interpretable examples
+# among the top gene-level RNA-protein associations.
+
+top_genes <- c("CDKN2A", "IDO1")
+
+# Create a small data frame for each selected gene first.
+# This makes it possible to calculate shared axis limits
+# so that both scatterplots use the same x- and y-axis ranges.
+
+gene_data_list <- lapply(top_genes, function(gene) {
+  
+  # Extract matched RNA and protein values for the current gene.
+  
+  df <- data.frame(
+    rna  = as.numeric(rna_matched[gene, ]),
+    prot = as.numeric(prot_matched[gene, ])
+  )
+  
+  # Remove missing values, if present.
+  
+  df <- na.omit(df)
+  
+  # Add the gene name as an extra column.
+  
+  df$gene <- gene
+  
+  df
+})
+
+# Name the list entries using the corresponding gene names.
+# This makes it easier to access the data later.
+
+names(gene_data_list) <- top_genes
+
+# Calculate common x- and y-axis limits across both genes.
+# This ensures that the two scatterplots are directly comparable
+# and visually aligned on the poster.
+
+all_data <- do.call(rbind, gene_data_list)
+
+x_limits <- range(all_data$rna, na.rm = TRUE)
+y_limits <- range(all_data$prot, na.rm = TRUE)
+
+# Add a small margin around the limits so that points and labels
+# are not too close to the plot borders.
+
+x_padding <- 0.05 * diff(x_limits)
+y_padding <- 0.05 * diff(y_limits)
+
+x_limits <- c(x_limits[1] - x_padding, x_limits[2] + x_padding)
+y_limits <- c(y_limits[1] - y_padding, y_limits[2] + y_padding)
+
+# Create one scatterplot for each selected gene.
+# Each point represents one matched THCA tumor sample.
+# x-axis = RNA expression
+# y-axis = protein abundance
+
+plots <- lapply(top_genes, function(gene) {
+  
+  # Retrieve the prepared data frame for the current gene.
+  
+  df <- gene_data_list[[gene]]
+  
+  # Calculate Spearman correlation between RNA and protein values.
+  # The rho value is shown inside the plot.
+  
+  rho <- cor(df$rna, df$prot, method = "spearman")
+  rho_label <- paste0("rho = ", round(rho, 2))
+  
+  # Create the scatterplot.
+  # The regression line is shown only as a visual guide.
+  
+  ggplot(df, aes(x = rna, y = prot)) +
+    geom_point(
+      color = "#2E8B8A",
+      size  = 1.8,
+      alpha = 0.7
+    ) +
+    geom_smooth(
+      method    = "lm",
+      formula   = y ~ x,
+      se        = FALSE,
+      color     = "#E8825A",
+      linewidth = 0.8
+    ) +
+    
+    # Add the Spearman rho value inside the plot.
+    
+    annotate(
+      "text",
+      x      = -Inf,
+      y      = Inf,
+      label  = rho_label,
+      hjust  = -0.15,
+      vjust  = 1.4,
+      size   = 3.4,
+      color  = "black",
+      family = "sans"
+    ) +
+    
+    # Force both plots to use the same x- and y-axis ranges.
+    # This makes the visual comparison between genes fairer and cleaner.
+    
+    scale_x_continuous(limits = x_limits) +
+    scale_y_continuous(limits = y_limits) +
+    
+    # Add plot title and axis labels.
+    
+    labs(
+      title = gene,
+      x     = "RNA expression",
+      y     = "Protein abundance"
+    ) +
+    
+    # Use a clean theme and keep the style consistent
+    # with the other poster figures.
+    
+    theme_classic(base_size = 11) +
+    theme(
+      text        = element_text(family = "sans"),
+      plot.title  = element_text(size = 11, hjust = 0.5, color = "black"),
+      axis.title  = element_text(size = 11),
+      axis.text   = element_text(size = 11),
+      plot.margin = margin(5, 8, 5, 5)
+    )
+})
+
+# Combine both gene plots into one row.
+
+library(patchwork)
+
+wrap_plots(plots, ncol = 2) +
+  
+  # Add a title above both plots.
+  
+  plot_annotation(
+    title = "Examples of strong gene-level agreement",
+    theme = theme(
+      plot.title = element_text(
+        family = "sans",
+        size = 15,
+        hjust = 0.5
+      )
+    )
+  )
+```
+
+
+
+
+
+#### Influence of Protein Variability on RNA–Protein Correlations
+##### Examination of protein variance
+Genes with very low variability across patients may contain limited biological information and could potentially influence correlation analyses. Therefore, protein variance was examined to determine whether proteins with little variation affected the observed RNA–protein relationships.Protein variance was calculated on matched samples only, to ensure consistency with the subsequent correlation analysis.
+
+```{r}
+# Calculate the variance for each protein across the matched samples.
+# thca_prot[, matched_samples] selects only the proteome samples that also exist in the RNA dataset.
+# apply(..., 1, var) means:
+# apply the function var() row-wise.
+# Rows are proteins, so this calculates one variance value per protein.
+# The variance shows how much the protein abundance differs between patients.
+# Proteins with very low variance are almost constant across samples and are less informative for correlation analysis.
+
+protein_var <- apply(thca_prot[, matched_samples], 1, var)
+
+# Summarize the protein variance values.
+# This gives an overview of the range of variation in the proteome dataset.
+# Min. = lowest protein variance
+# Median = typical protein variance
+# Max. = highest protein variance
+
+summary(protein_var)
+
+
+# Convert the variance vector into a data frame.
+# ggplot works best with data frames.
+
+protein_var_df <- data.frame(Variance = protein_var)
+
+# Plot the distribution of protein variance.
+# Each bar shows how many proteins fall into a certain variance range.
+# This helps us see whether most proteins have low, medium, or high variation across patients.
+
+ggplot(protein_var_df, aes(x = Variance)) +
+  geom_histogram(
+    bins  = 30,
+    fill  = "#7ECECA",
+    color = "#2E8B8A"
+  ) +
+  labs(
+    title = "Distribution of Protein Variance",
+    x     = "Protein variance",
+    y     = "Number of proteins"
+  ) +
+  theme_classic(base_size = 12) +
+  theme(
+    text       = element_text(family = "sans"),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 13),
+    axis.title = element_text(size = 11),
+    axis.text  = element_text(size = 10)
+  )
+
+```
+
+A log transformation was applied because the variance distribution was strongly right-skewed. This reduces the effect of extreme values and improves visualization of the overall distribution.
+
+```{r}
+
+# Create a log-transformed version of the protein variance.
+# log10() makes the distribution easier to visualize when some proteins have much higher variance than others.
+# A small value, 0.001, is added before log transformation.
+# This avoids problems if any protein has variance 0, because log10(0) is not defined.
+
+protein_var_df <- data.frame(
+  LogVariance = log10(protein_var + 0.001)
+)
+
+# Plot the distribution of log-transformed protein variance.
+# This version is often easier to interpret when the original variance distribution is strongly skewed.
+# The x-axis now shows log10 protein variance instead of raw variance.
+
+ggplot(protein_var_df, aes(x = LogVariance)) +
+  geom_histogram(
+    bins  = 30,
+    fill  = "#7ECECA",
+    color = "#2E8B8A"
+  ) +
+  labs(
+    title = "Distribution of Protein Variance",
+    x     = "log10(Protein variance)",
+    y     = "Number of proteins"
+  ) +
+  theme_classic(base_size = 12) +
+  theme(
+    text       = element_text(family = "sans"),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 13),
+    axis.title = element_text(size = 11),
+    axis.text  = element_text(size = 10)
+  )
+```
+
+The variance distribution showed that many proteins had relatively low variance across patients, whereas only a smaller subset displayed high variability.
+
+The distribution was right-skewed, indicating that most proteins exhibited modest variation while only a few proteins varied strongly between patients.
+
+Importantly, no substantial accumulation of proteins with near-zero variance was observed, suggesting that the majority of proteins still contained informative variation.
+
+
+##### Variance filtering
+To investigate whether proteins with low variability influence the RNA–protein correlation results, proteins within the lowest 25% of the variance distribution were removed.
+
+
+```{r}
+# Remove proteins with lowest variance.
+# Low-variance proteins change very little across the matched tumor samples.
+# Such proteins are less informative for correlation analysis, because if a protein is nearly constant,
+# it is difficult to detect a meaningful relationship with RNA expression.
+
+# Define the variance threshold as the 25th percentile.
+# quantile(protein_var, 0.25) gives the value below which 25% of proteins fall.
+# This means that the lowest 25% of proteins by variance will be removed.
+
+var_threshold <- quantile(
+  protein_var,
+  0.25,
+  na.rm = TRUE
+)
+
+# Create a logical vector that marks which proteins should be kept.
+# TRUE means the protein has variance above the threshold.
+# FALSE means the protein belongs to the lowest-variance 25% and will be removed.
+
+keep_proteins <- protein_var > var_threshold
+
+# Filter the proteome dataset.
+# Only proteins with variance above the threshold are kept.
+# This creates a new proteome matrix with fewer, but more variable, proteins.
+
+thca_prot_filtered <- thca_prot[
+  keep_proteins,
+]
+
+# Check the dimensions after filtering.
+# The number of rows should be lower than before, because low-variance proteins were removed.
+# The number of columns should stay the same, because we filtered proteins, not samples.
+
+dim(thca_prot_filtered)
+```
+
+After filtering, the RNA and proteome datasets were matched again using shared genes and samples.
+
+```{r}
+# After filtering, the RNA and proteome datasets need to be matched again.
+# This is necessary because some proteins were removed from the proteome dataset.
+# Therefore, the set of shared RNA/protein genes may have changed.
+
+# Identify genes that are still present in both:
+# the cleaned RNA tumor dataset and the filtered proteome dataset.
+
+common_genes_filt <- intersect(
+  rownames(thca_tumor_clean),
+  rownames(thca_prot_filtered)
+)
+
+# Reduce the RNA matrix to the filtered shared genes and matched samples.
+# We use the same matched_samples as before, because the filtering removed proteins, not samples.
+
+rna_matched_filt <- thca_tumor_clean[
+  common_genes_filt,
+  matched_samples
+]
+
+# Reduce the filtered proteome matrix to the same genes and matched samples.
+# After this step, RNA and proteome matrices are aligned again.
+
+prot_matched_filt <- thca_prot_filtered[
+  common_genes_filt,
+  matched_samples
+]
+```
+
+
+##### Spearman correlation
+The RNA–protein correlation analysis was then repeated using the filtered dataset.
+
+```{r}
+# Prepare vectors for the repeated Spearman correlation analysis.
+# gene_names_filt contains all genes that remain after protein variance filtering.
+
+gene_names_filt <- rownames(rna_matched_filt)
+
+# Create empty numeric vectors to store the results.
+# rho_values_filt stores the Spearman rho value for each gene.
+# p_values_filt stores the p-value for each gene.
+
+rho_values_filt <- numeric(length(gene_names_filt))
+p_values_filt <- numeric(length(gene_names_filt))
+
+# Recalculate Spearman correlation for each remaining gene.
+# This repeats the same RNA-protein correlation analysis as before,
+# but now only using proteins that passed the variance filter.
+
+for(i in 1:length(gene_names_filt)){
+
+  # Calculate Spearman correlation between RNA expression and protein abundance.
+  # rna_matched_filt[i, ] contains RNA values of one gene across matched samples.
+  # prot_matched_filt[i, ] contains protein values of the same gene across matched samples.
+  # exact = FALSE is used because tied values can occur in the data.
+
+  test <- cor.test(
+    as.numeric(rna_matched_filt[i, ]),
+    as.numeric(prot_matched_filt[i, ]),
+    method = "spearman",
+    exact = FALSE
+  )
+
+  # Store correlation coefficient and p-value for this gene.
+
+  rho_values_filt[i] <- unname(test$estimate)
+  p_values_filt[i] <- test$p.value
+}
+
+# Combine the filtered correlation results into one data frame.
+# Each row represents one gene after variance filtering.
+
+cor_results_filt <- data.frame(
+  Gene = gene_names_filt,
+  rho = rho_values_filt,
+  pvalue = p_values_filt
+)
+
+# Adjust p-values using Benjamini-Hochberg correction.
+# This controls the false discovery rate after testing many genes.
+
+cor_results_filt$FDR <- p.adjust(
+  cor_results_filt$pvalue,
+  method = "BH"
+)
+
+# Extract significant and biologically relevant genes after filtering.
+# The criteria are the same as before:
+# FDR < 0.05 for statistical significance.
+# abs(rho) > 0.3 for at least moderate correlation strength.
+
+significant_genes_filt <- cor_results_filt[
+  cor_results_filt$FDR < 0.05 &
+  abs(cor_results_filt$rho) > 0.3,
+]
+
+# Compare the number of significant genes before and after variance filtering.
+# The first number is from the original analysis.
+# The second number is from the filtered analysis.
+# This helps us check whether removing low-variance proteins changes the main result.
+
+nrow(significant_genes)
+nrow(significant_genes_filt)
+```
+
+Removing the lowest 25% of protein variances reduced the number of proteins from 390 to 292.
+
+The number of significant RNA–protein associations changed only slightly:
+
+- without variance filtering: 77 genes
+- with variance filtering: 72 genes
+
+These results indicate that removing proteins with low variability had only a minor effect on the overall RNA–protein correlation analysis.
+
+This suggests that the identified RNA–protein associations are relatively robust and are not primarily driven by proteins with limited variability.
+
+
+##### Genes Affected by Variance Filtering
+
+```{r}
+# Identify significant genes that were lost after variance filtering.
+# setdiff(x, y) returns values that are present in x but not in y.
+# Here, we compare the significant genes from the original analysis with the significant genes from the filtered analysis.
+# These lost genes were significant before filtering, but are no longer significant after low-variance proteins were removed.
+
+lost_genes <- setdiff(
+  significant_genes$Gene,
+  significant_genes_filt$Gene
+)
+
+# Show the genes that were lost after filtering.
+# This helps us understand whether the filtering removed biologically interesting genes.
+
+lost_genes
+
+# Identify newly significant genes after variance filtering.
+# These genes were not significant in the original analysis,
+# but became significant after removing low-variance proteins.
+
+new_genes <- setdiff(
+  significant_genes_filt$Gene,
+  significant_genes$Gene
+)
+
+# Show the newly identified significant genes.
+# This helps us check whether the filtering changed the result substantially.
+
+new_genes
+```
+
+Variance filtering resulted in only minor changes in the set of significant genes:
+- significant genes before filtering: 77
+- significant genes after filtering: 72
+- genes lost after filtering: 9
+- newly identified genes: 4
+- net change: -5 genes
+
+Several genes that lost significance are associated with biologically relevant processes, including metabolism, cell growth, oxidative stress, inflammation and signaling pathways.
+
+Examples include:
+
+- ESRRA – metabolic regulation
+- RPS6KB1 – mTOR signaling and cell growth
+- SOD1 – oxidative stress response
+- PTGS2 – inflammation-related processes
+- PTCH1 – signaling regulation
+
+Newly identified genes included:
+
+- CD276
+- CDH1
+- MDM2
+- ACTB
+
+Because only a small number of genes changed after filtering, these findings suggest that the overall biological interpretation remains largely stable despite the removal of low-variance proteins.
+
+
+#### Conclusion
+
+The RNA-protein analysis was limited to 361 shared genes across 54 matched THCA tumor samples, because proteome data covered only a small subset of the genes measured by RNA-seq. Therefore, the analysis does not represent the full transcriptome, but only genes with available protein measurements. The generally weak to moderate correlations are biologically plausible, since mRNA abundance does not directly determine protein abundance. Translation efficiency, protein stability, degradation and post-translational regulation can all influence protein levels. Thus, RNA expression can partly reflect protein abundance for specific genes, but it is not a complete proxy for protein levels in THCA tumors.
+
+Although most genes showed relatively low correlation values, a subset of genes displayed strong and significant RNA-protein associations, indicating that transcript abundance can predict protein levels for specific genes.
+
+Variance filtering had only a minor impact on the results, suggesting that the identified RNA-protein relationships are relatively robust and are not primarily driven by proteins with low variability.
+
+Overall, these findings suggest that RNA expression partially explains protein abundance, while additional regulatory mechanisms likely contribute substantially to protein regulation in THCA tumors.
+
+
+
+
+### RNA and proteome pathway comparison
+
+The aim of this analysis was to investigate whether pathway activities
+observed at the RNA level are also reflected at the protein level.
+Therefore, pathway activities were calculated separately for both datasets
+and compared across patients.
+
+#### Matching RNA and Proteome Data
+
+```{r}
+# First, the dimensions of both datasets were examined.
+# dim() shows the number of rows and columns of a matrix or data frame.
+# For both datasets:
+# rows = genes/proteins
+# columns = samples/patients
+# This step helps us understand how much RNA and proteome data is available before matching.
+
+dim(thca_tumor_clean)   # RNA Tumor (cleaned): Gene x Samples
+dim(thca_prot)          # Proteom: Proteine x Samples
+
+
+# Identification of overlapping samples and genes.
+# Before RNA and protein values can be compared, both datasets must contain the same samples and genes.
+# colnames() extracts the sample names from both datasets.
+# intersect() keeps only the sample names that occur in both datasets.
+# These matched samples are the patients for which both RNA and proteome data are available.
+
+matched_samples <- intersect(
+  colnames(thca_tumor_clean),
+  colnames(thca_prot)
+)
+
+# Count the number of overlapping samples.
+# This tells us how many patients can be used for the RNA-protein comparison.
+
+length(matched_samples)
+
+# rownames() extracts the gene/protein names from both datasets.
+# intersect() keeps only genes/proteins that occur in both datasets.
+# These common genes are the features for which both RNA expression and protein abundance are available.
+
+common_genes <- intersect(
+  rownames(thca_tumor_clean),
+  rownames(thca_prot)
+)
+
+# Count the number of overlapping genes/proteins.
+# This tells us how many features can be compared directly between RNA and proteome data.
+
+length(common_genes)
+
+# Show the first shared genes/proteins as a quick check.
+
+head(common_genes)
+```
+
+```{r}
+# Identification of overlapping samples and genes.
+# Here, both datasets are reduced to the same shared genes and matched samples.
+# This is necessary so that both matrices have the same rows and columns.
+
+# The RNA matrix is filtered to:
+# common_genes = genes that also exist in the proteome dataset
+# matched_samples = samples that also exist in the proteome dataset
+
+rna_matched <- thca_tumor_clean[
+  common_genes,
+  matched_samples
+]
+
+# The proteome matrix is filtered using the same common_genes and matched_samples.
+# After this step, both matrices should be directly comparable.
+
+prot_matched <- thca_prot[
+  common_genes,
+  matched_samples
+]
+
+# Check dimensions after matching.
+# Both matrices should now have identical dimensions:
+# same number of rows = same genes/proteins
+# same number of columns = same samples/patients
+
+dim(rna_matched)
+dim(prot_matched)
+```
+
+After matching, both datasets contained identical samples and identical genes,
+allowing direct comparison of RNA expression and protein abundance values.
+
+
+
+#### Pathway preparation and filtering
+
+```{r}
+# To assess pathway coverage, the number of available genes/proteins per pathway was determined.
+# Pathways contain lists of genes.
+# However, not every pathway gene is available in the proteome dataset.
+# Therefore, we count how many pathway genes are actually present in the matched RNA-protein data.
+
+# Create a data frame with one row per pathway.
+# Pathway = pathway name
+# Total_genes_in_pathway = total number of genes in the original pathway gene set
+# Available_genes_in_RNA_protein = number of pathway genes that are available in the proteome data
+
+pathway_coverage <- data.frame(
+  Pathway = names(pathway_list),
+  Total_genes_in_pathway = sapply(pathway_list, length),
+  Available_genes_in_RNA_protein = sapply(pathway_list, function(gene_set) {
+    length(intersect(gene_set, rownames(prot_matched)))
+  })
+)
+
+
+# Show only a summary of the number of available proteins per pathway.
+# This avoids printing all pathway rows.
+# The summary helps us see whether many pathways have too few measured proteins.
+
+summary(pathway_coverage$Available_genes_in_RNA_protein)
+
+# Keep only pathways with at least 3 available proteins.
+# This minimum is used because a pathway score based on only 1 or 2 proteins would be unstable
+# and would not represent the pathway very well.
+
+min_genes <- 3
+
+# Select the names of pathways that pass the coverage filter.
+# Only pathways with at least min_genes available proteins are kept for further analysis.
+
+valid_pathways <- pathway_coverage$Pathway[
+  pathway_coverage$Available_genes_in_RNA_protein >= min_genes
+]
+
+# Count how many pathways passed the filtering step.
+
+length(valid_pathways)
+```
+
+
+- Original pathways: 611
+- Remaining pathways: 334
+- Removed pathways: 277
+
+Because proteome data contain substantially fewer measured features than RNA
+data, not all pathways contained enough proteins for meaningful analysis.
+Therefore, only pathways with at least three available proteins were retained
+for subsequent analyses.
+
+
+#### Calculation of pathway activity scores
+
+To summarize pathway activity into a single value per patient, pathway scores
+were calculated separately for RNA and proteome data using a Z-score-based
+approach.
+
+Before score calculation, genes/proteins with zero variance were removed
+because they do not contribute to differences between patients and cannot
+provide meaningful Z-scores.
+
+```{r}
+# Define a function to calculate Z-score-based pathway scores.
+# The goal of this function is to summarize many genes/proteins of one pathway
+# into one pathway activity score per sample.
+# This is done separately for each pathway and each sample.
+
+calculate_pathway_scores_z <- function(
+    data_matrix,
+    pathway_list,
+    selected_pathways,
+    min_genes = 3
+) {
+  
+  # Create an empty matrix for the final pathway scores.
+  # Rows will be pathways.
+  # Columns will be samples.
+  # At the beginning, all values are NA and will be filled later.
+
+  score_matrix <- matrix(
+    NA,
+    nrow = length(selected_pathways),
+    ncol = ncol(data_matrix)
+  )
+  
+  # Add pathway names as row names.
+  # Add sample names as column names.
+  # This makes the final matrix easier to interpret.
+
+  rownames(score_matrix) <- selected_pathways
+  colnames(score_matrix) <- colnames(data_matrix)
+  
+  # Loop over all selected pathways.
+  # Each pathway is processed individually.
+
+  for (pathway in selected_pathways) {
+    
+    # Extract all genes that belong to the current pathway.
+
+    genes_in_pathway <- pathway_list[[pathway]]
+    
+    # Identify which pathway genes are actually present in the input data matrix.
+    # This is important because not all pathway genes are available in the RNA or proteome data.
+
+    available_genes <- intersect(
+      genes_in_pathway,
+      rownames(data_matrix)
+    )
+    
+    # Only calculate a pathway score if at least min_genes genes/proteins are available.
+    # This avoids calculating unstable pathway scores from too few features.
+
+    if (length(available_genes) >= min_genes) {
+      
+      # Subset the data matrix to the available genes/proteins of this pathway.
+      # drop = FALSE keeps the result as a matrix even if only one row would remain.
+
+      pathway_data <- data_matrix[
+        available_genes,
+        ,
+        drop = FALSE
+      ]
+      
+      # Calculate the variance of each gene/protein across samples.
+      # Genes/proteins with variance 0 are constant across all samples.
+      # Constant features cannot be meaningfully z-standardized.
+
+      gene_var <- apply(pathway_data, 1, var, na.rm = TRUE)
+
+      # Keep only genes/proteins with variance greater than 0.
+      # This removes constant genes/proteins before z-score calculation.
+
+      pathway_data <- pathway_data[
+        gene_var > 0,
+        ,
+        drop = FALSE
+      ]
+      
+      # After removing constant genes/proteins, check again whether enough features remain.
+      # nrow(pathway_data) >= min_genes means enough genes/proteins remain.
+      # ncol(pathway_data) >= 3 means there are enough samples to calculate stable scores.
+
+      if (nrow(pathway_data) >= min_genes && ncol(pathway_data) >= 3) {
+        
+        # Calculate z-scores for each gene/protein across samples.
+        # scale() normally works column-wise, so we transpose the matrix before and after scaling.
+        # After this step, each gene/protein has mean 0 and standard deviation 1 across samples.
+
+        z_matrix <- t(
+          scale(
+            t(pathway_data)
+          )
+        )
+
+        # Replace possible NA values with 0.
+        # NA values can occur during scaling if a feature has no variation.
+        # These should mostly already be removed, but this line makes the function safer.
+
+        z_matrix[is.na(z_matrix)] <- 0
+        
+        # Calculate the pathway activity score for each sample.
+        # colMeans() takes the average z-score across all available genes/proteins in the pathway.
+        # A high score means that the pathway is relatively more active in that sample.
+        # A low score means that the pathway is relatively less active in that sample.
+
+        score_matrix[pathway, ] <- colMeans(
+          z_matrix,
+          na.rm = TRUE
+        )
+      }
+    }
+  }
+  
+  # Return the final pathway score matrix.
+  # Rows = pathways.
+  # Columns = samples.
+  # Values = pathway activity scores.
+
+  return(score_matrix)
+}
+```
+
+
+Pathway scores were then calculated independently for RNA and protein data
+
+```{r}
+# Calculate RNA-based pathway scores.
+# The input matrix is rna_matched, which contains RNA expression values
+# for shared genes and matched samples.
+# valid_pathways contains only pathways with at least 3 available proteins.
+# We use the same pathway list for RNA and protein to make both results comparable.
+
+rna_pathway_scores <- calculate_pathway_scores_z(
+  data_matrix = rna_matched,
+  pathway_list = pathway_list,
+  selected_pathways = valid_pathways,
+  min_genes = 3
+)
+
+# Calculate protein-based pathway scores.
+# The input matrix is prot_matched, which contains protein abundance values
+# for the same shared genes and matched samples.
+# The same function and the same selected pathways are used.
+
+prot_pathway_scores <- calculate_pathway_scores_z(
+  data_matrix = prot_matched,
+  pathway_list = pathway_list,
+  selected_pathways = valid_pathways,
+  min_genes = 3
+)
+
+# Check the dimensions of both pathway score matrices.
+# Rows = pathways.
+# Columns = samples.
+# Both matrices should have the same dimensions.
+
+dim(rna_pathway_scores)
+dim(prot_pathway_scores)
+
+# Show the first 5 pathways and first 5 samples of the RNA pathway score matrix.
+# This is a quick check to see whether scores were calculated correctly.
+
+rna_pathway_scores[1:5, 1:5]
+
+# Show the first 5 pathways and first 5 samples of the protein pathway score matrix.
+# This allows us to compare the structure of the protein scores with the RNA scores.
+
+prot_pathway_scores[1:5, 1:5]
+```
+
+To ensure direct comparability, pathways with non-informative scores (only NA
+values) in either dataset were removed.
+
+```{r}
+# Remove pathways with non-informative scores.
+# Some pathways may contain only NA values if scores could not be calculated.
+# This can happen if too few genes/proteins remain after filtering.
+
+# rowSums(is.na(...)) counts how many NA values occur per pathway.
+# If this number is smaller than the number of samples, then the pathway has at least one valid score.
+# The pathway is kept only if it has valid scores in both RNA and protein matrices.
+
+keep_pathways <- rowSums(is.na(rna_pathway_scores)) < ncol(rna_pathway_scores) &
+                 rowSums(is.na(prot_pathway_scores)) < ncol(prot_pathway_scores)
+
+# Apply the filtering to the RNA pathway score matrix.
+# drop = FALSE keeps the result as a matrix even if only one pathway remains.
+
+rna_pathway_scores <- rna_pathway_scores[keep_pathways, , drop = FALSE]
+
+# Apply the same filtering to the protein pathway score matrix.
+# This ensures that both matrices contain exactly the same pathways.
+
+prot_pathway_scores <- prot_pathway_scores[keep_pathways, , drop = FALSE]
+
+# Check dimensions after removing non-informative pathways.
+# Both matrices should still have identical dimensions.
+
+dim(rna_pathway_scores)
+dim(prot_pathway_scores)
+```
+
+The resulting pathway score matrices contain one pathway activity score per
+patient and pathway. This reduces thousands of individual genes into a smaller
+set of biologically interpretable features and enables direct comparison
+between RNA and protein pathway activities.
+
+
+
+#### Comparison of RNA and protein pathway activities
+To investigate whether pathway activity observed at the RNA level is also
+reflected at the protein level, correlations between RNA and protein pathway
+scores were calculated across patients.
+
+##### Spearman correlation 
+Spearman correlation was used because pathway scores were not assumed to be
+normally distributed.
+
+```{r}
+# Create an empty result table for pathway-level RNA-protein correlations.
+# Each row represents one pathway.
+# rho will contain the Spearman correlation coefficient.
+# pvalue will contain the p-value of the correlation test.
+
+pathway_cor_results <- data.frame(
+  Pathway = rownames(rna_pathway_scores),
+  rho = NA,
+  pvalue = NA
+)
+
+# Calculate Spearman correlation for each pathway.
+# For every pathway, RNA-based pathway scores are compared with protein-based pathway scores
+# across the matched patients.
+
+for (i in 1:nrow(rna_pathway_scores)) {
+  
+  # cor.test() tests the association between RNA and protein pathway scores.
+  # rna_pathway_scores[i, ] contains RNA pathway scores for pathway i across all patients.
+  # prot_pathway_scores[i, ] contains protein pathway scores for the same pathway and patients.
+  # method = "spearman" is used because pathway scores are not assumed to be normally distributed.
+  # exact = FALSE is used because tied values can occur.
+
+  test <- cor.test(
+    as.numeric(rna_pathway_scores[i, ]),
+    as.numeric(prot_pathway_scores[i, ]),
+    method = "spearman",
+    exact = FALSE
+  )
+
+  # Store the Spearman rho value.
+  # rho describes the strength and direction of RNA-protein pathway agreement.
+
+  pathway_cor_results$rho[i] <- unname(test$estimate)
+
+  # Store the p-value of the correlation test.
+
+  pathway_cor_results$pvalue[i] <- test$p.value
+}
+
+# Adjust p-values for multiple testing.
+# Many pathways are tested at the same time, so raw p-values must be corrected.
+# method = "BH" applies Benjamini-Hochberg correction and controls the false discovery rate.
+
+pathway_cor_results$FDR <- p.adjust(
+  pathway_cor_results$pvalue,
+  method = "BH"
+)
+
+# Sort pathways by absolute correlation strength.
+# abs(rho) means that strong positive and strong negative correlations are both ranked highly.
+# decreasing = TRUE places the strongest correlations at the top.
+
+pathway_cor_results <- pathway_cor_results[
+  order(abs(pathway_cor_results$rho), decreasing = TRUE),
+]
+```
+
+
+##### Distribution of pathway-level RNA–protein correlations
+
+The distribution is centered close to zero (median rho = 0.05). Only 8 pathways exceed rho > 0.5, and 18 reached statistical significance after FDR correction (FDR < 0.05)
+
+
+```{r}
+
+# Calculate the median pathway-level RNA-protein correlation.
+# This value is used for the dashed median line and its label.
+
+med_val <- median(pathway_cor_results$rho, na.rm = TRUE)
+median_label <- paste0("median = ", round(med_val, 2))
+
+
+# Create a density plot of pathway-level RNA-protein correlations.
+# Each rho value represents the Spearman correlation between RNA-based
+# and protein-based pathway activity scores across matched THCA tumor samples.
+
+p_pathway_density <- ggplot(pathway_cor_results, aes(x = rho)) +
+  
+  # Draw the smoothed distribution of pathway-level correlation values.
+  # The filled density curve shows whether most pathways have weak,
+  # moderate, or strong RNA-protein agreement.
+  
+  geom_density(
+    fill  = "#7ECECA",
+    color = "#2E8B8A",
+    alpha = 0.7
+  ) +
+
+  # Add a dashed vertical line at the median rho value.
+  # This marks the typical RNA-protein agreement across all analyzable pathways.
+
+  geom_vline(
+    xintercept = med_val,
+    linetype   = "dashed",
+    color      = "gray40",
+    linewidth  = 0.6
+  ) +
+
+  # Add a dashed vertical line at rho = 0.3.
+  # This threshold was used to mark at least moderate positive correlation.
+
+  geom_vline(
+    xintercept = 0.3,
+    linetype   = "dashed",
+    color      = "gray40",
+    linewidth  = 0.6
+  ) +
+
+  # Add a label for the median rho value.
+  # The label is placed close to the median line.
+
+  annotate(
+    "text",
+    x     = med_val - 0.05,
+    y     = 1.95,
+    label = median_label,
+    hjust = 1,
+    color = "gray40",
+    size   = 3.6,
+    family = "sans"
+  ) +
+  
+  # Add a label for the rho = 0.3 threshold line.
+
+  annotate(
+    "text",
+    x     = 0.37,
+    y     = 1.95,
+    label = "rho = 0.3",
+    hjust = 0,
+    color = "gray40",
+    size   = 3.6,
+    family = "sans"
+  ) +
+
+  # Add the multiple-testing significance threshold.
+  # BH/FDR < 0.05 is not shown as a vertical line because FDR is not an x-axis value.
+  # Therefore, it is added as a text annotation.
+
+  annotate(
+    "text",
+    x     = 0.37,
+    y     = 1.72,
+    label = "BH/FDR < 0.05",
+    hjust = 0,
+    color = "gray40",
+    size   = 3.4,
+    family = "sans"
+  ) +
+
+  # Define the x-axis range and tick labels.
+  # The wider x-axis range makes the density curve visually comparable
+  # to the gene-level density plot.
+
+  scale_x_continuous(
+    limits = c(-0.55, 0.85),
+    breaks = c(-0.5, 0, 0.5),
+    labels = c("-0.50", "0.00", "0.50")
+  ) +
+
+  # Fix the y-axis range from 0 to 2.
+  # This keeps the pathway-level plot visually comparable to the gene-level plot.
+
+  scale_y_continuous(
+    limits = c(0, 2),
+    breaks = c(0, 0.5, 1, 1.5, 2)
+  ) +
+
+  # Add title, subtitle, and axis labels.
+  # The subtitle explains why only 334 of 611 pathways were analyzed:
+  # pathways needed at least 3 available proteins to calculate protein-level activity.
+
+  labs(
+    title    = "Distribution of Spearman rho",
+    subtitle = "334 / 611 analyzable pathways (≥ 3 proteins)",
+    x        = "Spearman rho (RNA vs. protein)",
+    y        = "Density"
+  ) +
+
+  # Use a clean theme suitable for a poster figure.
+  # Font sizes are chosen to keep the plot readable after inserting it into PowerPoint.
+
+  theme_classic(base_size = 13) +
+  theme(
+    text          = element_text(family = "sans"),
+    axis.text.x   = element_text(size = 11),
+    axis.text.y   = element_text(size = 11),
+    axis.title    = element_text(size = 11),
+    plot.title    = element_text(size = 15, face = "plain", hjust = 0.5, color = "black"),
+    plot.subtitle = element_text(size = 11, hjust = 0.5, color = "gray30"),
+    plot.margin   = margin(10, 35, 10, 10)
+  )
+
+# Print the final pathway-level density plot.
+
+p_pathway_density
+```
+
+
+##### Scatterplots of overlapping significant pathways
+
+Among the 4 pathways significant in both the pathway score analysis 
+and GSEA, only 2 could be visualized as scatterplots: 
+HALLMARK_P53_PATHWAY and REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES. 
+The remaining two (WP_FATTY_ACID_OMEGAOXIDATION and HALLMARK_KRAS_SIGNALING_DN) 
+were not available in the RNA–protein dataset after protein coverage filtering.
+
+Both pathways show weak or negative RNA–protein correlation 
+(rho = 0.16 and rho = -0.41), suggesting that despite their consistent 
+dysregulation at the transcriptional level in tumor tissue, 
+these changes are not reflected at the protein level. 
+This highlights the added value of proteomics data beyond 
+transcriptomics alone in THCA.
+
+
+```{r}
+# Select the two significant tumor-vs-normal pathways that are also available
+# in the matched RNA-protein pathway score dataset.
+# These pathways were significant in the tumor-vs-normal pathway analysis
+# and could still be evaluated at protein level after protein coverage filtering.
+# The other significant pathways did not pass protein coverage filtering,
+# so no matched RNA-protein scatterplot could be created for them.
+
+top_pathways <- c(
+  "HALLMARK_P53_PATHWAY",
+  "REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES"
+)
+
+# First create a small data frame for each pathway.
+# This allows us to calculate shared axis limits and shared axis breaks
+# so that both scatterplots use the same scaling.
+
+pathway_data_list <- lapply(top_pathways, function(pw) {
+  
+  # Create a data frame with RNA- and protein-based pathway scores
+  # for the same matched THCA tumor samples.
+  
+  df <- data.frame(
+    rna  = as.numeric(rna_pathway_scores[pw, ]),
+    prot = as.numeric(prot_pathway_scores[pw, ])
+  )
+  
+  # Remove rows with missing values.
+  
+  df <- na.omit(df)
+  
+  # Add the pathway name for easier tracking.
+  
+  df$pathway <- pw
+  
+  df
+})
+
+# Name the list entries by pathway.
+names(pathway_data_list) <- top_pathways
+
+# Combine both pathway data frames.
+# This is used to calculate common axis limits across both plots.
+
+all_data <- do.call(rbind, pathway_data_list)
+
+# Calculate common x- and y-axis limits across both pathways.
+# The limits are rounded outward to the next 0.5 step
+# so that both plots look clean and directly comparable.
+
+x_min <- floor(min(all_data$rna,  na.rm = TRUE) * 2) / 2
+x_max <- ceiling(max(all_data$rna, na.rm = TRUE) * 2) / 2
+y_min <- floor(min(all_data$prot, na.rm = TRUE) * 2) / 2
+y_max <- ceiling(max(all_data$prot, na.rm = TRUE) * 2) / 2
+
+x_limits <- c(x_min, x_max)
+y_limits <- c(y_min, y_max)
+
+# Define common axis breaks using 0.5 increments.
+# This is more appropriate than 2.5-step breaks,
+# because pathway scores lie in a relatively small range.
+
+x_breaks <- seq(x_min, x_max, by = 0.5)
+y_breaks <- seq(y_min, y_max, by = 0.5)
+
+# Create one scatterplot for each selected pathway.
+# Each point represents one matched THCA tumor sample.
+# x-axis: RNA-based pathway activity score
+# y-axis: protein-based pathway activity score
+
+plots <- lapply(top_pathways, function(pw) {
+  
+  # Retrieve the prepared data frame for the current pathway.
+  
+  df <- pathway_data_list[[pw]]
+  
+  # Calculate Spearman correlation between RNA and protein pathway scores.
+  # This tests whether samples with higher RNA pathway activity also tend
+  # to have higher protein pathway activity.
+  
+  rho <- cor(df$rna, df$prot, method = "spearman")
+  rho_label <- paste0("rho = ", round(rho, 2))
+  
+  # Create short pathway titles for poster readability.
+  
+  short_title <- ifelse(
+    pw == "HALLMARK_P53_PATHWAY",
+    "p53 pathway",
+    "Amino acid metabolism"
+  )
+  
+  # Create the scatterplot.
+  # Each point represents one matched THCA tumor sample.
+  
+  ggplot(df, aes(x = rna, y = prot)) +
+    
+    # Add one point per matched tumor sample.
+    
+    geom_point(
+      color = "#2E8B8A",
+      size  = 1.8,
+      alpha = 0.7
+    ) +
+    
+    # Add a linear trend line as visual guidance.
+    # The reported association is still Spearman rho.
+    
+    geom_smooth(
+      method    = "lm",
+      formula   = y ~ x,
+      se        = FALSE,
+      color     = "#E8825A",
+      linewidth = 0.8
+    ) +
+    
+    # Add the Spearman rho value inside the plot.
+    
+    annotate(
+      "text",
+      x      = -Inf,
+      y      = Inf,
+      label  = rho_label,
+      hjust  = -0.15,
+      vjust  = 1.4,
+      size   = 3.4,
+      color  = "black",
+      family = "sans"
+    ) +
+    
+    # Force both scatterplots to use the same axis limits and the same breaks.
+    # This makes the visual comparison between pathways much cleaner.
+    
+    scale_x_continuous(
+      limits = x_limits,
+      breaks = x_breaks
+    ) +
+    scale_y_continuous(
+      limits = y_limits,
+      breaks = y_breaks
+    ) +
+    
+    # Add the pathway title and axis labels.
+    
+    labs(
+      title = short_title,
+      x     = "RNA pathway score",
+      y     = "Protein pathway score"
+    ) +
+    
+    # Use a clean theme suitable for a poster figure.
+    
+    theme_classic(base_size = 11) +
+    theme(
+      text        = element_text(family = "sans"),
+      plot.title  = element_text(size = 11, hjust = 0.5, color = "black"),
+      axis.title  = element_text(size = 11),
+      axis.text   = element_text(size = 10),
+      plot.margin = margin(5, 8, 5, 5)
+    )
+})
+
+# Load patchwork to combine the two ggplot objects.
+# wrap_plots() arranges both scatterplots in one row.
+
+library(patchwork)
+
+wrap_plots(plots, ncol = 2) +
+  
+  # Add a common title and subtitle for the combined figure.
+  
+  plot_annotation(
+    title = "Examples of pathway-level agreement",
+    subtitle = "2 / 4 significant tumor-vs-normal pathways passed protein coverage filtering",
+    theme = theme(
+      plot.title = element_text(
+        family = "sans",
+        size = 15,
+        hjust = 0.5
+      ),
+      plot.subtitle = element_text(
+        family = "sans",
+        size = 11,
+        hjust = 0.5,
+        color = "gray40"
+      )
+    )
+  )
+```
+
+
+
+##### Results
+ Median correlation: ~0.05
+- Mean correlation: ~0.06
+- Most pathways showed weak correlations
+- A small number of pathways showed stronger positive correlations (up to ~0.69)
+
+Overall, RNA-derived pathway activity showed only limited agreement with
+protein-derived pathway activity. This suggests that RNA expression explains
+only part of the variability observed at the protein level and that additional
+regulatory processes may contribute to pathway activity.
+
+```{r}
+# Count the total number of pathway correlations that were tested.
+# Each row in pathway_cor_results represents one pathway.
+
+n_total_pathways  <- nrow(pathway_cor_results)
+
+# Count pathways that are significant after FDR correction.
+# FDR < 0.05 means statistically significant after correcting for multiple testing.
+
+n_sig_pathways    <- sum(pathway_cor_results$FDR < 0.05)
+
+# Count pathways that are not significant after FDR correction.
+
+n_nonsig_pathways <- n_total_pathways - n_sig_pathways
+
+# Calculate the percentage of significant and non-significant pathways.
+
+pct_sig           <- round(n_sig_pathways / n_total_pathways * 100)
+pct_nonsig        <- round(n_nonsig_pathways / n_total_pathways * 100)
+
+# Create a data frame for the bar plot.
+# Group defines the two categories.
+# Count gives the number of pathways in each category.
+# Pct gives the corresponding percentage.
+
+bar_df <- data.frame(
+  Group = c("Significant\n(FDR < 0.05)", "Not significant\n(FDR >= 0.05)"),
+  Count = c(n_sig_pathways, n_nonsig_pathways),
+  Pct   = c(pct_sig, pct_nonsig)
+)
+
+# Create labels containing both count and percentage.
+# These labels will be placed above the bars.
+
+bar_df$Label <- paste0(bar_df$Count, "\n(", bar_df$Pct, "%)")
+
+# Create a bar plot comparing significant and non-significant pathways.
+# x-axis = significance group.
+# y-axis = number of pathways.
+
+ggplot(bar_df, aes(x = Group, y = Count, fill = Group)) +
+  geom_bar(stat = "identity", width = 0.5) +
+
+  # Add count and percentage labels above the bars.
+
+  geom_text(
+    aes(label = Label),
+    vjust    = -0.3,
+    size     = 4,
+    fontface = "bold"
+  ) +
+
+  # Add extra space above bars so labels are visible.
+
+  scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
+
+  # Define colors manually for both groups.
+
+  scale_fill_manual(values = c(
+    "Significant\n(FDR < 0.05)"      = "#2E8B8A",
+    "Not significant\n(FDR >= 0.05)" = "#7ECECA"
+  )) +
+
+  # Add title and axis labels.
+
+  labs(
+    title = "RNA-protein correlation:\nsignificant vs. not significant pathways",
+    x     = "",
+    y     = "Number of pathways"
+  ) +
+
+  # Use a clean theme and remove the legend because the x-axis already shows the groups.
+
+  theme_classic(base_size = 12) +
+  theme(
+    text            = element_text(family = "sans"),
+    plot.title      = element_text(hjust = 0.5, face = "bold", size = 13),
+    axis.title      = element_text(size = 11),
+    axis.text       = element_text(size = 11),
+    legend.position = "none"
+  )
+```
+
+
+
+
+
+#### Influence of protein coverage on pathway correlations
+To investigate whether pathways with more available proteins show stronger or more stable RNA–protein relationships, the number of available proteins per pathway was compared with the corresponding RNA–protein correlation.
+
+```{r}
+# Merge pathway correlation results with pathway coverage information.
+# pathway_cor_results contains the RNA-protein correlation for each pathway.
+# pathway_coverage contains the number of available proteins per pathway.
+# Merging them allows us to check whether pathways with more measured proteins
+# tend to show stronger RNA-protein correlations.
+
+pathway_cor_coverage <- merge(
+  pathway_cor_results,
+  pathway_coverage,
+  by = "Pathway"
+)
+
+# Show the first rows of the merged table.
+# This table now contains correlation results and protein coverage information together.
+
+head(pathway_cor_coverage)
+```
+
+```{r}
+
+# Create a scatterplot to investigate whether protein coverage influences pathway correlation.
+# x-axis = number of available proteins per pathway.
+# y-axis = RNA-protein pathway correlation.
+# Each point represents one pathway.
+
+ggplot(pathway_cor_coverage, aes(x = Available_genes_in_RNA_protein, y = rho)) +
+  geom_point(
+    color = "#2E8B8A",
+    alpha = 0.6,
+    size  = 2
+  ) +
+
+  # Add a linear trend line with confidence interval.
+  # This helps visualize whether pathways with more available proteins tend to have higher or lower correlations.
+
+  geom_smooth(
+    method = "lm",
+    formula = y ~ x,
+    se     = TRUE,
+    color  = "#E8825A",
+    fill   = "#E8825A",
+    alpha  = 0.2
+  ) +
+
+  # Add title and axis labels.
+
+  labs(
+    title = "Protein coverage vs RNA-protein pathway correlation",
+    x     = "Available proteins per pathway",
+    y     = expression("Spearman correlation ("*rho*")")
+  ) +
+
+  # Use a clean theme and adjust font sizes.
+
+  theme_classic(base_size = 12) +
+  theme(
+    text       = element_text(family = "sans"),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 13),
+    axis.title = element_text(size = 11),
+    axis.text  = element_text(size = 10)
+  )
+```
+
+
+
+```{r}
+# Test whether protein coverage is associated with pathway-level RNA-protein correlation.
+# Available_genes_in_RNA_protein = number of available proteins per pathway.
+# rho = Spearman correlation between RNA-based and protein-based pathway scores.
+# This test asks whether pathways with more available proteins tend to show stronger or weaker RNA-protein correlations.
+
+cor.test(
+  pathway_cor_coverage$Available_genes_in_RNA_protein,
+  pathway_cor_coverage$rho,
+  method = "spearman",
+  exact = FALSE
+)
+
+# method = "spearman" is used because we test a monotonic relationship
+# and do not assume a linear relationship or normal distribution.
+# exact = FALSE is used because tied values are likely present,
+# especially because many pathways can have the same number of available proteins.
+```
+
+- Spearman correlation: ρ ≈ 0.036
+- p-value ≈ 0.514
+
+No significant association was observed between the number of available
+proteins per pathway and RNA–protein pathway correlations. Therefore,
+pathways with greater protein coverage did not systematically show stronger
+agreement between RNA and protein activity.
+
+
+#### Evaluation of biologically relevant pathways
+
+Overall, RNA-based pathway activity showed only limited agreement with protein-based pathway activity in matched THCA tumor samples. Although 334 pathways could be analyzed after filtering for sufficient protein coverage, most RNA-protein pathway correlations were weak and close to zero. This suggests that RNA expression is generally not a reliable proxy for protein-level pathway activity in THCA tumors.
+
+However, a small subset of pathways showed significant positive RNA-protein agreement, including inflammatory response, TP53-related signaling, angiogenesis and EMT-related pathways. These results indicate that for selected biologically regulated cancer pathways, transcript-level activity can partly reflect protein-level activity.
+
+Protein coverage alone did not explain the strength of RNA-protein agreement, since the number of available proteins per pathway was not significantly correlated with the RNA-protein correlation coefficients. Therefore, the weak pathway-level agreement is likely not only a technical coverage issue, but also reflects biological regulation between RNA and protein levels, such as translation efficiency, protein stability, degradation and post-translational regulation.
+
+In conclusion, RNA-based pathway scores can capture protein-level pathway activity only for selected pathways, but they should not be interpreted as a general substitute for proteome-based pathway activity in THCA.
+
+
+
+
+
