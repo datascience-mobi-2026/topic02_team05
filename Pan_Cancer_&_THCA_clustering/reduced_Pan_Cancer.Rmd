@@ -336,7 +336,6 @@ The dendrogram was cut at a height of 11, where major branches still showed subs
 
 To investigate the major sources of variation in pathway activity across samples, a principal component analysis (PCA) was performed. PCA summarizes the high-dimensional pathway data into a small number of principal components that capture the dominant variation present in the dataset and provides a framework for relating sample clustering methods like k-means or Leiden clustering.
 
-
 ```{r}
 #create pca object
 pca <- prcomp(pathway_scores)
@@ -1031,7 +1030,7 @@ Taken together, the k-means clustering analyses revealed both homogeneous and he
 
 Increasing the number of clusters from k = 2 to k = 3 and k = 6 uncovered additional structure that was not visible in the simpler clustering solutions. While the k = 2 model mainly separated tumors along a dominant global pathway activity axis (PC1), higher k values revealed more refined pathway states and highlighted secondary sources of variation. In particular, the k = 6 solution identified clusters associated with separation along PC2, distinguishing tumor types such as LAML and CESC from LGG, KIRC, PAAD, and THCA.
 
-This indicates that those two pathway activity axes subdivide the major variation captured by PC1 and PC2 into transitional biological profiles with higher specificity at higher clustering resolutions.
+This shows that PC2 captures secondary, more specific patterns of pathway activity that only become resolved as clustering resolution increases, reflecting gradual rather than sharply defined biological differences between tumor types.
 
 PC1 and PC2 were analyzed for their top loadings since they differentiate the k-means clusters well.
 ```{r}
@@ -1290,7 +1289,7 @@ volcano_k2 %>%
       formatC(adj_p_value, format = "e", digits = 2)
     )
   ) %>%
-  head(10)S
+  head(10)
 ```
 
 The volcano plot indicates that the separation between the two clusters is driven predominantly by pathways that are strongly activated in Cluster 1, with effect sizes up to 1.3. In contrast, Cluster 2 shows only a small number of pathways with modest increases in activity (logFC < 0.11). This suggests that Cluster 1 represents a distinct biological subtype with strong upregulation of DNA damage response, histone modification and metabolic pathways, whereas Cluster 2 may largely reflect the remaining baseline variation across the pan-cancer samples.
@@ -1924,7 +1923,7 @@ p_k6
 p_tumor
 ```
 
-Both methods converge on a similar underlying structure (ARI k=6 > ARI k=3), suggesting that the pathway activity landscape is robustly organized into approximately 6 biologically meaningful groups. The Leiden clustering additionally reveals tumor-type-specific subgroups that are consistent with known cancer biology, supporting the validity of both approaches.
+Both methods show some structural overlap, which increases at higher clustering resolution (ARI k=6 > ARI k=3), though overall agreement remains modest. Leiden clustering additionally reveals tumor-type-specific subgroups that are consistent with known cancer biology, supporting the validity of the Leiden-based clustering specifically
 
 Then, a heatmap of the mean pathway activities was plotted. 
 

@@ -4,8 +4,8 @@ author: "Group 5"
 date: "2026-05-12"
 output: html_document
 ---
-## Data Cleanup
-### PCA of Cleaned RNA Expression Data
+#### Visualisation of Cleaned Data: PCA & UMAP
+##### PCA of Cleaned RNA Expression Data
 
 ```{r}
 library(ggplot2)
@@ -15,7 +15,7 @@ library(ggplot2)
 # Load cleaned datasets
 setwd("C:/Users/joych/OneDrive/文档/Cancer Hallmarks/topic02_team05")
 tcga_annot_clean <- readRDS("Data Cleaning/tcga_annot_clean_final.rds")
-tcga_exp_clean <- readRDS("Data Cleaning/tcga_exp_clean.rds")
+tcga_exp_clean <- readRDS("Data Cleaning/tcga_exp_clean_final.rds")
 ```
 
 ```{r}
@@ -125,7 +125,7 @@ ggplot(pca_cleanup_df_subset, aes(x = PC1, y = PC2, color = cancer_type)) +
 ```
 
 
-### UMAP of Cleaned RNA Expression Data
+##### UMAP of Cleaned RNA Expression Data
 
 ```{r}
 # Load library
