@@ -20,38 +20,38 @@ knitr::opts_chunk$set(echo = TRUE)
 
 genesets:
 ```{r}
-genesets_given <- readRDS("Genesets/hallmarks_genesets (1).rds")
-genesets_lit <- readRDS("Genesets/genesets_lit.rds")
-lit_keywords <- readRDS("Genesets/lit_keywords.rds")
+genesets_given <- readRDS("../Raw_Data/hallmarks_genesets.rds") # Raw Data, local data
+#genesets_lit <- readRDS("Genesets/genesets_lit.rds")
+lit_keywords <- readRDS("Genesets/lit_keywords.rds") # Keywords from Literature Research
 ```
 
 cleaning:
 ```{r} 
-tcga_annot <- readRDS(file.choose())
-tcga_tumor_norm <- readRDS(file.choose())
-genesets <- readRDS(file.choose())
-tcga_exp <- readRDS(file.choose())
-pathway_list <- readRDS(file.choose())
+tcga_annot <- readRDS("../Raw_Data/tcga_tumor_annotation.RDS") # Raw Data, local data
+tcga_tumor_norm <- readRDS("../Raw_Data/tcga_tumor_normal_datascience_proj_2026.RDS") # Raw Data, local data
+genesets <- ("") # Output from Objective 1 and 2
+tcga_exp <- readRDS("../Raw_Data/tcga_tumor_log2TPM.RDS") # Raw Data, local data
+pathway_list <- ("") # Output from Objective 1 and 2
 ```
 
 cleaning visualisation (PCA & UMAP Exp. Data): 
 ```{r}
-tcga_annot_clean <- readRDS("Data Cleaning/tcga_annot_clean_final.rds")
-tcga_exp_clean <- readRDS("Data/tcga_exp_clean_final.rds")
+tcga_annot_clean <- readRDS("Data cleaning/tcga_annot_clean_final.rds")
+tcga_exp_clean <- readRDS("../tcga_exp_clean_final.rds")
 ```
 
 pan cancer analysis:
 ```{r}
-tcga_exp_pathways <- readRDS("Data/tcga_exp_clean_final.rds")
-geneset_list <- readRDS("Genesets/genesets_final.rds")
-tcga_annot <- readRDS("Data Cleaning/tcga_annot_clean_final.rds")
+tcga_exp_pathways <- readRDS("../tcga_exp_clean_final.rds")
+geneset_list <- ("") # Output from Objective 1 and 2
+tcga_annot <- readRDS("Data cleaning/tcga_annot_clean_final.rds")
 #pathway_scores <- readRDS("Pan_Cancer_&_THCA_clustering/tcga_exp_pathway_scores.rds") # Shortcut to load pathway scores directly
 tumor_types <- as.factor(tcga_annot$cancer_type_abbreviation)
 ```
 
 thca analysis: 
 ```{r}
-tcga_annot <- readRDS("Data Cleaning/tcga_annot_clean_final.rds")
+tcga_annot <- readRDS("Data cleaning/tcga_annot_clean_final.rds")
 pathway_scores <- readRDS("Pan_Cancer_&_THCA_clustering/tcga_exp_pathway_scores.rds")
 pathway_scores_thca <- readRDS("Pan_Cancer_&_THCA_clustering/thca_pathway_scores.rds")
 ```
@@ -63,7 +63,7 @@ thca_tumor_clean <- readRDS("Data cleaning/thca_tumor_clean.rds")
 thca_normal_clean <- readRDS("Data cleaning/thca_normal_clean.rds")
 thca_tumor_pathway <- readRDS("Data cleaning/thca_tumor_pathway.rds")
 thca_normal_pathway <- readRDS("Data cleaning/thca_normal_pathway.rds")
-tcga_tumor_norm <- readRDS(file.choose())
+#tcga_tumor_norm <- readRDS(file.choose())
 ```
 
 proteom:
@@ -71,7 +71,7 @@ proteom:
 thca_tumor_clean <- readRDS("data cleaning/thca_tumor_clean.rds")
 thca <- tcga_tumor_norm[["THCA"]]
 thca_prot <- thca[["proteome"]]
-pathway_list <- readRDS("Genesets/genesets_final.rds")
+pathway_list <- ("") # Output from Objective 1 and 2
 ```
 
 ## Package loading
@@ -361,6 +361,15 @@ remove_names <- unique(remove_names)
 genesets_cleaned <- genesets_merged[
   !names(genesets_merged) %in% remove_names
 ]
+
+# create object for data cleaning part
+genesets <- genesets_cleaned
+
+# create object for pan cancer part
+geneset_list <- genesets_cleaned
+
+# create object for proteome part
+pathway_list <- genesets_cleaned
 ```
 
 ```{r fig.width=10, fig.height=6, dpi=300}
@@ -2989,6 +2998,9 @@ cluster_means_k3[, 1:6]
 
 ```{r, include=FALSE}
 # Prepare heatmap input
+cluster_heatmap_k3 <- cluster_means_k3[, -1]
+rownames(cluster_heatmap_k3) <- paste0("Cluster ", cluster_means_k3$cluster)
+
 # Ensure rows are ordered by cluster number before plotting
 cluster_heatmap_k3 <- cluster_heatmap_k3[
   order(as.numeric(gsub("Cluster ", "", rownames(cluster_heatmap_k3)))),
@@ -5269,40 +5281,6 @@ optimal_cutoffs_all_cancers <- do.call(
 )
 optimal_cutoffs_all_cancers
 ```
-
-Now for all cancer types to compare selected ones.
-```{r, include=FALSE}
-# Extract all unique cancer type labels in alphabetical order
-cancer_types <- sort(unique(as.character(tumor_types)))
-
-# Run the full logistic regression pipeline for every cancer type;
-# each entry in the resulting list contains predictions, confusion matrices,
-# ROC data and performance metrics across all iterations
-cancer_results <- setNames(
-  lapply(cancer_types, function(cancer_type) {
-    perform_model(
-      cancer_type = cancer_type,
-      iterations  = 10
-    )
-  }),
-  cancer_types
-)
-
-# Plot mean ROC curves for all cancer types and store the AUC summary
-auc_summary_all_cancers <- plot_mean_rocs(cancer_results)
-
-# Sort cancer types by descending mean AUC for ranked comparison
-auc_summary_all_cancers <- auc_summary[
-  order(auc_summary$mean_auc, decreasing = TRUE),
-]
-```
-
-```{r}
-auc_summary_all_cancers
-```
-
-
-
 
 ## THCA Analysis
 

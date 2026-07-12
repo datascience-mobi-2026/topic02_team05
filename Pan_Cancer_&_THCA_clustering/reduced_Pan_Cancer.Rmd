@@ -31,10 +31,9 @@ library(kableExtra)
 
 ## Data Loading
 ```{r, include=FALSE}
-setwd("~/Documents/Bioinfo_SS26/topic02_team05")
-tcga_exp_pathways <- readRDS("~/Documents/Bioinfo_local_data/tcga_exp_clean_final.rds")
-geneset_list <- readRDS("Genesets/genesets_final.rds")
-tcga_annot <- readRDS("Data Cleaning/tcga_annot_clean_final.rds")
+tcga_exp_pathways <- readRDS("../../tcga_exp_clean_final.rds")
+geneset_list <- readRDS("../Genesets/genesets_final.rds")
+tcga_annot <- readRDS("../Data Cleaning/tcga_annot_clean_final.rds")
 #pathway_scores <- readRDS("Pan_Cancer_&_THCA_clustering/tcga_exp_pathway_scores.rds") # Shortcut to load pathway scores directly
 
 tumor_types <- as.factor(tcga_annot$cancer_type_abbreviation)
