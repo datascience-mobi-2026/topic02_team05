@@ -51,7 +51,7 @@ The analysis consists of four complementary parts:
 4. How well do RNA expression and protein abundance agree at gene and pathway level in THCA tumors?
 
 
-Detailed descriptions of the preprocessing workflow, statistical methods, and visualizations are available in the complete R Markdown document: [scripts/THCA Project Analysis](scripts/THCA%20Project%20Analysis/)
+Detailed descriptions of the preprocessing workflow, statistical methods, and visualizations are available in the complete R Markdown document: [THCA Project Analysis](scripts/THCA%20Project%20Analysis/)
 
 ## Results
 
