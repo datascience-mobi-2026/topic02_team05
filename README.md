@@ -114,7 +114,7 @@ In addition, separate reports are available for each of the four main project co
 - [Pan-cancer analysis](scripts/Pan_Cancer/)
 - [THCA molecular heterogeneity](scripts/THCA_Clustering/)
 - [Tumor versus normal pathway analysis](scripts/Tumor_Normal_Analysis/)
-- [RNA–protein integration](scripts/Proteom_Analysis/)
+- [Proteome analysis](scripts/Proteom_Analysis/)
   
 To reproduce or modify any part of the project, open the corresponding R Markdown file and execute the code chunks in order.
 
