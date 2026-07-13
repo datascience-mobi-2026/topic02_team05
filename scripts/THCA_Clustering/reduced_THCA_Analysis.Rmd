@@ -30,18 +30,10 @@ library(ggrepel)
 
 
 ## Data Loading
-```{r, include=FALSE}
-setwd("C:/Users/joych/OneDrive/文档/Cancer Hallmarks/topic02_team05")
-tcga_annot <- readRDS("Data Cleaning/tcga_annot_clean_final.rds")
-pathway_scores <- readRDS("Pan_Cancer_&_THCA_clustering/tcga_exp_pathway_scores.rds")
-pathway_scores_thca <- readRDS("Pan_Cancer_&_THCA_clustering/thca_pathway_scores.rds")
-```
 
 ```{r, eval=FALSE}
-setwd("~/Documents/Bioinfo_SS26/topic02_team05")
-tcga_annot <- readRDS("Data Cleaning/tcga_annot_clean_final.rds")
-pathway_scores <- readRDS("Pan_Cancer_&_THCA_clustering/tcga_exp_pathway_scores.rds") # Shortcut to load pathway scores directly
-pathway_scores_thca <- readRDS("Pan_Cancer_&_THCA_clustering/thca_pathway_scores.rds")
+tcga_annot <- readRDS("../../Data/tcga_tumor_annotation.RDS")
+pathway_scores <- readRDS("../../Data/tcga_exp_pathway_scores.rds")
 ```
 
 ```{r}

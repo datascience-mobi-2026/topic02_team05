@@ -18,8 +18,8 @@ library(pheatmap)
 
 ## Data Loading
 ```{r}
-genesets_given <- readRDS("../Genesets/hallmarks_genesets (1).rds")
-lit_keywords <- readRDS("../Genesets/lit_keywords.rds")
+genesets_given <- readRDS("../../Data/hallmarks_genesets.rds")
+lit_keywords <- readRDS("../../Data/Genesets/lit_keywords.rds") # Keywords from Literature Research
 ```
 
 ## Colors

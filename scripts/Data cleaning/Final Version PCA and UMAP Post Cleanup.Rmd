@@ -13,9 +13,8 @@ library(ggplot2)
 
 ```{r}
 # Load cleaned datasets
-setwd("C:/Users/joych/OneDrive/文档/Cancer Hallmarks/topic02_team05")
-tcga_annot_clean <- readRDS("Data Cleaning/tcga_annot_clean_final.rds")
-tcga_exp_clean <- readRDS("Data Cleaning/tcga_exp_clean_final.rds")
+tcga_annot_clean <- readRDS("../../Data/Data cleaning/tcga_annot_clean_final.rds")
+tcga_exp_clean <- readRDS("../../../tcga_exp_clean_final.rds") #local data, must be downloaded
 ```
 
 ```{r}

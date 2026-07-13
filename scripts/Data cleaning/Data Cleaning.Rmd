@@ -23,10 +23,10 @@ Note that the `echo = FALSE` parameter was added to the code chunk to prevent pr
 
 ## Data loading
 ```{r} 
-tcga_annot <- readRDS(file.choose())
-tcga_tumor_norm <- readRDS(file.choose())
-genesets <- readRDS(file.choose())
-tcga_exp <- readRDS(file.choose())
+tcga_annot <- readRDS("../../Data/tcga_tumor_annotation.RDS")
+tcga_tumor_norm <- readRDS("../../Data/tcga_tumor_normal_datascience_proj_2026.RDS")
+genesets <- readRDS("../../Data/Genesets/genesets_final.rds")
+tcga_exp <- readRDS("../../../tcga_tumor_log2TPM.RDS") #local data, must be downloaded
 ```
 
 ```{r}
