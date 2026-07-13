@@ -26,11 +26,11 @@ lit_keywords <- readRDS("../../Data/Genesets/lit_keywords.rds") # Keywords from 
 
 cleaning:
 ```{r} 
-tcga_annot <- readRDS("../../Data/tcga_tumor_annotation.RDS")
-tcga_tumor_norm <- readRDS("../../Data/tcga_tumor_normal_datascience_proj_2026.RDS")
-genesets <- readRDS("../../Data/Genesets/genesets_final.rds")
-tcga_exp <- readRDS("../../../tcga_tumor_log2TPM.RDS") #local data, must be downloaded
-pathway_list <- readRDS("../../Data/Genesets/genesets_final.rds")
+tcga_annot <- readRDS("../../Data/tcga_tumor_annotation.RDS") # von Carl
+tcga_tumor_norm <- readRDS("../../Data/tcga_tumor_normal_datascience_proj_2026.RDS") # von Carl
+genesets <- readRDS("../../Data/Genesets/genesets_final.rds") # meine genesets
+tcga_exp <- readRDS("../../../tcga_tumor_log2TPM.RDS") #local data, must be downloaded # von Carl
+pathway_list <- readRDS("../../Data/Genesets/genesets_final.rds") # auch meine genesets
 ```
 
 cleaning visualisation (PCA & UMAP Exp. Data): 
@@ -8345,9 +8345,6 @@ identical(
 Both matrices contained the same genes in identical order, allowing direct comparison between tumor and normal samples.
 
 ### Pathway gene set preparation
-```{r}
-genesets <- readRDS("genesets/genesets_final.rds")
-```
 
 ```{r}
 # Prüfen wie das Objekt aufgebaut ist
