@@ -1314,6 +1314,9 @@ cluster_means_k3[, 1:6]
 
 ```{r, include=FALSE}
 # Prepare heatmap input
+cluster_heatmap_k3 <- cluster_means_k3[, -1]
+rownames(cluster_heatmap_k3) <- paste0("Cluster ", cluster_means_k3$cluster)
+
 # Ensure rows are ordered by cluster number before plotting
 cluster_heatmap_k3 <- cluster_heatmap_k3[
   order(as.numeric(gsub("Cluster ", "", rownames(cluster_heatmap_k3)))),
