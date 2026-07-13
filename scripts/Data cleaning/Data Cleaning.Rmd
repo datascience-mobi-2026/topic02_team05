@@ -26,6 +26,7 @@ Note that the `echo = FALSE` parameter was added to the code chunk to prevent pr
 tcga_annot <- readRDS("../../Data/tcga_tumor_annotation.RDS")
 tcga_tumor_norm <- readRDS("../../Data/tcga_tumor_normal_datascience_proj_2026.RDS")
 genesets <- readRDS("../../Data/Genesets/genesets_final.rds")
+pathway_list <- readRDS("../../Data/Genesets/genesets_final.rds")
 tcga_exp <- readRDS("../../../tcga_tumor_log2TPM.RDS") #local data, must be downloaded
 ```
 
@@ -227,11 +228,6 @@ tcga_exp_var_filtered <- tcga_exp[
 Gene variance showed a strongly right-skewed distribution, with most genes exhibiting low variability across samples. To remove low-information genes and reduce noise, the lowest 25% of genes (variance < 1,71) were filtered out. The remaining genes were retained for all subsequent analyses.
 
 #### Pathway-Reduced Pan-Cancer Expressions-Data
-```{r}
-#Pathway reduzierte pan-cancer Daten
-# Pathway-Liste laden
-pathway_list <- readRDS(file.choose())
-```
 
 ```{r}
 # Falls das Objekt eine Unterliste namens "genesets" enthält, wird diese verwendet.

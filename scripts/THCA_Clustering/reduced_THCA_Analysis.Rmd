@@ -31,7 +31,7 @@ library(ggrepel)
 
 ## Data Loading
 
-```{r, eval=FALSE}
+```{r}
 tcga_annot <- readRDS("../../Data/tcga_tumor_annotation.RDS")
 pathway_scores <- readRDS("../../Data/tcga_exp_pathway_scores.rds")
 ```
