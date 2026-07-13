@@ -6476,7 +6476,7 @@ Among THCA subtypes, Anaplastic THCA is characterized by markedly greater prolif
 
 ##### Hypothesis: Dedifferentiation Gradient
 
-Thyroid carcinoma progresses from well differentiated carcinomas, Papillary THCA (PTC) and Follicular THCA (FTC) to a more aggressive dedifferentiated Anaplastic THCA (ATC). Where PTC is mostly driven by BRAF V600E mutations and FTC mostly by RAS mutations (He, You et al., 2025). 
+Thyroid carcinoma progresses from well differentiated carcinomas, Papillary THCA (PTC) and Follicular THCA (FTC) to a more aggressive dedifferentiated Anaplastic THCA (ATC). Where PTC is mostly driven by BRAF V600E mutations and FTC mostly by RAS mutations (Yoo Hyung Kim et al., 2023). 
 
 Several literature sources suggests following hallmark and metabolic programs as the most relevant key drivers for THCA progression into the anaplastic state (ATC):
 
