@@ -101,7 +101,7 @@ Open the package-installation R Markdown file in the `scripts/` directory and ru
 
 ### 2. Download the external data
 
-The file `tcga_tumor_log2TPM.RDS` is not included in the repository because of its large file size. Download it from the provided Figshare repository and place it in the `data/` directory.
+The file `tcga_tumor_log2TPM.RDS` is not included in the repository because of its large file size. Download it from this [figshare repository](https://figshare.com/s/3c2bf4d766181a17a2e0) and place it in the `data/` directory.
 
 ### 3. View the analysis
 
