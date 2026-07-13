@@ -1444,7 +1444,7 @@ diff_results_all[
 ][1:20, ]
 ```
 
-For an overview of the differential pathway analysis across all k = 6 clusters, we visualized the most significant cluster-associated pathways in a dot plot. The color represents the direction and strength of the pathway activity difference, while the dot size reflects statistical significance.
+For an overview of the differential pathway analysis across all k = 6 clusters, the most significant cluster-associated pathways were visualized in a dot plot. The color represents the direction and strength of the pathway activity difference, while the dot size reflects statistical significance.
 
 ```{r fig.width=10, fig.height=6}
 # For each of the k = 6 clusters, select the top 5 significantly
