@@ -143,7 +143,7 @@ Jia, D., Lu, M., Jung, K. H., Park, J. H., Yu, L., Onuchic, J. N., Kaipparettu, 
 
 Kapoor, S., & Narayanan, A. (2023). Leakage and the Reproducibility Crisis in ML-Based Science. Patterns, 4(9), 100804. https://doi.org/10.1016/j.patter.2023.100804
 
-Kim, Y. H., et al. (2023). Integrative Multi-Omics Analysis Reveals Different Metabolic Phenotypes Based on Molecular Characteristics in Thyroid Cancer. Clinical Cancer Research: An Official Journal of the American Association for Cancer Research.
+Kim, Y. H., et al. (2023). Integrative Multi-Omics Analysis Reveals Different Metabolic Phenotypes Based on Molecular Characteristics in Thyroid Cancer. Clinical Cancer Research: An Official Journal of the American Association for Cancer Research. https://doi.org/10.1158/1078-0432.CCR-23-2025
 
 Landa, I., Ibrahimpašić, T., Boucai, L., Sinha, R., Knauf, J. A., Shah, R. H., Dogan, S., Ricarte-Filho, J. C., Krishnamoorthy, G. P., Xu, B., Schultz, N., Berger, M. F., Sander, C., Taylor, B. S., Ghossein, R., Ganly, I., & Fagin, J. A. (2016). Genomic and Transcriptomic Hallmarks of Poorly Differentiated and Anaplastic Thyroid Cancers. The Journal of Clinical Investigation, 126(3), 1052–1066. https://doi.org/10.1172/JCI85271
 
