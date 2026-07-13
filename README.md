@@ -1,4 +1,4 @@
-<img width="1647" height="88" alt="image" src="https://github.com/user-attachments/assets/ad469f9e-ab91-4ee4-840b-2d463c823046" /># Cancer Hallmark and Metabolic Pathways in Cancer
+# Hallmark and Metabolic Pathways in Cancer
 
 ***Topic02_Team05***
 
