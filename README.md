@@ -1,4 +1,4 @@
-# Hallmark and Metabolic Pathways in Cancer
+# INTEGRATIVE PATHWAY BASED ACTIVITY ANALYSIS OF RNA-SEQ AND PROTEOMICS DATA FROM TCGA
 
 ***Topic02_Team05***
 
