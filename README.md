@@ -14,7 +14,6 @@ Further information about the module and the original project guidelines is avai
 - [Results](#results)
 - [Repository structure](#repository-structure)
 - [Reproducing the analysis](#reproducing-the-analysis)
-- [Usage of AI](#usage-of-ai)
 - [Literature](#literature)
 
 ## Introduction
@@ -90,15 +89,19 @@ Open the package-installation R Markdown file in the `scripts/` directory and ru
 
 The file `tcga_tumor_log2TPM.RDS` is not included in the repository because of its large file size. Download it from the provided Figshare repository and place it in the `data/` directory.
 
-### 3. View or reproduce the analysis
+### 3. View the analyses
 
 The `scripts/` directory contains a final HTML report that combines all analyses into a single document. This report provides a complete overview of the project and can be viewed directly in a web browser.
 
+- [Complete project report](scripts/Finales-HTML.html)
+
 In addition, separate HTML reports are available for each of the four main project components:
 
-- Pan-cancer analysis
-- THCA molecular heterogeneity
-- Tumor versus normal pathway analysis
-- RNA–protein integration
+- [Pan-cancer analysis](scripts/Pan_Cancer/)
+- [THCA molecular heterogeneity](scripts/THCA_Clustering/)
+- [Tumor versus normal pathway analysis](scripts/Tumor_Normal_Analyse/)
+- [RNA–protein integration](scripts/Proteom_Analysis/)
 
 To reproduce or modify any part of the project, open the corresponding R Markdown file and execute the code chunks in order.
+
+## Literature
