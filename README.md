@@ -1,6 +1,7 @@
 # Cancer Hallmark and Metabolic Pathways in Cancer
 
 ***Topic02_Team05***
+
 This repository contains the bioinformatics project of Topic02 Team05, completed during the Data Analysis course (Summer Semester 2026). The project investigates pathway activity across human cancers using TCGA transcriptomic and proteomic data, with a particular focus on thyroid carcinoma (THCA).
 Further information about the module and the original project guidelines is available here:
 
@@ -23,6 +24,7 @@ Cancer development is characterized by extensive alterations in cellular signali
 In this project, pathway activity was estimated from TCGA transcriptomic data across multiple cancer types and further investigated in thyroid carcinoma (THCA). Additional analyses combined transcriptomic and proteomic data to evaluate RNA–protein agreement and to identify pathway signatures capable of distinguishing tumor from matched normal tissue.
 
 ## Project overview  
+
 This project combines pan-cancer pathway analysis with an in-depth investigation of thyroid carcinoma (THCA) using transcriptomic and proteomic data from The Cancer Genome Atlas (TCGA).
 
 The analysis consists of four complementary parts:
@@ -53,7 +55,11 @@ Detailed descriptions of the preprocessing workflow, statistical methods, and vi
 
 ### Pan-cancer analysis
 
+To identify shared and cancer-specific biological characteristics across tumors, pathway activity profiles of 33 TCGA cancer types were analyzed using curated hallmark and metabolic gene sets. Pathway activity scores were calculated from normalized gene expression data and subsequently used for dimensionality reduction, unsupervised clustering, differential pathway analysis, and predictive modeling.
 
+**Distinct biological subgroups** were identified by UMAP and Leiden clustering, with **hematologic (LAML), central nervous system (LGG/GBM), and hepatic (LIHC) tumors** exhibiting the most characteristic pathway activity profiles. Differential pathway analysis was performed to characterize the biological processes underlying these clusters, revealing, for example, an enrichment of fatty acid and lipid metabolism pathways in the LIHC-dominated cluster, consistent with the metabolic functions of hepatocytes. Heatmaps further illustrated the diversity of pathway activity patterns across tumor entities and clusters.
+
+Finally, the identified pathway signatures were used to construct **cancer type-specific logistic regression models**. Principal components derived from the most discriminative pathways enabled accurate classification of several cancer types, with the highest classification performance observed for **LAML, LIHC, and LGG** (AUC > 0.99). Overall, these results demonstrate that pathway activity profiles capture biologically meaningful differences between cancer types and provide a robust basis for both tumor stratification and predictive modeling.
 
 ### THCA-specific analysis 
 
