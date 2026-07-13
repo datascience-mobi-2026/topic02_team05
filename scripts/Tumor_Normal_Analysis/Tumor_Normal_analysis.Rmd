@@ -1,7 +1,6 @@
 ---
 title: "Tumor-Normal Pathway Analysis"
-author: "Group 5"
-date: "2026-05-14"
+author: "team02_Group05"
 output:
   html_document:
     toc: true
@@ -21,29 +20,13 @@ gc()
 
 ### Data loading
 ```{r}
-tcga_annot_clean <- readRDS(
-  here::here("Data cleaning", "tcga_annot_clean_final.rds")
-)
-
-thca_tumor_clean <- readRDS(
-  here::here("Data cleaning", "thca_tumor_clean.rds")
-)
-
-thca_normal_clean <- readRDS(
-  here::here("Data cleaning", "thca_normal_clean.rds")
-)
-
-thca_tumor_pathway <- readRDS(
-  here::here("Data cleaning", "thca_tumor_pathway.rds")
-)
-
-thca_normal_pathway <- readRDS(
-  here::here("Data cleaning", "thca_normal_pathway.rds")
-)
-
-genesets <- readRDS(
-  here::here("Data", "Genesets", "genesets_final.rds")
-)
+tcga_annot_clean <- readRDS("../../Data cleaning/tcga_annot_clean_final.rds")
+thca_tumor_clean <- readRDS("../../Data cleaning/thca_tumor_clean.rds")
+thca_normal_clean <- readRDS("../../Data cleaning/thca_normal_clean.rds")
+thca_tumor_pathway <- readRDS("../../Data cleaning/thca_tumor_pathway.rds")
+thca_normal_pathway <- readRDS("../../Data cleaning/thca_normal_pathway.rds")
+tcga_exp_clean <- readRDS("../../Data cleaning/tcga_exp_clean_final.rds")
+genesets <- readRDS("../../Data/Genesets/genesets_final.rds")
 tcga_tumor_norm <- readRDS("~/Desktop/MoBi/Bioinfo/datasets/tcga_tumor_normal_datascience_proj_2026.RDS")
 ```
 ### Package loading
