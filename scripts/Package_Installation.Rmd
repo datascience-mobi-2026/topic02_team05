@@ -1,0 +1,39 @@
+---
+title: "Package_Installation"
+---
+
+Please run the following Chunk for Package Installation
+
+```{r}
+# Install CRAN packages
+install.packages(c(
+  "umap",
+  "pheatmap",
+  "factoextra",
+  "ggplot2",
+  "FNN",
+  "igraph",
+  "mclust",
+  "dplyr",
+  "stringr",
+  "pROC",
+  "patchwork",
+  "tidyr",
+  "caret",
+  "kableExtra",
+  "cluster",
+  "ggrepel",
+  "VennDiagram",
+  "reshape2",
+  "grid"
+))
+
+# Install Bioconductor packages
+if (!requireNamespace("BiocManager", quietly = TRUE))
+  install.packages("BiocManager")
+
+BiocManager::install(c(
+  "fgsea",
+  "msigdbr"
+))
+```
