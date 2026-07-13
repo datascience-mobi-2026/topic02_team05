@@ -41,7 +41,7 @@ The project addresses the following questions:
 **1.
 **2. 
 
-### THCA-specific analysis
+### THCA-specific analysis  DONE
 
 1. Which pathways differ significantly between THCA tumor and matched normal tissue?
 
