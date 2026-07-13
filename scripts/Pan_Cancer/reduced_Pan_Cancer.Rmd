@@ -365,28 +365,6 @@ text(x = bp,
 
 As expected, the first principal component accounted for the largest proportion of global variance, explaining more than 59% of the total variance in the pathway activity data. In contrast, all remaining PCs each explained less than 10% of the total variance.
 
-Added after THCA analysis: Lastly, PC1 is analyzed to see if it aligns with the overall pathway activity axis identified later in the THCA analysis. 
-
-```{r fig.width=10, fig.height=6}
-# Compute the signed mean pathway activity per sample across all pathways
-# (unlike absolute/mean-absolute activity, this preserves direction and
-# allows a direct linear comparison against PC1)
-overall_activity_signed <- rowMeans(pathway_scores, na.rm = TRUE)
-
-# Test whether PC1 correlates with this signed overall activity measure
-cor.test(pca$x[,1], overall_activity_signed)
-
-# Visualize the relationship between PC1 and signed overall pathway activity
-plot(pca$x[,1], overall_activity_signed,
-     xlab = "PC1", ylab = "Mean activity (signed)",
-     main = "PC1 vs. signed overall pathway activity")
-
-# Add a linear regression line to illustrate the (near-)linear relationship
-abline(lm(overall_activity_signed ~ pca$x[,1]), col = col_dark_red)
-```
-
-
-PC1 correlates near-perfectly with signed mean pathway activity across all samples (r = -0.997), confirming it reflects a generic activity gradient rather than a cancer-type-specific signature.
 
 ##### Variance Decomposition
 
@@ -1075,6 +1053,28 @@ top_loadings_pc2_pancancer %>%
 ```
 
 Top PC1 loadings are dominated by lipid and fatty acid metabolism, with uniformly small loading magnitudes, consistent with a broad, non-specific activity axis. Top PC2 loadings are dominated by cell cycle and DNA replication/repair pathways, with substantially larger loading magnitudes than PC1, suggesting PC2 captures a distinct proliferation/genomic instability axis.
+
+PC1 is analyzed to see if it aligns with an overall pathway activity axis.
+
+```{r fig.width=10, fig.height=6}
+# Compute the signed mean pathway activity per sample across all pathways
+# (unlike absolute/mean-absolute activity, this preserves direction and
+# allows a direct linear comparison against PC1)
+overall_activity_signed <- rowMeans(pathway_scores, na.rm = TRUE)
+
+# Test whether PC1 correlates with this signed overall activity measure
+cor.test(pca$x[,1], overall_activity_signed)
+
+# Visualize the relationship between PC1 and signed overall pathway activity
+plot(pca$x[,1], overall_activity_signed,
+     xlab = "PC1", ylab = "Mean activity (signed)",
+     main = "PC1 vs. signed overall pathway activity")
+
+# Add a linear regression line to illustrate the (near-)linear relationship
+abline(lm(overall_activity_signed ~ pca$x[,1]), col = col_dark_red)
+```
+
+PC1 correlates near-perfectly with signed mean pathway activity across all samples (r = -0.997), confirming it reflects a generic activity gradient rather than a cancer-type-specific signature.
 
 ###### Differences in pathway activity across clusters
 
