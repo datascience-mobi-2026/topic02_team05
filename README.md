@@ -1,4 +1,4 @@
-# Cancer Hallmark and Metabolic Pathways in Cancer
+<img width="1647" height="88" alt="image" src="https://github.com/user-attachments/assets/ad469f9e-ab91-4ee4-840b-2d463c823046" /># Cancer Hallmark and Metabolic Pathways in Cancer
 
 ***Topic02_Team05***
 
@@ -36,17 +36,19 @@ The analysis consists of four complementary parts:
 
 ### Pan-cancer analysis
 
-1. Which Cancer Hallmark and metabolic pathways distinguish different TCGA cancer types?
+1. How do hallmark und metabolic pathway activity profiles differ across cancer types?
 
-2. Can pathway activity identify biologically meaningful tumor subgroups?
+2. Can pathway activity patterns predict cancer types?
+
 
 ### THCA-specific analysis
+1. Can THCA samples be grouped into distinct metabolic or pathway activity clusters?
 
-1. Which pathways differ significantly between THCA tumor and matched normal tissue?
+2.Which pathways differ significantly between THCA tumor and matched normal tissue?
 
-2. Can pathway activity scores distinguish THCA tumor samples from matched normal tissue?
+3. Can pathway activity scores distinguish THCA tumor samples from matched normal tissue?
 
-3. How well do RNA expression and protein abundance agree at gene and pathway level in THCA tumors?
+4. How well do RNA expression and protein abundance agree at gene and pathway level in THCA tumors?
 
 
 Detailed descriptions of the preprocessing workflow, statistical methods, and visualizations are available in the complete R Markdown document: [THCA Project Analysis ](scripts/)
@@ -57,7 +59,7 @@ Detailed descriptions of the preprocessing workflow, statistical methods, and vi
 
 To identify shared and cancer-specific biological characteristics across tumors, pathway activity profiles of 33 TCGA cancer types were analyzed using curated hallmark and metabolic gene sets. Pathway activity scores were calculated from normalized gene expression data and subsequently used for dimensionality reduction, unsupervised clustering, differential pathway analysis, and predictive modeling.
 
-**Distinct biological subgroups** were identified by UMAP and Leiden clustering, with **hematologic (LAML), central nervous system (LGG/GBM), and hepatic (LIHC) tumors** exhibiting the most characteristic pathway activity profiles. Differential pathway analysis was performed to characterize the biological processes underlying these clusters, revealing, for example, an enrichment of fatty acid and lipid metabolism pathways in the LIHC-dominated cluster, consistent with the metabolic functions of hepatocytes. Heatmaps further illustrated the diversity of pathway activity patterns across tumor entities and clusters.
+**Distinct biological subgroups** were identified by UMAP and Leiden clustering, with **hematologic (LAML), central nervous system (LGG/GBM), and hepatic (LIHC) tumors** exhibiting the most characteristic pathway activity profiles. Differential pathway analysis was performed to characterize the biological processes underlying these clusters, revealing, for example, an enrichment of fatty acid and lipid metabolism pathways in the LIHC-dominated cluster, consistent with the metabolic functions of hepatocytes. Heatmaps further illustrated the **diversity of pathway activity patterns across tumor entities and clusters**.
 
 Finally, the identified pathway signatures were used to construct **cancer type-specific logistic regression models**. Principal components derived from the most discriminative pathways enabled accurate classification of several cancer types, with the highest classification performance observed for **LAML, LIHC, and LGG** (AUC > 0.99). Overall, these results demonstrate that pathway activity profiles capture biologically meaningful differences between cancer types and provide a robust basis for both tumor stratification and predictive modeling.
 
@@ -70,14 +72,13 @@ Thyroid tumors clinically range from well-differentiated to poorly differentiate
 
 **Histological subtypes** were found to represent a **secondary, independent axis of pathway variation** not captured by the primary clustering structure, with **subtype-specific logistic regression models** confirming distinct pathway signatures for Follicular (AUC 0.871 ± 0.042) and Tall Cell (AUC 0.843 ± 0.045) variants across 100 repeated train-test splits, while the Classical subtype showed lower discriminability (AUC 0.708 ± 0.052), consistent with its less distinct subtype-specific pathway signature relative to the broader cohort.
 
-Beyond inter-tumor heterogeneity, pathway activity also clearly distinguished tumor from matched normal tissue. Four pathways were particularly relevant: **HALLMARK_KRAS_SIGNALING_DN**, **HALLMARK_P53_PATHWAY**, **REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES**, and **WP_FATTY_ACID_OMEGAOXIDATION**. These results are biologically plausible because altered RAS signaling, P53-related processes, and metabolic reprogramming are known features of thyroid carcinoma.
+Beyond inter-tumor heterogeneity, tumor and matched normal tissue were also clearly distinguished by pathway activity. Four pathways were identified as particularly relevant: **HALLMARK_KRAS_SIGNALING_DN, HALLMARK_P53_PATHWAY, REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES, and WP_FATTY_ACID_OMEGAOXIDATION**. These findings are biologically plausible, as altered RAS signaling, P53-related processes, and metabolic reprogramming are well-established features of thyroid carcinoma.
 
-We further tested whether pathway activity could distinguish tumor from normal samples using logistic regression. The final model included fatty acid omega oxidation, amino acid metabolism, and the P53 pathway. Model performance was evaluated with repeated Monte Carlo train-test splits performed at the patient level to prevent data leakage between matched tumor and normal samples.
+Furthermore, the **ability of pathway activity to distinguish tumor from normal samples was evaluated using logistic regression**. The final model included fatty acid omega oxidation, amino acid metabolism, and the P53 pathway. Model performance was assessed using repeated Monte Carlo train-test splits performed at the patient level to prevent data leakage between matched tumor and normal samples.
 
-The model classified most samples correctly, indicating that the selected pathway activities contain relevant information for separating tumor from normal tissue. However, several tumor and normal samples were repeatedly misclassified across different iterations. Clinical metadata did not reveal a consistent explanation for these cases, suggesting that their pathway profiles were not sufficiently captured by the restricted three-pathway model.
+**Most samples were classified correctly**, indicating that the selected pathway activities contain relevant information for distinguishing tumor from normal tissue. However, several tumor and normal samples were repeatedly misclassified across different iterations. No consistent explanation for these cases was identified based on the available clinical metadata, suggesting that their pathway profiles were not sufficiently captured by the restricted three-pathway model.
 
-Overall, the THCA analysis identified biologically meaningful pathway alterations and showed that pathway activity can support tumor-normal classification. At the same time, the repeated misclassifications demonstrate that a small set of pathways cannot fully represent the molecular heterogeneity of thyroid carcinoma.
-
+Overall, biologically meaningful pathway alterations were identified in the THCA analysis, and pathway activity was shown to support tumor-normal classification. At the same time, the repeated misclassifications indicate that a small set of pathways cannot fully represent the molecular heterogeneity of thyroid carcinoma.
 
 ## Repository structure
 
