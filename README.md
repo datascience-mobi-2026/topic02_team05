@@ -2,7 +2,10 @@
 
 ***Topic02_Team05***
 
-This repository contains the bioinformatics project of Topic02 Team05, completed during the Data Analysis course (Summer Semester 2026). The project investigates pathway activity across human cancers using TCGA transcriptomic and proteomic data, with a particular focus on thyroid carcinoma (THCA).
+This repository contains the bioinformatics project of Team05 for Topic02, completed during the Data Analysis course (Summer Semester 2026). The project investigates pathway activity across human cancers using TCGA transcriptomic and proteomic data, with a particular focus on thyroid carcinoma (THCA).
+
+**Team**: Sophia Helmes, Elizaveta Klimova, Joy Stöber, Robin Maier
+
 Further information about the module and the original project guidelines is available here:
 
 - [Data Analysis 2026 module](https://github.com/datascience-mobi-2026)
@@ -80,6 +83,8 @@ Furthermore, the **ability of pathway activity to distinguish tumor from normal 
 
 Overall, biologically meaningful pathway alterations were identified in the THCA analysis, and pathway activity was shown to support tumor-normal classification. At the same time, the repeated misclassifications indicate that a small set of pathways cannot fully represent the molecular heterogeneity of thyroid carcinoma.
 
+To assess how well RNA expression reflects protein abundance in THCA tumors, **RNA and proteome data from matched samples were compared at both the gene and pathway level**. Overall, RNA expression showed only **partial agreement** with protein abundance. While a subset of genes exhibited moderate to strong RNA–protein correlations, concordance was considerably **weaker at the pathway level**, where only a small number of pathways displayed significant associations. These findings indicate that protein abundance and pathway activity are influenced by additional regulatory mechanisms beyond transcription and therefore cannot be reliably inferred from RNA expression alone.
+
 ## Repository structure
 
 The repository is organized into the following directories and files:
@@ -119,3 +124,31 @@ In addition, separate reports are available for each of the four main project co
 To reproduce or modify any part of the project, open the corresponding R Markdown file and execute the code chunks in order.
 
 ## Literature
+
+Allgaier, J., & Pryss, R. (2024). Cross-Validation Visualized: A Narrative Guide to Advanced Methods. Machine Learning and Knowledge Extraction, 6(2), 1378–1388. https://doi.org/10.3390/make6020065
+
+Benjamini, Y., & Hochberg, Y. (1995). Controlling the False Discovery Rate: A Practical and Powerful Approach to Multiple Testing. Journal of the Royal Statistical Society: Series B (Methodological), 57(1), 289–300. https://doi.org/10.1111/j.2517-6161.1995.tb02031.x
+
+Cancer Genome Atlas Research Network. (2017). Comprehensive and Integrative Genomic Characterization of Hepatocellular Carcinoma. Cell, 169(7), 1327–1341.e23. https://doi.org/10.1016/j.cell.2017.05.046
+
+Fawcett, T. (2006). An Introduction to ROC Analysis. Pattern Recognition Letters, 27(8), 861–874. https://doi.org/10.1016/j.patrec.2005.10.010
+
+Hanahan, D., & Weinberg, R. A. (2011). Hallmarks of Cancer: The Next Generation. Cell, 144(5), 646–674. https://doi.org/10.1016/j.cell.2011.02.013
+
+Hebrant, A., Dom, G., Dewaele, M., Andry, G., Trésallet, C., Leteurtre, E., Dumont, J. E., & Maenhaut, C. (2012). mRNA Expression in Papillary and Anaplastic Thyroid Carcinoma: Molecular Anatomy of a Killing Switch. PLoS ONE, 7(8), e37807. https://doi.org/10.1371/journal.pone.0037807
+
+Hosmer, D. W., Jr., Lemeshow, S., & Sturdivant, R. X. (2013). Applied Logistic Regression (3rd ed.). John Wiley & Sons. https://doi.org/10.1002/9781118548387
+
+Jia, D., Lu, M., Jung, K. H., Park, J. H., Yu, L., Onuchic, J. N., Kaipparettu, B. A., & Levine, H. (2019). Elucidating Cancer Metabolic Plasticity by Coupling Gene Regulation with Metabolic Pathways. Proceedings of the National Academy of Sciences, 116(9), 3909–3918. https://doi.org/10.1073/pnas.1816391116
+
+Kapoor, S., & Narayanan, A. (2023). Leakage and the Reproducibility Crisis in ML-Based Science. Patterns, 4(9), 100804. https://doi.org/10.1016/j.patter.2023.100804
+
+Kim, Y. H., et al. (2023). Integrative Multi-Omics Analysis Reveals Different Metabolic Phenotypes Based on Molecular Characteristics in Thyroid Cancer. Clinical Cancer Research: An Official Journal of the American Association for Cancer Research.
+
+Landa, I., Ibrahimpašić, T., Boucai, L., Sinha, R., Knauf, J. A., Shah, R. H., Dogan, S., Ricarte-Filho, J. C., Krishnamoorthy, G. P., Xu, B., Schultz, N., Berger, M. F., Sander, C., Taylor, B. S., Ghossein, R., Ganly, I., & Fagin, J. A. (2016). Genomic and Transcriptomic Hallmarks of Poorly Differentiated and Anaplastic Thyroid Cancers. The Journal of Clinical Investigation, 126(3), 1052–1066. https://doi.org/10.1172/JCI85271
+
+Liberzon, A., Birger, C., Thorvaldsdóttir, H., Ghandi, M., Mesirov, J. P., & Tamayo, P. (2015). The Molecular Signatures Database (MSigDB) Hallmark Gene Set Collection. Cell Systems, 1(6), 417–425. https://doi.org/10.1016/j.cels.2015.12.004
+
+Shan, G. (2022). Monte Carlo Cross-Validation for a Study with Binary Outcome and Limited Sample Size. BMC Medical Informatics and Decision Making, 22(1), 270. https://doi.org/10.1186/s12911-022-02016-z
+
+TCGA Research Network. (2026). TCGA pan-cancer RNA-seq, clinical annotation, tumor-normal, proteome and hallmark gene set datasets. Figshare repository. https://figshare.com/s/3c2bf4d766181a17a2e0
