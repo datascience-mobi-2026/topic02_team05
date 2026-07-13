@@ -36,12 +36,12 @@ pathway_list <- readRDS("../data/Genesets/genesets_final.rds")
 cleaning visualisation (PCA & UMAP Exp. Data): 
 ```{r}
 tcga_annot_clean <- readRDS("../data/Data cleaning/tcga_annot_clean_final.rds") #!
-tcga_exp_clean <- readRDS("../tcga_exp_clean_final.rds") #?
+tcga_exp_clean <- readRDS("../data/Data cleaning/tcga_exp_clean_final.rds") #!
 ```
 
 pan cancer analysis:
 ```{r}
-tcga_exp_pathways <- readRDS("../tcga_exp_clean_final.rds") #?
+tcga_exp_pathways <- readRDS("..data/Data cleaning/tcga_exp_clean_final.rds") #!
 geneset_list <- readRDS("../data/Genesets/genesets_final.rds")
 tcga_annot <- readRDS("../data/Data cleaning/tcga_annot_clean_final.rds") #!
 tumor_types <- as.factor(tcga_annot$cancer_type_abbreviation)
@@ -50,8 +50,8 @@ tumor_types <- as.factor(tcga_annot$cancer_type_abbreviation)
 thca analysis: 
 ```{r}
 tcga_annot <- readRDS("../data/Data cleaning/tcga_annot_clean_final.rds") #!
-pathway_scores <- readRDS("Pan_Cancer_&_THCA_clustering/tcga_exp_pathway_scores.rds") #?
-pathway_scores_thca <- readRDS("Pan_Cancer_&_THCA_clustering/thca_pathway_scores.rds") #?
+pathway_scores <- readRDS("../data/THCA_Clustering/tcga_exp_pathway_scores.rds") !
+pathway_scores_thca <- readRDS("../data/THCA_Clustering/thca_pathway_scores.rds") #!
 ```
 
 tumor-normal analysis:
