@@ -43,6 +43,12 @@ The project addresses the following questions:
 
 ### THCA-specific analysis
 
+1. Which pathways differ significantly between THCA tumor and matched normal tissue?
+
+2. Can pathway activity scores distinguish THCA tumor samples from matched normal tissue?
+
+3. How well do RNA expression and protein abundance agree at gene and pathway level in THCA tumors?
+
 
 
 
