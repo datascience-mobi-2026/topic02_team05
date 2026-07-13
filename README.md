@@ -2,7 +2,10 @@
 
 ***Topic02_Team05***
 
-This repository contains the bioinformatics project of Topic02 Team05, completed during the Data Analysis course (Summer Semester 2026). The project investigates pathway activity across human cancers using TCGA transcriptomic and proteomic data, with a particular focus on thyroid carcinoma (THCA).
+This repository contains the bioinformatics project of Team05 for Topic02, completed during the Data Analysis course (Summer Semester 2026). The project investigates pathway activity across human cancers using TCGA transcriptomic and proteomic data, with a particular focus on thyroid carcinoma (THCA).
+
+**Team**: Sophia Helmes, Elizaveta Klimova, Joy Stöber, Robin Maier
+
 Further information about the module and the original project guidelines is available here:
 
 - [Data Analysis 2026 module](https://github.com/datascience-mobi-2026)
@@ -79,6 +82,8 @@ Furthermore, the **ability of pathway activity to distinguish tumor from normal 
 **Most samples were classified correctly**, indicating that the selected pathway activities contain relevant information for distinguishing tumor from normal tissue. However, several tumor and normal samples were repeatedly misclassified across different iterations. No consistent explanation for these cases was identified based on the available clinical metadata, suggesting that their pathway profiles were not sufficiently captured by the restricted three-pathway model.
 
 Overall, biologically meaningful pathway alterations were identified in the THCA analysis, and pathway activity was shown to support tumor-normal classification. At the same time, the repeated misclassifications indicate that a small set of pathways cannot fully represent the molecular heterogeneity of thyroid carcinoma.
+
+To assess how well RNA expression reflects protein abundance in THCA tumors, **RNA and proteome data from matched samples were compared at both the gene and pathway level**. Overall, RNA expression showed only **partial agreement** with protein abundance. While a subset of genes exhibited moderate to strong RNA–protein correlations, concordance was considerably **weaker at the pathway level**, where only a small number of pathways displayed significant associations. These findings indicate that protein abundance and pathway activity are influenced by additional regulatory mechanisms beyond transcription and therefore cannot be reliably inferred from RNA expression alone.
 
 ## Repository structure
 
