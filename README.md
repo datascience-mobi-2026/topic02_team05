@@ -63,8 +63,7 @@ Detailed preprocessing steps, statistical methods, and visualizations are provid
 
 
 
-### THCA-specific analysis
-## Summary of the THCA Results
+### THCA-specific analysis    DONE
 
 The THCA-specific analysis revealed clear differences in pathway activity between tumor and matched normal tissue. Four pathways were particularly relevant: **HALLMARK_KRAS_SIGNALING_DN**, **HALLMARK_P53_PATHWAY**, **REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES**, and **WP_FATTY_ACID_OMEGAOXIDATION**. These results are biologically plausible because altered RAS signaling, P53-related processes, and metabolic reprogramming are known features of thyroid carcinoma.
 
