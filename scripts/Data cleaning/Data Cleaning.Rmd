@@ -1,0 +1,1278 @@
+---
+title: "TCGA Data Analysis"
+author: "Gruppe 5"
+date: "2026-04-29"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+# Globale Einstellungen für alle R-Code-Chunks festlegen
+knitr::opts_chunk$set(
+  echo = TRUE   # zeigt den R-Code im gerenderten Dokument an
+)
+```
+
+```{r}
+# Speicher aufräumen
+rm(list = ls())
+gc()
+```
+
+##
+Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.
+
+## Data loading
+```{r} 
+tcga_annot <- readRDS(file.choose())
+tcga_tumor_norm <- readRDS(file.choose())
+genesets <- readRDS(file.choose())
+tcga_exp <- readRDS(file.choose())
+```
+
+```{r}
+# Welche Objekte sind geladen?
+ls()
+```
+
+### Package Loading
+```{r}
+library(ggplot2)
+library(reshape2)
+library(ggplot2)
+library(reshape2)
+```
+
+
+## Data cleaning
+```{r}
+# Klassen der eingelesenen Objekte anzeigen
+class(tcga_exp)           # zeigt den Objekttyp der RNA-Expressionsdaten
+class(tcga_annot)         # zeigt den Objekttyp der klinischen Daten
+class(tcga_tumor_norm)    # zeigt den Objekttyp der Tumor-/Normal-Zuordnung
+class(genesets)           # zeigt den Objekttyp der Pathway- bzw. Gene-Set-Daten
+```
+
+```{r}
+# Übersichtstabelle der eingelesenen Objekte erstellen
+object_overview <- data.frame(
+
+  Objekt = c(
+    "tcga_exp",
+    "tcga_annot",
+    "tcga_tumor_norm",
+    "genesets"
+  ),                                         # Namen der verwendeten Objekte
+
+  Klasse = c(
+    class(tcga_exp),                         # Klasse der Expressionsdaten
+    class(tcga_annot),                       # Klasse der klinischen Daten
+    class(tcga_tumor_norm),                  # Klasse der Tumor-/Normaldaten
+    class(genesets)                          # Klasse der Gene-Sets
+  ),
+
+  Bedeutung = c(
+    "RNA Expression (Gene x Samples)",       # enthält Genexpressionswerte
+    "Clinical Data",                         # enthält klinische Patienteninformationen
+    "Tumor/Normal + Additional Data",        # enthält Informationen zu Tumor- und Normalproben
+    "Gene Sets / Pathways"                   # enthält Gene-Sets für die Pathway-Analyse
+  )
+)
+
+# Übersichtstabelle anzeigen
+object_overview                              # gibt die Tabelle im Console- bzw. RMarkdown-Output aus
+```
+
+### Cleaning: tcga_exp and tcga_annot
+
+#### Overview of datasets
+```{r}
+# Dimensionen der Datensätze anzeigen
+dim(tcga_exp)                 # dim() zeigt Anzahl der Zeilen und Spalten der Expressionsmatrix
+dim(tcga_annot)               # zeigt Anzahl der Zeilen und Spalten der klinischen Daten
+
+# Erste fünf Zeilen und Spalten kontrollieren
+tcga_exp[1:5, 1:5]            # zeigt einen kleinen Ausschnitt der Expressionsmatrix
+tcga_annot[1:5, 1:5]          # zeigt einen kleinen Ausschnitt der klinischen Datentabelle
+
+# Zeilen- und Spaltennamen der Expressionsdaten anzeigen
+rownames(tcga_exp)[1:10]      # rownames() gibt die ersten zehn Gennamen zurück
+colnames(tcga_exp)[1:10]      # colnames() gibt die ersten zehn Sample-Namen zurück
+
+# Zeilen- und Spaltennamen der klinischen Daten anzeigen
+rownames(tcga_annot)[1:10]    # zeigt die ersten zehn Sample-Namen der Annotation
+colnames(tcga_annot)          # zeigt alle vorhandenen klinischen Variablen
+```
+
+#### Clean gene IDs in tcga_exp
+```{r}
+#before speichern
+gene_names_before <- rownames(tcga_exp)
+```
+
+
+```{r}
+# Gennamen der Expressionsmatrix bereinigen
+gene_names_before <- rownames(tcga_exp)     # ursprüngliche Gennamen vor der Bereinigung speichern
+gene_names <- rownames(tcga_exp)            # aktuelle Zeilennamen der Expressionsmatrix übernehmen
+
+# Gensymbol aus dem Text nach dem Zeichen "|" extrahieren
+gene_symbols <- sub(
+  ".*\\|",                                 # sucht den gesamten Text bis zum letzten "|"
+  "",                                      # entfernt diesen Teil
+  gene_names                               # ursprüngliche Gennamen
+)
+
+# Leere oder fehlende Gensymbole durch den ursprünglichen Namen ersetzen
+missing_symbols <- gene_symbols == "" | is.na(gene_symbols)  # prüft auf leere Werte und NA
+
+gene_symbols[missing_symbols] <- gene_names[
+  missing_symbols                            # verwendet dort den ursprünglichen Gennamen
+]
+
+# Doppelte Gennamen eindeutig machen
+gene_symbols_unique <- make.unique(
+  gene_symbols                              # ergänzt bei Duplikaten z. B. ".1", ".2"
+)
+
+# Bereinigte Gennamen als neue Zeilennamen setzen
+rownames(tcga_exp) <- gene_symbols_unique
+# Bereinigung kontrollieren
+head(
+  rownames(tcga_exp)                        # zeigt die ersten sechs bereinigten Gennamen
+)
+
+sum(
+  duplicated(rownames(tcga_exp))            # zählt noch vorhandene doppelte Gennamen
+)                                           # sollte 0 ergeben
+
+# Bereinigte Gennamen speichern
+gene_names_after <- rownames(tcga_exp)
+
+# Ursprüngliche und bereinigte Gennamen vergleichen
+gene_comparison <- data.frame(
+  Before = gene_names_before[1:10],         # erste zehn ursprüngliche Gennamen
+  After = gene_names_after[1:10]            # erste zehn bereinigte Gennamen
+)
+gene_comparison                             # Vergleichstabelle anzeigen
+```
+
+#### Check for Missing Values
+```{r}
+# Auf fehlende Werte in der Expressionsmatrix prüfen
+sum(
+  is.na(tcga_exp)                 # is.na() prüft jedes Element auf fehlende Werte (NA)
+)                                 # sum() zählt die Anzahl aller fehlenden Werte
+
+# Ergebnis:
+# 0 bedeutet, dass keine fehlenden Werte in der Expressionsmatrix vorhanden sind.
+```
+
+#### Low-Variance filtering
+
+```{r}
+# Varianz jedes Gens berechnen
+gene_var <- apply(
+  tcga_exp,                              # Expressionsmatrix
+  1,                                     # apply() wird zeilenweise, also für jedes Gen, ausgeführt
+  var                                    # var() berechnet die Varianz der Expressionswerte
+)
+
+# Schwellenwert für die niedrigsten 25 % der Varianzen bestimmen
+var_threshold <- quantile(
+  gene_var,                              # Vektor mit den Genvarianzen
+  0.25                                   # 25 %-Quantil
+)
+
+# Histogramm der Genvarianzen erstellen
+hist(
+  gene_var,                              # Varianzen aller Gene
+  breaks = 100,                          # Anzahl der Histogramm-Klassen
+  col = "skyblue",                       # Füllfarbe der Balken
+  border = "white",                      # weiße Umrandung der Balken
+  main = "Distribution of Gene Variance",# Titel des Histogramms
+  xlab = "Gene Variance",                # Beschriftung der X-Achse
+  ylab = "Number of Genes",              # Beschriftung der Y-Achse
+  cex.main = 1.4,                        # Schriftgröße des Titels
+  cex.lab = 1.2                          # Schriftgröße der Achsenbeschriftungen
+)
+
+# Schwellenwert als vertikale Linie einzeichnen
+abline(
+  v = var_threshold,                     # Position der Linie
+  col = "red",                           # Linienfarbe
+  lwd = 3,                               # Linienbreite
+  lty = 2                                # gestrichelte Linie
+)
+
+# Beschriftung für den Schwellenwert hinzufügen
+text(
+  x = var_threshold,                     # X-Position des Textes
+  y = par("usr")[4] * 0.9,               # Y-Position nahe dem oberen Rand des Plots
+  labels = paste(
+    "25% cutoff =",                      # Text vor dem Schwellenwert
+    round(var_threshold, 2)              # Schwellenwert auf zwei Nachkommastellen runden
+  ),
+  col = "red",                           # Textfarbe
+  pos = 4,                               # Text rechts der Linie platzieren
+  cex = 1                                # Schriftgröße
+)
+
+# Gene mit ausreichend hoher Varianz behalten
+tcga_exp_var_filtered <- tcga_exp[
+  gene_var > var_threshold,              # behält nur Gene oberhalb des Schwellenwertes
+  ,
+  drop = FALSE                           # Ergebnis bleibt eine Matrix
+]
+```
+Gene variance showed a strongly right-skewed distribution, with most genes exhibiting low variability across samples. To remove low-information genes and reduce noise, the lowest 25% of genes (variance < 1,71) were filtered out. The remaining genes were retained for all subsequent analyses.
+
+#### Pathway-Reduced Pan-Cancer Expressions-Data
+```{r}
+#Pathway reduzierte pan-cancer Daten
+# Pathway-Liste laden
+pathway_list <- readRDS(file.choose())
+```
+
+```{r}
+# Falls das Objekt eine Unterliste namens "genesets" enthält, wird diese verwendet.
+# Andernfalls wird das gesamte Objekt als Pathway-Liste übernommen.
+if ("genesets" %in% names(genesets)) {     # prüft, ob ein Element mit dem Namen "genesets" vorhanden ist
+  pathway_list <- genesets$genesets        # übernimmt die enthaltene Gene-Set-Liste
+} else {
+  pathway_list <- genesets                 # verwendet das ursprüngliche Objekt direkt
+}
+# Namen der ersten zehn Pathways anzeigen
+names(pathway_list)[1:10]                  # names() gibt die Namen der Pathways zurück
+
+# Alle Gene aus allen Pathways in einem Vektor sammeln
+pathway_genes <- unique(
+  unlist(pathway_list)                     # unlist() verbindet alle Genlisten zu einem Vektor
+)                                          # unique() entfernt doppelte Gene
+
+# Gennamen aus den varianzgefilterten Expressionsdaten übernehmen
+tcga_genes_final <- rownames(
+  tcga_exp_var_filtered                    # rownames() gibt die Gene der gefilterten Matrix zurück
+)
+
+# Versionsnummern aus Ensembl-IDs entfernen, falls vorhanden
+tcga_genes_clean <- sub(
+  "\\..*$",                                # sucht einen Punkt und alle folgenden Zeichen
+  "",                                      # entfernt diesen Teil
+  tcga_genes_final
+)
+
+pathway_genes_clean <- sub(
+  "\\..*$",                                # entfernt ebenfalls Versionsnummern aus den Pathway-Genen
+  "",
+  pathway_genes
+)
+
+# Gene bestimmen, die sowohl in den Expressionsdaten als auch in den Pathways vorkommen
+genes_in_pathways_tcga <- intersect(
+  tcga_genes_clean,                        # Gene aus den gefilterten RNA-Daten
+  pathway_genes_clean                      # Gene aus den Pathway-Listen
+)                                          # intersect() gibt nur gemeinsame Gene zurück
+
+# Neue Expressionsmatrix nur mit Pathway-relevanten Genen erstellen
+tcga_exp_pathway <- tcga_exp_var_filtered[
+  tcga_genes_clean %in% genes_in_pathways_tcga,  # behält Gene, die in den Pathway-Listen vorkommen
+  ,
+  drop = FALSE                                   # Ergebnis bleibt eine Matrix
+]
+
+# Anzahl der Gene nach Varianzfilterung ausgeben
+cat(
+  "Genes after variance filtering:",
+  nrow(tcga_exp_var_filtered),             # nrow() zählt die verbliebenen Gene
+  "\n"                                     # erzeugt einen Zeilenumbruch
+)
+
+# Anzahl eindeutiger Gene in den Pathway-Listen ausgeben
+cat(
+  "Unique genes in pathway lists:",
+  length(pathway_genes_clean),             # length() zählt die Gene im Vektor
+  "\n"
+)
+
+# Anzahl der Gene für die Pathway-Analyse ausgeben
+cat(
+  "Genes used for pathway analysis:",
+  nrow(tcga_exp_pathway),                  # Anzahl der tatsächlich verwendeten Gene
+  "\n"
+)
+
+# Anzahl der entfernten Gene berechnen
+cat(
+  "Genes removed because not in pathway lists:",
+  nrow(tcga_exp_var_filtered) -
+    nrow(tcga_exp_pathway),                # Differenz zwischen gefilterten und verwendeten Genen
+  "\n"
+)
+
+# Anteil der gefilterten Gene berechnen, die für die Pathway-Analyse verwendet werden
+cat(
+  "Percentage of filtered RNA genes used for pathway analysis:",
+  round(
+    nrow(tcga_exp_pathway) /
+      nrow(tcga_exp_var_filtered) * 100,   # Anteil in Prozent berechnen
+    2                                      # auf zwei Nachkommastellen runden
+  ),
+  "%\n"
+)
+```
+
+##### Visualize Expression Distribution after Pathway Filtering
+```{r}
+# Alle Expressionswerte aus der pathway-gefilterten Matrix in einen Vektor umwandeln
+expr_values <- as.numeric(
+  as.matrix(tcga_exp_pathway)             # as.matrix() stellt sicher, dass die Daten als Matrix vorliegen
+)                                         # as.numeric() sammelt alle Matrixwerte in einem numerischen Vektor
+# Fehlende Werte entfernen
+expr_values <- expr_values[
+  !is.na(expr_values)                     # behält nur Werte, die nicht NA sind
+]
+# Schwellenwert für niedrige Expression festlegen
+expr_threshold <- -5                      # Werte über -5 gelten als ausreichend exprimiert
+# Dichteverteilung der Expressionswerte berechnen
+dens <- density(
+  expr_values                             # density() schätzt die Verteilung aller Expressionswerte
+)
+# Density Plot erstellen
+plot(
+  dens,                                   # berechnete Dichteverteilung
+  xlab = "log2(TPM)",                     # Beschriftung der X-Achse
+  ylab = "Density",                       # Beschriftung der Y-Achse
+  lwd = 3,                                # Linienbreite
+  col = "darkblue",                       # Linienfarbe
+  main = "Expression Distribution after Pathway Filtering" # Titel des Plots
+)
+# Vertikale Linie am Expressionsschwellenwert einzeichnen
+abline(
+  v = expr_threshold,                     # Position der Linie bei -5
+  col = "red",                            # Linienfarbe
+  lwd = 3,                                # Linienbreite
+  lty = 2                                 # gestrichelte Linie
+)
+
+# Schwellenwert im Plot beschriften
+text(
+  x = expr_threshold,                     # X-Position des Textes
+  y = max(dens$y) * 0.9,                  # Y-Position nahe dem oberen Rand
+  labels = paste(
+    "Threshold =",
+    expr_threshold                        # fügt den Schwellenwert in die Beschriftung ein
+  ),
+  col = "red",                            # Textfarbe
+  pos = 4,                                # Text rechts von der Linie platzieren
+  cex = 1                                 # Schriftgröße
+)
+```
+The density plot shows the distribution of all expression values in the pathway-filtered dataset. The distribution contains a strong peak at very low expression values and a broader peak at higher expression levels. The threshold at log2(TPM) = −7 was used to identify low-expression values. Genes were subsequently retained only if their expression exceeded this threshold in at least 10% of the samples.
+
+#### Low-Expression Filtering
+```{r}
+# Schwellenwert für ausreichend hohe Genexpression festlegen
+expr_threshold <- -5   # Expressionswerte über -5 gelten als ausreichend exprimiert
+
+# Mindestanzahl an Samples berechnen
+min_samples <- ceiling(
+  0.10 * ncol(tcga_exp_pathway)   # ein Gen muss in mindestens 10 % aller Samples über dem Threshold liegen
+)                                  # ceiling() rundet auf die nächste ganze Zahl auf
+
+# Für jedes Gen zählen, in wie vielen Samples die Expression über dem Threshold liegt
+n_expr_samples <- rowSums(
+  tcga_exp_pathway > expr_threshold,   # TRUE, wenn der Expressionswert über -5 liegt
+  na.rm = TRUE                         # fehlende Werte werden ignoriert
+)                                      # rowSums() zählt die TRUE-Werte pro Gen
+
+# Gene auswählen, die in genügend Samples exprimiert sind
+keep_genes <- n_expr_samples >= min_samples   # TRUE = Gen behalten, FALSE = Gen entfernen
+
+# Gefilterte Expressionsmatrix erstellen
+tcga_exp_clean <- tcga_exp_pathway[
+  keep_genes,                              # nur ausreichend exprimierte Gene behalten
+  ,
+  drop = FALSE                             # Ergebnis bleibt eine Matrix
+]
+# Ergebnisse der Filterung anzeigen
+cat(
+  "Expression threshold:",
+  expr_threshold,
+  "\n"
+)
+cat(
+  "Original genes:",
+  nrow(tcga_exp_pathway),                  # Anzahl der Gene vor der Filterung
+  "\n"
+)
+cat(
+  "Filtered genes:",
+  nrow(tcga_exp_clean),                    # Anzahl der Gene nach der Filterung
+  "\n"
+)
+cat(
+  "Removed genes:",
+  sum(!keep_genes),                        # Anzahl der entfernten Gene
+  "\n"
+)
+cat(
+  "Minimum samples:",
+  min_samples,                             # erforderliche Mindestanzahl an Samples
+  "\n"
+)
+```
+#### summary RNA seq Cleaning
+Summary RNA seq cleaning inklusive Pathway analysis
+```{r}
+library(ggplot2)   # lädt ggplot2 zur Erstellung des Balkendiagramms
+# Anzahl der Gene vor der Filterung bestimmen
+n_genes_start <- nrow(
+  tcga_exp                            # nrow() gibt die Anzahl der Gene bzw. Zeilen zurück
+)
+# Anzahl der Gene nach dem Varianzfilter bestimmen
+n_after_variance <- nrow(
+  tcga_exp_var_filtered               # enthält nur Gene oberhalb des Varianz-Schwellenwertes
+)
+# Anzahl der Gene nach dem Pathway-Filter bestimmen
+n_after_pathway <- nrow(
+  tcga_exp_pathway                    # enthält nur Gene, die in den Pathway-Listen vorkommen
+)
+# Anzahl der Gene nach dem Expressionsfilter bestimmen
+n_after_expression <- nrow(
+  tcga_exp_clean                      # enthält nur ausreichend exprimierte Gene
+)
+# Übersichtstabelle für die einzelnen Filterungsschritte erstellen
+filter_summary <- data.frame(
+  Step = factor(
+    c(
+      "Original",
+      "Variance Filter",
+      "Pathway Filter",
+      "Expression Filter"
+    ),
+
+    levels = c(
+      "Original",
+      "Variance Filter",
+      "Pathway Filter",
+      "Expression Filter"
+    )                                  # legt die Reihenfolge der Balken fest
+  ),
+
+  Genes = c(
+    n_genes_start,                     # ursprüngliche Anzahl der Gene
+    n_after_variance,                  # Anzahl nach Varianzfilter
+    n_after_pathway,                   # Anzahl nach Pathway-Filter
+    n_after_expression                 # Anzahl nach Expressionsfilter
+  )
+)
+# Prozentualen Anteil der verbleibenden Gene berechnen
+filter_summary$Percentage_remaining <- round(
+  (filter_summary$Genes / n_genes_start) * 100,  # Anteil relativ zur ursprünglichen Genanzahl
+  2                                              # auf zwei Nachkommastellen runden
+)
+# Balkendiagramm erstellen
+ggplot(
+  filter_summary,                              # Datensatz mit Filterungsschritten und Genanzahl
+  aes(
+    x = Step,                                  # X-Achse: Filterungsschritt
+    y = Genes,                                 # Y-Achse: Anzahl der Gene
+    fill = Step                                # jeder Schritt erhält eine eigene Farbe
+  )
+) +
+  geom_bar(
+    stat = "identity",                         # verwendet die vorhandenen Genanzahlen direkt als Balkenhöhe
+    width = 0.7,                               # Breite der Balken
+    color = "black",                           # schwarze Umrandung
+    alpha = 0.9                                # leichte Transparenz
+  ) +
+
+  geom_text(
+    aes(
+      label = paste0(
+        Genes,                                 # absolute Anzahl der Gene
+        " genes\n(",                           # \n erzeugt einen Zeilenumbruch
+        Percentage_remaining,                  # prozentual verbleibender Anteil
+        "%)"
+      )
+    ),
+    vjust = -0.6,                              # Text leicht oberhalb der Balken platzieren
+    size = 3,                                  # Schriftgröße
+    fontface = "bold",                         # Text fett darstellen
+    color = "#240046"                          # Textfarbe
+  ) +
+
+  expand_limits(
+    y = max(filter_summary$Genes) * 1.12       # erweitert die Y-Achse, damit Beschriftungen nicht abgeschnitten werden
+  ) +
+
+  scale_fill_manual(
+    values = c(
+      "Original" = "#4361EE",                  # Farbe für ursprüngliche Genanzahl
+      "Variance Filter" = "#F72585",           # Farbe für Varianzfilter
+      "Pathway Filter" = "#7209B7",            # Farbe für Pathway-Filter
+      "Expression Filter" = "#4CC9F0"          # Farbe für Expressionsfilter
+    )
+  ) +
+
+  theme_bw()                                   # verwendet ein weißes Plot-Design mit Rahmen
+  +
+  labs(
+    title = "Gene Counts After Filtering",     # Titel des Plots
+    x = "",                                    # keine zusätzliche X-Achsenbeschriftung
+    y = "Number of Genes"                      # Beschriftung der Y-Achse
+  ) +
+
+  theme(
+    plot.title = element_text(
+      face = "bold",                           # Titel fett darstellen
+      hjust = 0.5,                             # Titel zentrieren
+      size = 18,                               # Schriftgröße des Titels
+      color = "#3A0CA3"                        # Titelfarbe
+    ),
+
+    axis.title.y = element_text(
+      face = "bold",                           # Y-Achsentitel fett darstellen
+      size = 13                                # Schriftgröße des Y-Achsentitels
+    ),
+
+    axis.text.x = element_text(
+      face = "bold",                           # Beschriftungen der Filterungsschritte fett
+      size = 12,                               # Schriftgröße
+      color = "black",                         # Textfarbe
+      angle = 15,                              # Beschriftungen leicht drehen
+      hjust = 1                                # horizontale Ausrichtung nach der Drehung
+    ),
+
+    axis.text.y = element_text(
+      size = 11,                               # Schriftgröße der Y-Achsenwerte
+      color = "black"                          # Textfarbe
+    ),
+
+    legend.position = "none",                  # Legende ausblenden, da die Schritte bereits beschriftet sind
+    panel.grid.minor = element_blank(),        # kleinere Gitternetzlinien entfernen
+    panel.grid.major.x = element_blank()       # vertikale Hauptgitternetzlinien entfernen
+  )
+```
+The sequential filtering strategy substantially reduced the number of genes included in the analysis. Starting from 60,498 genes, variance filtering retained 45,373 genes (75.0%), indicating that approximately one quarter of genes showed little variability across samples. Restricting the dataset to genes represented in pathway databases further reduced the dataset to 30,839 genes (51.0% of the original set). Finally, applying the expression filter retained 7,694 genes (12.7% of the original dataset), representing genes that were both biologically relevant for pathway analysis and sufficiently expressed across samples.
+
+#### Save cleaned datasets (tcga_exp)
+
+```{r}
+# Save cleaned datasets
+saveRDS(
+  tcga_exp_clean,
+  "tcga_exp_clean_final.rds"
+)
+saveRDS(
+  tcga_annot_clean,
+  "tcga_annot_clean_final.rds"
+)
+```
+
+
+### THCA RNA data preparation and cleaning
+
+Before performing the THCA-specific analyses, the tumor and matched normal RNA expression matrices were extracted from the provided TCGA dataset. The data were then cleaned to ensure consistent gene identifiers, matching gene sets and suitable expression values for the subsequent pathway-level analyses.
+
+#### Extraction of the THCA data
+
+```{r}
+#### Extraction of the THCA data
+
+# ------------------------------------------------------------
+# ALLGEMEIN: Dieser Chunk waehlt den THCA-Datensatz (Thyroid 
+# Carcinoma) aus der Gesamtliste aller Tumorarten aus und trennt 
+# ihn in Tumor- und Normalprobenmatrix. Zusaetzlich werden die 
+# Original-Gennamen gesichert, bevor sie im naechsten Schritt 
+# bereinigt werden.
+# ------------------------------------------------------------
+
+# tcga_tumor_norm ist eine Liste mit einem Eintrag pro Tumorart.
+# Hier wird gezielt der Eintrag "THCA" herausgegriffen.
+thca <- tcga_tumor_norm[["THCA"]]
+
+# thca ist selbst wieder eine Liste mit den Eintraegen "tumor" 
+# und "normal". Hier holen wir die Tumor-Expressionsmatrix raus.
+#
+# Zeilen: Gene
+# Spalten: Tumorproben
+# Werte: Genexpressionswerte
+thca_tumor <- thca[["tumor"]]
+
+# Gleiches Prinzip, aber fuer die gematchten Normalproben 
+# (gesundes Gewebe derselben Patienten).
+#
+# Zeilen: Gene
+# Spalten: Normalproben
+# Werte: Genexpressionswerte
+thca_normal <- thca[["normal"]]
+
+# Die Zeilennamen (= Gennamen) der Tumormatrix werden separat 
+# gespeichert, BEVOR sie veraendert werden. So haben wir spaeter 
+# noch den Vergleich "vorher/nachher" fuer das Cleaning.
+gene_names_tumor <- rownames(thca_tumor)
+
+# Gleiches fuer die Normalmatrix.
+gene_names_normal <- rownames(thca_normal)
+```
+
+### Cleaning tumor gene identifiers
+##### THCA tumor samples
+The original tumor gene identifiers contained combined identifiers separated by a vertical bar. Only the gene symbol after this separator was retained. Missing or empty gene symbols were replaced with the original identifier, and duplicated symbols were converted into unique row names.
+
+```{r}
+#### Cleaning tumor gene identifiers
+
+# ------------------------------------------------------------
+# ALLGEMEIN: Die Original-Gen-IDs bestehen aus zusammengesetzten 
+# Bezeichnungen, getrennt durch "|" (z.B. "GeneName|EntrezID"). 
+# Dieser Chunk extrahiert nur das eigentliche Gensymbol, ersetzt 
+# fehlende Werte durch die Original-ID und macht doppelte Symbole 
+# eindeutig, damit sie als Zeilennamen verwendet werden koennen.
+# ------------------------------------------------------------
+
+# Zeilennamen (Gen-IDs) der Tumormatrix erneut holen.
+gene_names_tumor <- rownames(thca_tumor)
+
+# sub(".*\\|", "", x) entfernt alles bis einschliesslich des 
+# letzten "|". Uebrig bleibt nur das Gensymbol nach dem Strich.
+# Beispiel: "TP53|7157" -> "7157" bleibt NICHT stehen, sondern 
+# der Teil NACH dem "|" wird behalten (hier: alles vor dem 
+# letzten "|" wird geloescht).
+gene_symbols_tumor <- sub(".*\\|", "", gene_names_tumor)
+ 
+# Falls ein Gensymbol nach dem Splitten leer ("") oder NA ist,
+# wird stattdessen die urspruengliche, vollstaendige ID 
+# eingesetzt. So geht kein Gen verloren, nur weil das Splitten 
+# nicht funktioniert hat.
+gene_symbols_tumor[gene_symbols_tumor == "" | is.na(gene_symbols_tumor)] <-
+   gene_names_tumor[gene_symbols_tumor == "" | is.na(gene_symbols_tumor)]
+ 
+# make.unique() haengt an doppelte Eintraege ein Suffix an 
+# (z.B. "TP53", "TP53.1", "TP53.2"), damit jeder Zeilenname 
+# eindeutig ist. Das ist noetig, weil R keine doppelten 
+# Zeilennamen in einer Matrix erlaubt bzw. das spaeter Probleme 
+# beim Indizieren macht.
+gene_symbols_tumor_unique <- make.unique(gene_symbols_tumor)
+ 
+# Die bereinigten, eindeutigen Gensymbole werden als neue 
+# Zeilennamen der Tumormatrix gesetzt.
+rownames(thca_tumor) <- gene_symbols_tumor_unique
+```
+
+##### THCA normal samples
+The same cleaning procedure was applied to the normal sample gene identifiers, 
+ensuring that both the tumor and normal matrices use consistent, unique gene symbols.
+
+```{r}
+#### Cleaning normal gene identifiers
+
+# ------------------------------------------------------------
+# ALLGEMEIN: Exakt dieselbe Bereinigung wie oben, jetzt fuer die 
+# Normalprobenmatrix, damit Tumor- und Normaldaten am Ende 
+# dieselbe Gen-ID-Logik verwenden.
+# ------------------------------------------------------------
+
+# Zeilennamen (Gen-IDs) der Normalmatrix holen.
+gene_names_normal <- rownames(thca_normal)
+ 
+# Wie oben: nur das Gensymbol nach dem "|" behalten.
+gene_symbols_normal <- sub(".*\\|", "", gene_names_normal)
+ 
+# Wie oben: leere/NA Symbole durch Original-ID ersetzen.
+gene_symbols_normal[gene_symbols_normal == "" | is.na(gene_symbols_normal)] <-
+   gene_names_normal[gene_symbols_normal == "" | is.na(gene_symbols_normal)]
+ 
+# Wie oben: doppelte Symbole eindeutig machen.
+gene_symbols_normal_unique <- make.unique(gene_symbols_normal)
+ 
+# Neue, eindeutige Zeilennamen setzen.
+rownames(thca_normal) <- gene_symbols_normal_unique
+```
+
+##### Verification of unique gene identifiers
+As a control step, the number of duplicated row names was checked in both matrices 
+to confirm that the gene identifiers are now unique.
+
+```{r}
+# c) Kontrolle
+
+# ------------------------------------------------------------
+# ALLGEMEIN: Prueft, ob nach dem Cleaning noch doppelte 
+# Gennamen vorhanden sind. Sollte 0 sein, da make.unique() 
+# bereits alle Duplikate aufgeloest hat.
+# ------------------------------------------------------------
+
+# Zaehlt, wie viele Zeilennamen in thca_tumor doppelt vorkommen.
+sum(duplicated(rownames(thca_tumor)))
+
+# Gleiche Pruefung fuer thca_normal.
+sum(duplicated(rownames(thca_normal)))
+```
+##### Visualization of gene ID cleaning
+To illustrate the effect of the cleaning step, a comparison table shows the first 
+eight gene identifiers before and after processing.
+
+```{r}
+# d) Visualize gene ID cleaning
+
+# ------------------------------------------------------------
+# ALLGEMEIN: Erstellt eine kleine Vergleichstabelle, die zeigt, 
+# wie die ersten 8 Gen-IDs vor und nach dem Cleaning aussehen. 
+# Dient nur der Dokumentation/Nachvollziehbarkeit, veraendert 
+# keine Daten.
+# ------------------------------------------------------------
+
+# data.frame mit zwei Spalten: 
+# "Before" = urspruengliche Gen-IDs (erste 8), 
+# "After"  = bereinigte Gen-IDs (erste 8, gleiche Reihenfolge).
+gene_id_comparison <- data.frame(
+   Before = gene_names_tumor[1:8],
+   After = rownames(thca_tumor)[1:8]
+ )
+ 
+# knitr::kable() gibt die Tabelle formatiert im Report/HTML aus.
+knitr::kable(
+   gene_id_comparison,
+   caption = "Gene IDs before and after cleaning"
+ )
+```
+
+#### Initial dimensions of the THCA matrices
+The dimensions of the tumor and normal expression matrices were checked prior to matching, to serve as a reference point for tracking how many genes are removed  in subsequent steps.
+
+```{r}
+# Dimensionen vor Cleaning
+
+# ------------------------------------------------------------
+# ALLGEMEIN: Zeigt die Anzahl Gene (Zeilen) und Proben (Spalten) 
+# in beiden Matrizen an, bevor Gene gefiltert/gematcht werden. 
+# Dient als Referenzpunkt, um spaeter zu sehen, wie viele Gene 
+# durch die folgenden Schritte entfernt wurden.
+# ------------------------------------------------------------
+
+# dim() gibt einen Vektor mit c(Anzahl Zeilen, Anzahl Spalten) 
+# zurueck, also c(Anzahl Gene, Anzahl Tumorproben).
+dim(thca_tumor)
+
+# Gleiches fuer die Normalmatrix: c(Anzahl Gene, Anzahl Normalproben).
+dim(thca_normal)
+```
+#### Assessment of missing values
+The number of missing values (NA) was checked in both matrices as a quality control step before further computations.
+
+```{r}
+# Missing Values pruefen
+
+# ------------------------------------------------------------
+# ALLGEMEIN: Zaehlt, wie viele fehlende Werte (NA) in den beiden 
+# Expressionsmatrizen vorhanden sind. Wichtig zu wissen, bevor 
+# man mit den Werten rechnet (z.B. Mittelwerte, Filter), da NAs 
+# sonst zu Fehlern oder falschen Ergebnissen fuehren koennen.
+# ------------------------------------------------------------
+
+# sum(is.na(x)) zaehlt alle NA-Werte in der gesamten Matrix 
+# (ueber alle Zeilen und Spalten hinweg).
+sum(is.na(thca_tumor))
+
+# Gleiche Pruefung fuer die Normalmatrix.
+sum(is.na(thca_normal))
+```
+
+#### Matching genes between tumor and normal samples
+Tumor and normal matrices were restricted to their common set of genes and  reordered so that gene identifiers align across both matrices, ensuring that each row corresponds to the same gene in both datasets.
+
+```{r}
+# Match genes between tumor and normal
+
+# ------------------------------------------------------------
+# ALLGEMEIN: Tumor- und Normalmatrix enthalten nicht zwangslaeufig 
+# exakt dieselben Gene in derselben Reihenfolge. Dieser Chunk 
+# reduziert beide Matrizen auf die gemeinsame Gen-Schnittmenge 
+# und bringt sie in dieselbe Zeilen-Reihenfolge, damit Gen X in 
+# Zeile i in beiden Matrizen wirklich dasselbe Gen ist.
+# ------------------------------------------------------------
+
+# intersect() findet alle Gennamen, die in BEIDEN Matrizen 
+# vorkommen (Schnittmenge der Zeilennamen).
+common_genes <- intersect(rownames(thca_tumor), rownames(thca_normal))
+
+# Tumormatrix auf die gemeinsamen Gene reduzieren.
+thca_tumor <- thca_tumor[common_genes, ]
+
+# Normalmatrix auf die gemeinsamen Gene reduzieren.
+thca_normal <- thca_normal[common_genes, ]
+
+# Sicherstellen, dass die Zeilenreihenfolge in thca_normal exakt 
+# der Reihenfolge in thca_tumor entspricht (nicht nur dieselben 
+# Gene, sondern auch dieselbe Anordnung).
+thca_normal <- thca_normal[rownames(thca_tumor), ]
+
+# Kontrolle: TRUE bedeutet, die Gen-Reihenfolge in beiden 
+# Matrizen stimmt jetzt exakt ueberein.
+all(rownames(thca_tumor) == rownames(thca_normal))   #true sagt, Reihenfolge passt
+```
+
+
+#### Expression-based gene filtering
+
+Genes with consistently very low expression provide little information for comparisons between tumor and normal samples. Therefore, the overall expression distribution was inspected before applying a low-expression filter.
+
+##### Expression distribution before filtering
+The tumor and normal matrices were combined to visualize the overall distribution of RNA expression values. A threshold of log2(TPM) = -7 was used to identify genes with extremely low expression. The density plot shows the global expression distribution, whereas the violin plot compares the distributions between tumor and normal samples.
+
+```{r}
+# a) Violin-QC before filtering
+
+# ------------------------------------------------------------
+# ALLGEMEIN: Dieser Chunk bestimmt einen Expressions-Schwellenwert 
+# (Threshold), um spaeter niedrig exprimierte Gene herauszufiltern. 
+# Dazu werden Tumor- und Normalproben zusammengefuehrt, die 
+# Verteilung aller Expressionswerte als Dichteplot dargestellt 
+# und zusaetzlich als Violinplot pro Gruppe (Tumor/Normal) 
+# visualisiert, jeweils mit eingezeichnetem Threshold.
+# ------------------------------------------------------------
+
+# Tumor- und Normalmatrix spaltenweise zusammenfuegen 
+# (gleiche Gene/Zeilen, Spalten = alle Proben).
+thca_combined <- cbind(thca_tumor, thca_normal)
+
+# Alle Werte der kombinierten Matrix in einen einzigen Vektor 
+# umwandeln, um die Gesamtverteilung zu betrachten.
+expr_values <- as.numeric(as.matrix(thca_combined))
+
+# NA-Werte entfernen, da density() sonst nicht funktioniert.
+expr_values <- expr_values[!is.na(expr_values)]
+
+# Manuell festgelegter Schwellenwert: Werte unterhalb gelten 
+# als "nicht/kaum exprimiert". -7 wurde anhand der Verteilung 
+# (siehe Dichteplot unten) gewaehlt.
+expr_threshold <- -7
+
+# Dichtefunktion (Density) der Expressionswerte berechnen, 
+# um die Verteilungsform sichtbar zu machen.
+dens <- density(expr_values)
+
+# Dichteplot der gesamten Expressionswerte zeichnen.
+plot(
+  dens,
+  xlab = "log2(TPM)",
+  ylab = "Density",
+  lwd = 3,
+  col = "darkblue"
+)
+
+# Vertikale Linie beim gewaehlten Threshold einzeichnen, 
+# um zu zeigen, wo der Cutoff liegt.
+abline(
+  v = expr_threshold,
+  col = "red",
+  lty = 2,
+  lwd = 2.5
+)
+
+# Beschriftung neben der Threshold-Linie.
+text(
+  x = expr_threshold + 0.5,
+  y = 0.205,
+  labels = "threshold = -7",
+  col = "red",
+  cex = 1,
+  pos = 4
+)
+
+# data.frame erstellen, das jeder Probe (Spalte) die Gruppe 
+# "Tumor" oder "Normal" zuordnet - noetig fuer den Violinplot.
+sample_group <- data.frame(
+  sample = colnames(thca_combined),
+  group = c(
+    rep("Tumor", ncol(thca_tumor)),
+    rep("Normal", ncol(thca_normal))
+  )
+)
+
+# Matrix von "wide" (Gene x Proben) in "long" Format umwandeln: 
+# eine Zeile pro Gen-Proben-Kombination. Das braucht ggplot2.
+expr_long <- melt(as.matrix(thca_combined))
+
+# Spalten sinnvoll benennen.
+colnames(expr_long) <- c(
+  "gene",
+  "sample",
+  "expression"
+)
+
+# Gruppenzugehoerigkeit (Tumor/Normal) an jede Zeile anhaengen, 
+# gematcht ueber die Spalte "sample".
+expr_long <- merge(
+  expr_long,
+  sample_group,
+  by = "sample"
+)
+
+# Violinplot: zeigt die Verteilung der Expressionswerte 
+# getrennt fuer Tumor und Normal, inkl. Boxplot und Threshold-Linie.
+ggplot(expr_long, aes(x = group, y = expression, fill = group)) +
+
+  # Farbiger Hintergrundbereich unterhalb des Thresholds, 
+  # um den "Low-Expression"-Bereich optisch hervorzuheben.
+  annotate(
+    "rect",
+    xmin = -Inf,
+    xmax = Inf,
+    ymin = -Inf,
+    ymax = expr_threshold,
+    alpha = 0.12,
+    fill = "#E9D5FF"
+  ) +
+
+  # Violinform zeigt die Verteilungsdichte pro Gruppe.
+  geom_violin(
+    trim = TRUE,
+    alpha = 0.85,
+    color = "#240046"
+  ) +
+
+  # Zusaetzlicher schmaler Boxplot in der Mitte jeder Violine 
+  # fuer Median/Quartile.
+  geom_boxplot(
+    width = 0.12,
+    outlier.shape = NA,
+    alpha = 0.9,
+    fill = "#4CC9F0",
+    color = "black"
+  ) +
+
+  # Horizontale Linie beim Threshold, diesmal im Violinplot.
+  geom_hline(
+    yintercept = expr_threshold,
+    linetype = "dashed",
+    color = "#C9184A",
+    linewidth = 1
+  ) +
+
+  # Textlabel fuer den Threshold im Plot.
+  annotate(
+    "text",
+    x = 1.5,
+    y = expr_threshold + 0.7,
+    label = "threshold = -7",
+    color = "#C9184A",
+    size = 4,
+    fontface = "bold"
+  ) +
+
+  # Manuelle Farbzuordnung: Tumor lila, Normal pink.
+  scale_fill_manual(
+    values = c(
+      "Tumor" = "#7B2CBF",
+      "Normal" = "#F72585"
+    )
+  ) +
+
+  theme_bw(base_size = 14) +
+
+  theme(
+    axis.title = element_text(
+      face = "bold",
+      color = "#240046"
+    ),
+
+    axis.text = element_text(color = "black"),
+
+    legend.position = "none",
+
+    panel.grid.major = element_line(color = "grey85"),
+
+    panel.grid.minor = element_blank()
+  ) +
+
+  labs(
+    x = "Sample Group",
+    y = "log2(TPM)"
+  )
+```
+
+##### Low-expression filtering
+Genes with consistently very low expression were removed before the downstream analyses. A gene was retained if its expression exceeded the previously defined threshold in at least 10% of the tumor samples or at least 10% of the normal samples.
+
+The OR condition was used to preserve genes that may be specifically expressed in only one of the two groups. This is important because genes with tumor-specific or normal-specific expression could otherwise be removed even though they may contribute to biologically relevant differences between the two tissue types.
+
+
+```{r}
+# b) Low-expression filtering based on the selected expression threshold
+
+# ------------------------------------------------------------
+# ALLGEMEIN: Entfernt Gene, die in zu wenigen Proben ausreichend 
+# exprimiert sind. Ein Gen wird behalten, wenn es in mindestens 
+# 10% der Tumor- ODER 10% der Normalproben oberhalb des zuvor 
+# festgelegten Thresholds liegt.
+# ------------------------------------------------------------
+
+# Mindestanzahl an Proben, die ein Gen exprimieren muss: 
+# 10% der Tumorproben, aufgerundet.
+min_tumor_samples  <- ceiling(0.10 * ncol(thca_tumor))
+
+# Gleiches fuer Normalproben.
+min_normal_samples <- ceiling(0.10 * ncol(thca_normal))
+
+# Fuer jedes Gen (Zeile) zaehlen, in wie vielen Tumorproben der 
+# Expressionswert oberhalb des Thresholds liegt.
+n_expr_tumor  <- rowSums(thca_tumor > expr_threshold, na.rm = TRUE)
+
+# Gleiches fuer Normalproben.
+n_expr_normal <- rowSums(thca_normal > expr_threshold, na.rm = TRUE)
+
+# Ein Gen wird behalten, wenn es ENTWEDER in genuegend 
+# Tumorproben ODER in genuegend Normalproben ausreichend 
+# exprimiert ist.
+keep_genes <- (n_expr_tumor >= min_tumor_samples) |
+              (n_expr_normal >= min_normal_samples)
+
+# Tumormatrix auf die behaltenen Gene reduzieren.
+thca_tumor_clean  <- thca_tumor[keep_genes, ]
+
+# Normalmatrix auf die behaltenen Gene reduzieren.
+thca_normal_clean <- thca_normal[keep_genes, ]
+
+# Zusammenfassung der Filterparameter und Ergebnisse ausgeben.
+cat("Expression threshold:", round(expr_threshold, 3), "\n")
+cat("Original genes:", nrow(thca_tumor), "\n")
+cat("Filtered genes:", nrow(thca_tumor_clean), "\n")
+cat("Removed genes:", sum(!keep_genes), "\n")
+cat("Minimum tumor samples:", min_tumor_samples, "\n")
+cat("Minimum normal samples:", min_normal_samples, "\n")
+```
+
+##### Restriction to pathway-associated genes
+An external pathway gene set collection was loaded, and all genes across all 
+pathways were combined into a unique gene list. The low-expression-filtered RNA 
+data were then restricted to genes present in at least one pathway, yielding the 
+pathway-level datasets `thca_tumor_pathway` and `thca_normal_pathway` used for 
+downstream pathway analyses.
+
+```{r}
+# c) Pathway gene filter for THCA tumor/normal RNA data
+
+# ------------------------------------------------------------
+# ALLGEMEIN: Reduziert die bereits low-expression-gefilterten 
+# Daten weiter auf Gene, die in mindestens einem biologischen 
+# Pathway vorkommen. Dazu wird ein externer Pathway-Datensatz 
+# geladen, alle darin enthaltenen Gene gesammelt und mit den 
+# vorhandenen RNA-Genen abgeglichen.
+# -----------------------------------------------------------
+
+
+# Alle Gene aus allen Pathways sammeln.
+# unlist() macht aus allen einzelnen Pathway-Genlisten eine 
+# lange Genliste. unique() entfernt doppelte Gene.
+pathway_genes <- unique(unlist(pathway_list))
+
+# Gene aus den bereits low-expression-gefilterten RNA-Daten holen.
+rna_genes_clean <- rownames(thca_tumor_clean)
+
+# Schnittmenge bilden: nur Gene, die sowohl in den RNA-Daten 
+# als auch in mindestens einem Pathway vorkommen.
+genes_in_pathways <- intersect(rna_genes_clean, pathway_genes)
+
+# Neue Datensaetze erstellen, die nur noch die Pathway-Gene 
+# enthalten - diese werden fuer die Pathway-Analysen verwendet.
+thca_tumor_pathway  <- thca_tumor_clean[genes_in_pathways, ]
+thca_normal_pathway <- thca_normal_clean[genes_in_pathways, ]
+
+# Kontrollausgabe der Genanzahlen in den verschiedenen 
+# Verarbeitungsstufen.
+cat("Low-expression cleaned tumor genes:", nrow(thca_tumor_clean), "\n")
+cat("Low-expression cleaned normal genes:", nrow(thca_normal_clean), "\n")
+
+cat("Pathway-filtered tumor genes:", nrow(thca_tumor_pathway), "\n")
+cat("Pathway-filtered normal genes:", nrow(thca_normal_pathway), "\n")
+```
+
+#### Summary of the cleaning procedure
+
+A summary bar chart shows the number of genes remaining after each processing step (original, low-expression filtered, pathway filtered), with percentages relative to the original dataset, providing a final visual overview of the entire cleaning and filtering pipeline.
+```{r}
+# d) Uebersicht der Cleaning-Schritte
+
+# ------------------------------------------------------------
+# ALLGEMEIN:
+# Dieser Plot zeigt, wie viele Gene nach jedem Cleaning-Schritt
+# noch im THCA-RNA-Datensatz enthalten sind.
+#
+# Die Prozentangaben beziehen sich auf die urspruengliche
+# Anzahl an Genen vor dem Filtering.
+# ------------------------------------------------------------
+
+# Tabelle mit der Anzahl der Gene nach jedem Cleaning-Schritt erstellen.
+cleaning_summary_thca <- data.frame(
+  Step = factor(
+    c(
+      "Original\nRNA data",
+      "Low-expression\nfiltered",
+      "Pathway-\nfiltered"
+    ),
+    levels = c(
+      "Original\nRNA data",
+      "Low-expression\nfiltered",
+      "Pathway-\nfiltered"
+    )
+  ),
+
+  # Anzahl der Gene nach jedem Schritt speichern.
+  Genes = c(
+    nrow(thca_tumor),
+    nrow(thca_tumor_clean),
+    nrow(thca_tumor_pathway)
+  )
+)
+
+# Prozentualen Anteil relativ zur urspruenglichen Genanzahl berechnen.
+cleaning_summary_thca$Percentage <- round(
+  cleaning_summary_thca$Genes /
+    cleaning_summary_thca$Genes[1] * 100,
+  2
+)
+
+# Beschriftung fuer jeden Balken erstellen.
+#
+# Dabei werden die absolute Genanzahl und der Prozentwert
+# in zwei getrennten Zeilen angezeigt.
+cleaning_summary_thca$Label <- paste0(
+  cleaning_summary_thca$Genes,
+  "\n(",
+  cleaning_summary_thca$Percentage,
+  "%)"
+)
+
+# Balkendiagramm erstellen.
+ggplot(
+  cleaning_summary_thca,
+  aes(
+    x = Step,
+    y = Genes,
+    fill = Step
+  )
+) +
+
+  # Balken zeichnen.
+  geom_col(
+    width = 0.65,
+    color = "black",
+    alpha = 0.9
+  ) +
+
+  # Absolute Genanzahl und Prozentwert oberhalb der Balken anzeigen.
+  geom_text(
+    aes(
+      label = Label
+    ),
+
+    # Die Beschriftung etwas oberhalb des Balkens platzieren.
+    vjust = -0.25,
+
+    size = 4,
+    fontface = "bold",
+    color = "#240046",
+    lineheight = 0.95
+  ) +
+
+  # Der y-Achse oberhalb des groessten Balkens mehr Platz geben.
+  #
+  # Dadurch werden die Zahlen ueber den Balken nicht abgeschnitten.
+  scale_y_continuous(
+    limits = c(
+      0,
+      max(cleaning_summary_thca$Genes) * 1.30
+    ),
+
+    # Tausendertrennzeichen fuer eine bessere Lesbarkeit verwenden.
+    labels = scales::comma,
+
+    # Die y-Achse direkt bei 0 beginnen lassen.
+    expand = expansion(
+      mult = c(0, 0)
+    )
+  ) +
+
+  # Farben der drei Cleaning-Schritte festlegen.
+  scale_fill_manual(
+    values = c(
+      "Original\nRNA data" = "#4361EE",
+      "Low-expression\nfiltered" = "#F72585",
+      "Pathway-\nfiltered" = "#7209B7"
+    )
+  ) +
+
+  # Einen kuerzeren Titel verwenden, damit er vollstaendig sichtbar ist.
+  labs(
+    title = "Genes retained after THCA RNA cleaning",
+    x = NULL,
+    y = "Number of genes"
+  ) +
+
+  # Weisses Hintergrunddesign verwenden.
+  theme_bw(base_size = 13) +
+
+  theme(
+    # Titel mittig und etwas kleiner darstellen.
+    plot.title = element_text(
+      face = "bold",
+      hjust = 0.5,
+      size = 14,
+      color = "#3A0CA3",
+      margin = margin(
+        b = 12
+      )
+    ),
+
+    # Beschriftung der y-Achse hervorheben.
+    axis.title.y = element_text(
+      face = "bold",
+      size = 12,
+      margin = margin(
+        r = 8
+      )
+    ),
+
+    # Beschriftungen der x-Achse lesbar darstellen.
+    axis.text.x = element_text(
+      face = "bold",
+      size = 10.5,
+      color = "black",
+      lineheight = 0.9,
+      margin = margin(
+        t = 8
+      )
+    ),
+
+    # Zahlen der y-Achse schwarz darstellen.
+    axis.text.y = element_text(
+      color = "black",
+      size = 10
+    ),
+
+    # Legende entfernen, da die Kategorien bereits
+    # auf der x-Achse angegeben sind.
+    legend.position = "none",
+
+    # Kleine Gitterlinien entfernen.
+    panel.grid.minor = element_blank(),
+
+    # Vertikale Gitterlinien entfernen.
+    panel.grid.major.x = element_blank(),
+
+    # Mehr Abstand um den gesamten Plot lassen.
+    plot.margin = margin(
+      t = 15,
+      r = 15,
+      b = 15,
+      l = 15
+    )
+  )
+```
+
+### Preparation of THCA proteome data
+
+The THCA proteome dataset contained substantially fewer measured features than the RNA expression dataset. Therefore, no additional global expression-based filtering was applied at this stage to avoid further reducing the already limited protein coverage. Proteome-specific preprocessing was performed during the RNA-protein analysis, including matching proteins to RNA genes, handling missing values and restricting pathway analyses to pathways with sufficient protein coverage.
