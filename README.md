@@ -89,7 +89,7 @@ Open the package-installation R Markdown file in the `scripts/` directory and ru
 
 The file `tcga_tumor_log2TPM.RDS` is not included in the repository because of its large file size. Download it from the provided Figshare repository and place it in the `data/` directory.
 
-### 3. View the analyses
+### 3. View the analysis
 
 The `scripts/` directory contains a final HTML report that combines all analyses into a single document. This report provides a complete overview of the project and can be viewed directly in a web browser.
 
