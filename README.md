@@ -21,13 +21,9 @@ Further information about the module and the original project guidelines is avai
 
 ## Introduction
 
-Cancer is a complex disease driven by the accumulation of genetic alterations that reprogram normal cells into malignant ones. These alterations affect a defined set of cellular processes, known as the **Cancer Hallmarks**, first described by **Hanahan and Weinberg** in **2000** and extended in **2011**.
 
-![***Figure_1:*** **Cancer Hallmarks:** Hanahan and Weinberg 2000 and 2011](data/hallmark_all.png)
 
-Beyond these hallmarks, metabolic reprogramming plays a central role in tumor progression, with the [***Warburg effect***](https://pmc.ncbi.nlm.nih.gov/articles/PMC4783224/) being the most prominent example, in which cancer cells shift energy production toward aerobic glycolysis. Gene expression and proteome data provide a powerful means to measure the activity of these hallmarks and metabolic pathways across tumor types.
 
-**Lung adenocarcinoma (LUAD)** is one of the most prevalent and lethal malignancies worldwide. Due to its often late-stage diagnosis and limited treatment options in advanced disease, a deeper molecular understanding of this cancer type is essential. Like all cancers, LUAD is driven by the dysregulation of core cellular processes captured by the cancer hallmarks, but metabolic reprogramming has emerged as a particularly important feature of lung cancer progression.
 
 ## Project overview
 
@@ -35,41 +31,36 @@ This project uses RNA-seq and clinical data from **The Cancer Genome Atlas** (TC
 
 The project addresses the following questions:
 
+
+Using transcriptomic profiles from 33 TCGA cancer types, we examined variation in Cancer Hallmark and metabolic pathway activity across tumors. The cancer-specific part of the project focuses on **thyroid carcinoma (THCA)** and includes comparisons between tumor and matched normal tissue, RNA-protein agreement analyses, and pathway-based classification models.
+
+The project addresses the following questions:
+
 ### Pan-cancer analysis
 
-**1. Can tumors be grouped according to shared Hallmark and metabolic pathway activity patterns, and how closely are these groups related to cancer type?**
+**1.
+**2. 
 
-**2. Are specific Hallmark and metabolic pathway activities prognostic for disease-specific survival within the pan-cancer clusters?**
+### THCA-specific analysis
 
-### LUAD-specific analysis
 
-**3. Which metabolic pathways differ between LUAD tumor and matched normal tissue, and does LUAD contain distinct metabolic subgroups?**
 
-**4. How well do transcriptomic and proteomic measurements agree at the gene and pathway levels?**
 
-**5. Can metabolic pathway-based models distinguish LUAD tumor from normal tissue as effectively as a Hallmark-based model?**
 
+
+??
 Detailed preprocessing steps, statistical methods, and visualizations are provided in the [complete R Markdown analysis](scripts/Cancer_Hallmarks_and_Metabolism_Analysis.Rmd).
 
 ## Results
 
 ### Pan-cancer analysis
 
-After coverage and redundancy filtering, 180 metabolic pathways were retained and analyzed together with 50 Hallmark gene sets. GSVA-based profiling of 9,741 TCGA samples **identified 12 biologically interpretable pathway-activity clusters** that were significantly associated with tumor type, while several clusters contained multiple cancer types with similar pathway activity patterns. LUAD samples were mainly enriched in Cluster 3, characterized by phospholipid metabolism and macrophage activation.
 
-**Cluster-specific survival analyses** identified Hallmark and metabolic pathway activities associated with disease-specific survival. Their effects differed between clusters, suggesting that prognostic relevance is context-dependent. Results from clusters with few disease-specific deaths should be interpreted cautiously.
 
-### LUAD-specific analysis
+### THCA-specific analysis
 
-The comparison of 58 matched LUAD tumor–normal pairs identified 127 robustly altered metabolic pathways. Most showed lower activity in tumor tissue, particularly pathways related to cyclic nucleotide biosynthesis, oxidized phospholipids, and lipid transport.
 
-LUAD-specific clustering suggested **four candidate metabolic subtypes**. These differed mainly in neural and cholinergic signalling, oxidative stress, lipid and steroid metabolism, and glutathione metabolism, highlighting metabolic heterogeneity within LUAD.
-
-**mRNA–protein correlations** were **higher** at the **pathway level** than at the **gene level**, with median Spearman correlations of 0.487 and 0.265, respectively. Hypoxia-related pathways showed the highest concordance.
-
-Both **Hallmark- and metabolic pathway-based models accurately distinguished LUAD tumor from normal tissue**. The Hallmark-based model performed best, while a model using only three selected metabolic pathways achieved nearly comparable performance. Adding more metabolic pathways increased model complexity without improving classification performance.
-
-## Repository structure
+## Repository structure    UEBERPRUEFEN
 
 The repository is structured as follows:
 
@@ -79,7 +70,7 @@ The repository is structured as follows:
 - `topic02_team03.Rproj` – Opens the project with the correct working directory in RStudio.
 - `README.md` – The current file. Provides an overview of the project, its main results, and instructions for reproducing the analysis.
 
-## Instructions
+## Instructions  UEBERPRUEFEN
 
 To reproduce the analysis, first clone or download the repository and open the RStudio project by double-clicking `topic02_team03.Rproj`. This ensures that all relative file paths are resolved correctly.
 
@@ -95,10 +86,10 @@ To reproduce the analysis, first clone or download the repository and open the R
 
   After the package installation is complete and the required data file has been added, open [Final_Markdown.Rmd](scripts/Final_Markdown.Rmd). Run the code chunks in order or click **Knit** to generate the complete HTML report containing the analysis, figures, and results.
 
-## Usage of AI
+## Usage of AI    DONE
 
-AI tools were used to support debugging, as well as the improvement of language, phrasing, and code quality, not to research or select the methodological approaches. All analytical methods were chosen and justified by the group based on the cited literature and project design. AI tools were not treated as scientific sources. AI-generated suggestions were reviewed, adapted, and tested by the group members before being included in the project.
+AI tools were used during the project to assist with debugging, code refinement, and the revision of written explanations. The selection of analytical methods and their scientific interpretation were carried out by the group and supported by the cited literature. AI outputs were critically reviewed, modified where necessary, and tested before being incorporated into the final analysis. AI tools were not used as scientific references.
 
-Tools used include:
-- `Claude`
-- `ChatGPT`
+Tools used:
+ChatGPT
+Claude
