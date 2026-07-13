@@ -89,7 +89,7 @@ To assess how well RNA expression reflects protein abundance in THCA tumors, **R
 
 The repository is organized into the following directories and files:
 
-- **[data/](data/)** – Input datasets and processed data used throughout the project.
+- **[Data/](Data/)** – Input datasets and processed data used throughout the project.
 - **[scripts/](scripts/)** – R Markdown notebooks and helper scripts required to reproduce the analyses.
 - **[results/](results/)** – Figures and output files generated during the different analyses.
 - **`topic02_team05.Rproj`** – RStudio project file used to open the repository with the correct working directory.
@@ -106,7 +106,7 @@ Open the package-installation R Markdown file in the `scripts/` directory and ru
 
 ### 2. Download the external data
 
-The file `tcga_tumor_log2TPM.RDS` is not included in the repository because of its large file size. Download it from this [figshare repository](https://figshare.com/s/3c2bf4d766181a17a2e0) and place it in the `data/` directory.
+The file `tcga_tumor_log2TPM.RDS` is not included in the repository because of its large file size. Download it from this [figshare repository](https://figshare.com/s/3c2bf4d766181a17a2e0) and place it in the `Data/` directory.
 
 ### 3. View the analysis
 
