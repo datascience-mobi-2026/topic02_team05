@@ -31,7 +31,7 @@ The analysis consists of four complementary parts:
 - Investigation of molecular heterogeneity within THCA using pathway-based clustering approaches.
 - Comparison of pathway activity between THCA tumor and matched normal tissue, including pathway-based classification.
 - Integration of RNA-seq and proteomic data to evaluate gene- and pathway-level concordance.
-- 
+
 ### Pan-cancer analysis
 
 1. Which Cancer Hallmark and metabolic pathways distinguish different TCGA cancer types?
