@@ -34,11 +34,19 @@ Note that the `echo = FALSE` parameter was added to the code chunk to prevent pr
 
 ## Data Loading
 ```{r}
-thca_tumor_clean <- readRDS("../data cleaning/thca_tumor_clean.rds")
-tcga_tumor_norm <- readRDS(file.choose())
+thca_tumor_clean <- readRDS(
+  "../../Data/Data cleaning/thca_tumor_clean.rds")
+
+tcga_tumor_norm <- readRDS(
+  "../../Data/tcga_tumor_normal_datascience_proj_2026.RDS")
+
 thca <- tcga_tumor_norm[["THCA"]]
+
 thca_prot <- thca[["proteome"]]
-pathway_list <- readRDS("../Genesets/genesets_final.rds")
+
+genesets <- readRDS(
+  "../../Data/Genesets/genesets_final.rds"
+)
 ```
 
 
