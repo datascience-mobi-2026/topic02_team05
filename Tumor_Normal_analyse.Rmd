@@ -27,7 +27,7 @@ thca_normal_clean <- readRDS("Data cleaning/thca_normal_clean.rds")
 
 thca_tumor_pathway <- readRDS("Data cleaning/thca_tumor_pathway.rds")
 thca_normal_pathway <- readRDS("Data cleaning/thca_normal_pathway.rds")
-tcga_tumor_norm <- readRDS(file.choose())
+tcga_tumor_norm <- readRDS("~/Desktop/MoBi/Bioinfo/datasets/tcga_tumor_normal_datascience_proj_2026.RDS")
 ```
 ### Package loading
 ```{r}
@@ -3057,7 +3057,7 @@ We therefore analyzed false-positive normal samples and false-negative tumor sam
 
 In conclusion, the logistic regression model is a useful simple classifier, but it cannot reliably classify all samples. 
 
-# Methodological references
+### Methodological references
 * Monte Carlo Cross-Validation: Shan G. (2022) – justification for using repeated random train–test splits to obtain robust performance estimates with a binary outcome and limited sample size.
 * 70/30 Train–Test Split: Allgaier J., & Pryss R. (2024) – guidance on selecting an appropriate train–test split for cross-validation.
 * Logistic Regression: Hosmer D. W., Jr., Lemeshow S., & Sturdivant R. X. (2013) – statistical foundation for logistic regression.
