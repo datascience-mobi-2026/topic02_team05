@@ -609,12 +609,13 @@ A smaller, distinctly clustered subgroup of patients (left side) shows the oppos
 To estimate the direction and magnitude of pathway activity differences, the median pathway score in normal samples was subtracted from the median pathway score in tumor samples.
 
 ```{r}
-
 # Effektgröße berechnen
-# Der Log2 Fold Change (log2FC) quantifiziert die biologische Relevanz des Unterschieds zwischen Tumor- und Normalgewebe pro Pathway.
+# Die Effektgröße wird als Differenz der medianen Pathway-Aktivität
+# zwischen Tumor- und Normalgewebe berechnet.
 # Positive Werte → höhere Pathway-Aktivität im Tumorgewebe
 # Negative Werte → niedrigere Pathway-Aktivität im Tumorgewebe
-wilcox_results$log2FC <- wilcox_results$tumor_median - wilcox_results$normal_median
+wilcox_results$median_difference <-
+  wilcox_results$tumor_median - wilcox_results$normal_median
 ```
 
 ### Volcano plot of pathway activity differences
@@ -627,14 +628,14 @@ wilcox_results$Significance <- "Not Significant"      # erstellt eine neue Spalt
 # Pathways mit signifikant höherer Aktivität im Tumorgewebe
  # FDR muss kleiner als 0,05 sein; # FDR muss kleiner als 0,05 sein; # passende Pathways erhalten diese Kategorie
 wilcox_results$Significance[ wilcox_results$FDR < 0.05 &
-wilcox_results$log2FC > 0 ] <- "Up in Tumor"                         # positiver Wert bedeutet: tumor > Normal            
+wilcox_results$median_difference > 0 ] <- "Up in Tumor"                         # positiver Wert bedeutet: tumor > Normal            
 # Pathways mit signifikant niedrigerer Aktivität im Tumorgewebe
 wilcox_results$Significance[  wilcox_results$FDR < 0.05 &                         
-wilcox_results$log2FC < 0   ] <- "Down in Tumor"                      # negativer Wert bedeutet: Tumor < Normal
+wilcox_results$median_difference < 0   ] <- "Down in Tumor"                      # negativer Wert bedeutet: Tumor < Normal
                                 
 # Volcano Plot erstellen
 plot(
-  wilcox_results$log2FC,                              # X-Achse: Unterschied zwischen Tumor und Normal
+ wilcox_results$median_difference,                              # X-Achse: Unterschied zwischen Tumor und Normal
   -log10(wilcox_results$FDR),                         # Y-Achse: FDR wird in -log10 umgerechnet
   pch = 16,                                           # verwendet ausgefüllte Kreise als Punkte
 
@@ -1143,7 +1144,7 @@ grid.draw(venn.diagram(
 ```
 
 
-The Venn diagram shows that the pathway score analysis detected many more significant pathways than GSEA, whereas GSEA identified only a small subset of strongly enriched pathways. The overlap of three pathways indicates robust findings supported by both independent methods.
+The Venn diagram shows that the pathway score analysis detected many more significant pathways than GSEA, whereas GSEA identified only a small subset of strongly enriched pathways. The overlap of four pathways indicates robust findings supported by both independent methods.
 
 #Sumary Tumor-Normal Analysis
 The pathways identified in this study are consistent with findings reported in the literature on thyroid carcinoma. In particular, HALLMARK_KRAS_SIGNALING_DN and HALLMARK_P53_PATHWAY represent well-established signaling pathways involved in thyroid cancer development and progression, as described by Nikiforov (2008). Likewise, the identification of REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES and WP_FATTY_ACID_OMEGAOXIDATION is in agreement with the metabolic reprogramming that characterizes thyroid carcinoma, as reported by Coelho et al. (2018). The concordance between our results and previous studies supports the biological relevance of the selected pathways and suggests that the applied analytical approach successfully captured key molecular mechanisms associated with thyroid cancer.
