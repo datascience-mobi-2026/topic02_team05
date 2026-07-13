@@ -21,12 +21,29 @@ gc()
 
 ### Data loading
 ```{r}
-tcga_annot_clean <- readRDS("Data cleaning/tcga_annot_clean_final.rds")
-thca_tumor_clean <- readRDS("Data cleaning/thca_tumor_clean.rds")
-thca_normal_clean <- readRDS("Data cleaning/thca_normal_clean.rds")
+tcga_annot_clean <- readRDS(
+  here::here("Data cleaning", "tcga_annot_clean_final.rds")
+)
 
-thca_tumor_pathway <- readRDS("Data cleaning/thca_tumor_pathway.rds")
-thca_normal_pathway <- readRDS("Data cleaning/thca_normal_pathway.rds")
+thca_tumor_clean <- readRDS(
+  here::here("Data cleaning", "thca_tumor_clean.rds")
+)
+
+thca_normal_clean <- readRDS(
+  here::here("Data cleaning", "thca_normal_clean.rds")
+)
+
+thca_tumor_pathway <- readRDS(
+  here::here("Data cleaning", "thca_tumor_pathway.rds")
+)
+
+thca_normal_pathway <- readRDS(
+  here::here("Data cleaning", "thca_normal_pathway.rds")
+)
+
+genesets <- readRDS(
+  here::here("Data", "Genesets", "genesets_final.rds")
+)
 tcga_tumor_norm <- readRDS("~/Desktop/MoBi/Bioinfo/datasets/tcga_tumor_normal_datascience_proj_2026.RDS")
 ```
 ### Package loading
@@ -86,9 +103,6 @@ identical(
 Both matrices contained the same genes in identical order, allowing direct comparison between tumor and normal samples.
 
 ### Pathway gene set preparation
-```{r}
-genesets <- readRDS("genesets/genesets_final.rds")
-```
 
 ```{r}
 # Prüfen wie das Objekt aufgebaut ist
