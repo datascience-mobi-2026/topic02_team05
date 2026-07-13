@@ -23,11 +23,15 @@ Note that the `echo = FALSE` parameter was added to the code chunk to prevent pr
 
 ## Data loading
 ```{r} 
-tcga_annot <- readRDS("../../Data/tcga_tumor_annotation.RDS")
-tcga_tumor_norm <- readRDS("../../Data/tcga_tumor_normal_datascience_proj_2026.RDS")
-genesets <- readRDS("../../Data/Genesets/genesets_final.rds")
-pathway_list <- readRDS("../../Data/Genesets/genesets_final.rds")
-tcga_exp <- readRDS("../../../tcga_tumor_log2TPM.RDS") #local data, must be downloaded
+tcga_annot <- readRDS(file.choose())
+tcga_tumor_norm <- readRDS(file.choose())
+genesets <- readRDS(file.choose())
+tcga_exp <- readRDS(file.choose())
+```
+
+
+```{r} 
+pathway_list <- readRDS(file.choose())
 ```
 
 ```{r}
@@ -363,7 +367,7 @@ text(
   cex = 1                                 # Schriftgröße
 )
 ```
-The density plot shows the distribution of all expression values in the pathway-filtered dataset. The distribution contains a strong peak at very low expression values and a broader peak at higher expression levels. The threshold at log2(TPM) = −7 was used to identify low-expression values. Genes were subsequently retained only if their expression exceeded this threshold in at least 10% of the samples.
+The density plot shows the distribution of all expression values in the pathway-filtered dataset. The distribution contains a strong peak at very low expression values and a broader peak at higher expression levels. The threshold at log2(TPM) = −5 was used to identify low-expression values. Genes were subsequently retained only if their expression exceeded this threshold in at least 10% of the samples.
 
 #### Low-Expression Filtering
 ```{r}
@@ -511,8 +515,8 @@ ggplot(
     )
   ) +
 
-  theme_bw()                                   # verwendet ein weißes Plot-Design mit Rahmen
-  +
+  theme_bw()       +                              # verwendet ein weißes Plot-Design mit Rahmen
+
   labs(
     title = "Gene Counts After Filtering",     # Titel des Plots
     x = "",                                    # keine zusätzliche X-Achsenbeschriftung
@@ -550,23 +554,6 @@ ggplot(
     panel.grid.major.x = element_blank()       # vertikale Hauptgitternetzlinien entfernen
   )
 ```
-The sequential filtering strategy substantially reduced the number of genes included in the analysis. Starting from 60,498 genes, variance filtering retained 45,373 genes (75.0%), indicating that approximately one quarter of genes showed little variability across samples. Restricting the dataset to genes represented in pathway databases further reduced the dataset to 30,839 genes (51.0% of the original set). Finally, applying the expression filter retained 7,694 genes (12.7% of the original dataset), representing genes that were both biologically relevant for pathway analysis and sufficiently expressed across samples.
-
-#### Save cleaned datasets (tcga_exp)
-
-```{r}
-# Save cleaned datasets
-saveRDS(
-  tcga_exp_clean,
-  "tcga_exp_clean_final.rds"
-)
-saveRDS(
-  tcga_annot_clean,
-  "tcga_annot_clean_final.rds"
-)
-```
-
-
 ### THCA RNA data preparation and cleaning
 
 Before performing the THCA-specific analyses, the tumor and matched normal RNA expression matrices were extracted from the provided TCGA dataset. The data were then cleaned to ensure consistent gene identifiers, matching gene sets and suitable expression values for the subsequent pathway-level analyses.
