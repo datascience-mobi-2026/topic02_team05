@@ -1,4 +1,4 @@
-# INTEGRATIVE PATHWAY BASED ACTIVITY ANALYSIS OF RNA-SEQ AND PROTEOMICS DATA FROM TCGA
+# Integrative pathway-based activity analysis of RNA-seq and proteomics data from TCGA
 
 ***Topic02_Team05***
 
