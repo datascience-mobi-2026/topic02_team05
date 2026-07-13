@@ -25,7 +25,7 @@ thca_tumor_clean <- readRDS("../../Data/Data cleaning/thca_tumor_clean.rds")
 thca_normal_clean <- readRDS("../../Data/Data cleaning/thca_normal_clean.rds")
 thca_tumor_pathway <- readRDS("../../Data/Data cleaning/thca_tumor_pathway.rds")
 thca_normal_pathway <- readRDS("../../Data/Data cleaning/thca_normal_pathway.rds")
-tcga_exp_clean <- readRDS("../../Data cleaning/tcga_exp_clean_final.rds")      #local data, must be downloaded
+tcga_exp_clean <- readRDS("../../Data/Data cleaning/tcga_exp_clean_final.rds")      #local data, must be downloaded
 genesets <- readRDS("../../Data/Genesets/genesets_final.rds")
 tcga_tumor_norm <- readRDS("../../Data/tcga_tumor_normal_datascience_proj_2026.RDS")
 ```
