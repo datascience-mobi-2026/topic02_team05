@@ -80,6 +80,8 @@ Furthermore, the **ability of pathway activity to distinguish tumor from normal 
 
 Overall, biologically meaningful pathway alterations were identified in the THCA analysis, and pathway activity was shown to support tumor-normal classification. At the same time, the repeated misclassifications indicate that a small set of pathways cannot fully represent the molecular heterogeneity of thyroid carcinoma.
 
+To assess how well RNA expression reflects protein abundance in THCA tumors, **RNA and proteome data from matched samples were compared at both the gene and pathway level**. Overall, RNA expression showed only **partial agreement** with protein abundance. While a subset of genes exhibited moderate to strong RNA–protein correlations, concordance was considerably **weaker at the pathway level**, where only a small number of pathways displayed significant associations. These findings indicate that protein abundance and pathway activity are influenced by additional regulatory mechanisms beyond transcription and therefore cannot be reliably inferred from RNA expression alone.
+
 ## Repository structure
 
 The repository is organized into the following directories and files:
