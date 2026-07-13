@@ -35,6 +35,7 @@ Note that the `echo = FALSE` parameter was added to the code chunk to prevent pr
 ## Data Loading
 ```{r}
 thca_tumor_clean <- readRDS("../../Data/data cleaning/thca_tumor_clean.rds")
+tcga_tumor_norm <- readRDS("../../Data/tcga_tumor_normal_datascience_proj_2026.RDS")
 thca <- tcga_tumor_norm[["THCA"]]
 thca_prot <- thca[["proteome"]]
 pathway_list <- readRDS("../../Data/Genesets/genesets_final.rds")
@@ -1185,26 +1186,6 @@ Because proteome data contain substantially fewer measured features than RNA
 data, not all pathways contained enough proteins for meaningful analysis.
 Therefore, only pathways with at least three available proteins were retained
 for subsequent analyses.
-
-
-```{r} 
-# Save the pathway coverage table as a CSV file.
-# pathway_coverage contains one row per pathway and shows:
-# - the pathway name
-# - the total number of genes in the pathway
-# - the number of genes/proteins available in the matched RNA-protein dataset
-# Saving this table is useful because it documents how much proteome information was available for each pathway.
-
-write.csv(
-  pathway_coverage,
-  "../Proteom_Analysis/pathway_coverage.csv",
-  row.names = FALSE
-)
-
-# row.names = FALSE means that R does not add an extra column with row numbers.
-# The file is saved in the folder "../Proteom_Analysis/".
-# The "../" means one folder level above the current working directory.
-```
 
 
 #### Calculation of pathway activity scores
