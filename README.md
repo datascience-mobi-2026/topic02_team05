@@ -2,7 +2,10 @@
 
 ***Topic02_Team05***
 
-This repository contains the bioinformatics project of Topic02 Team05, completed during the Data Analysis course (Summer Semester 2026). The project investigates pathway activity across human cancers using TCGA transcriptomic and proteomic data, with a particular focus on thyroid carcinoma (THCA).
+This repository contains the bioinformatics project of Team05 for Topic02, completed during the Data Analysis course (Summer Semester 2026). The project investigates pathway activity across human cancers using TCGA transcriptomic and proteomic data, with a particular focus on thyroid carcinoma (THCA).
+
+**Team**: Sophia Helmes, Elizaveta Klimova, Joy Stöber, Robin Maier
+
 Further information about the module and the original project guidelines is available here:
 
 - [Data Analysis 2026 module](https://github.com/datascience-mobi-2026)
