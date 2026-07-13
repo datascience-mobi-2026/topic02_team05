@@ -19,7 +19,6 @@ library(pheatmap)
 ## Data Loading
 ```{r}
 genesets_given <- readRDS("../Genesets/hallmarks_genesets (1).rds")
-genesets_lit <- readRDS("../Genesets/genesets_lit.rds")
 lit_keywords <- readRDS("../Genesets/lit_keywords.rds")
 ```
 
