@@ -1,0 +1,107 @@
+# Cancer Hallmark and Metabolic Pathways in Cancer
+
+***Topic02_Team05***
+This repository contains the bioinformatics project of Topic02 Team05, completed during the Data Analysis course (Summer Semester 2026). The project investigates pathway activity across human cancers using TCGA transcriptomic and proteomic data, with a particular focus on thyroid carcinoma (THCA).
+Further information about the module and the original project guidelines is available here:
+
+- [Data Analysis 2026 module](https://github.com/datascience-mobi-2026)
+- [Project overview and guidelines](https://github.com/datascience-mobi-2026/Topic02-CancerMetabolics)
+
+## Contents
+
+- [Introduction](#introduction)
+- [Project overview](#project-overview)
+- [Results](#results)
+- [Repository structure](#repository-structure)
+- [Reproducing the analysis](#reproducing-the-analysis)
+- [Literature](#literature)
+
+## Introduction
+
+Cancer development is characterized by extensive alterations in cellular signaling and metabolism. Instead of focusing on single genes, pathway-based analyses summarize coordinated biological processes and therefore provide a more robust view of molecular changes.
+
+In this project, pathway activity was estimated from TCGA transcriptomic data across multiple cancer types and further investigated in thyroid carcinoma (THCA). Additional analyses combined transcriptomic and proteomic data to evaluate RNA–protein agreement and to identify pathway signatures capable of distinguishing tumor from matched normal tissue.
+
+## Project overview  
+This project combines pan-cancer pathway analysis with an in-depth investigation of thyroid carcinoma (THCA) using transcriptomic and proteomic data from The Cancer Genome Atlas (TCGA).
+
+The analysis consists of four complementary parts:
+
+- Pan-cancer comparison of Cancer Hallmark and metabolic pathway activity across 33 TCGA cancer types.
+- Investigation of molecular heterogeneity within THCA using pathway-based clustering approaches.
+- Comparison of pathway activity between THCA tumor and matched normal tissue, including pathway-based classification.
+- Integration of RNA-seq and proteomic data to evaluate gene- and pathway-level concordance.
+
+### Pan-cancer analysis
+
+1. Which Cancer Hallmark and metabolic pathways distinguish different TCGA cancer types?
+
+2. Can pathway activity identify biologically meaningful tumor subgroups?
+
+### THCA-specific analysis
+
+1. Which pathways differ significantly between THCA tumor and matched normal tissue?
+
+2. Can pathway activity scores distinguish THCA tumor samples from matched normal tissue?
+
+3. How well do RNA expression and protein abundance agree at gene and pathway level in THCA tumors?
+
+
+Detailed descriptions of the preprocessing workflow, statistical methods, and visualizations are available in the complete R Markdown document: [THCA Project Analysis (R Markdown)](scripts/THCA_Project_Analysis.Rmd)
+
+## Results
+
+### Pan-cancer analysis
+
+
+
+### THCA-specific analysis 
+
+The THCA-specific analysis revealed clear differences in pathway activity between tumor and matched normal tissue. Four pathways were particularly relevant: **HALLMARK_KRAS_SIGNALING_DN**, **HALLMARK_P53_PATHWAY**, **REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES**, and **WP_FATTY_ACID_OMEGAOXIDATION**. These results are biologically plausible because altered RAS signaling, P53-related processes, and metabolic reprogramming are known features of thyroid carcinoma.
+
+We further tested whether pathway activity could distinguish tumor from normal samples using logistic regression. The final model included fatty acid omega oxidation, amino acid metabolism, and the P53 pathway. Model performance was evaluated with repeated Monte Carlo train-test splits performed at the patient level to prevent data leakage between matched tumor and normal samples.
+
+The model classified most samples correctly, indicating that the selected pathway activities contain relevant information for separating tumor from normal tissue. However, several tumor and normal samples were repeatedly misclassified across different iterations. Clinical metadata did not reveal a consistent explanation for these cases, suggesting that their pathway profiles were not sufficiently captured by the restricted three-pathway model.
+
+Overall, the THCA analysis identified biologically meaningful pathway alterations and showed that pathway activity can support tumor-normal classification. At the same time, the repeated misclassifications demonstrate that a small set of pathways cannot fully represent the molecular heterogeneity of thyroid carcinoma.
+
+
+## Repository structure
+
+The repository is organized into the following directories and files:
+
+- **[data/](data/)** – Input datasets and processed data used throughout the project.
+- **[scripts/](scripts/)** – R Markdown notebooks and helper scripts required to reproduce the analyses.
+- **[results/](results/)** – Figures and output files generated during the different analyses.
+- **`topic02_team05.Rproj`** – RStudio project file used to open the repository with the correct working directory.
+- **[README.md](README.md)** – Overview of the project, repository structure, and reproduction instructions.
+
+
+## Reproducing the analysis
+
+To reproduce the analyses, clone or download the repository and open the RStudio project file `topic02_team05.Rproj`. This ensures that all relative file paths are resolved correctly.
+
+### 1. Install the required packages
+
+Open the package-installation R Markdown file in the `scripts/` directory and run all code chunks once. This installs all required CRAN and Bioconductor packages. The installation only needs to be repeated when using a new computer or R environment.
+
+### 2. Download the external data
+
+The file `tcga_tumor_log2TPM.RDS` is not included in the repository because of its large file size. Download it from the provided Figshare repository and place it in the `data/` directory.
+
+### 3. View the analyses
+
+The `scripts/` directory contains a final HTML report that combines all analyses into a single document. This report provides a complete overview of the project and can be viewed directly in a web browser.
+
+- [Complete project report](scripts/)
+
+In addition, separate reports are available for each of the four main project components:
+
+- [Pan-cancer analysis](scripts/Pan_Cancer/)
+- [THCA molecular heterogeneity](scripts/THCA_Clustering/)
+- [Tumor versus normal pathway analysis](scripts/Tumor_Normal_Analyse/)
+- [RNA–protein integration](scripts/Proteom_Analysis/)
+  
+To reproduce or modify any part of the project, open the corresponding R Markdown file and execute the code chunks in order.
+
+## Literature
