@@ -22,7 +22,7 @@ Cancer development is characterized by extensive alterations in cellular signali
 
 In this project, pathway activity was estimated from TCGA transcriptomic data across multiple cancer types and further investigated in thyroid carcinoma (THCA). Additional analyses combined transcriptomic and proteomic data to evaluate RNA–protein agreement and to identify pathway signatures capable of distinguishing tumor from matched normal tissue.
 
-## Project overview   DONE
+## Project overview  
 This project combines pan-cancer pathway analysis with an in-depth investigation of thyroid carcinoma (THCA) using transcriptomic and proteomic data from The Cancer Genome Atlas (TCGA).
 
 The analysis consists of four complementary parts:
@@ -47,7 +47,7 @@ The analysis consists of four complementary parts:
 3. How well do RNA expression and protein abundance agree at gene and pathway level in THCA tumors?
 
 
-Detailed descriptions of the preprocessing workflow, statistical methods, and visualizations are provided in the [complete R Markdown analysis](scripts/Finales%20HTML.Rmd).
+Detailed descriptions of the preprocessing workflow, statistical methods, and visualizations are available in the complete R Markdown document: [THCA Project Analysis (R Markdown)](scripts/THCA_Project_Analysis.Rmd)
 
 ## Results
 
@@ -55,7 +55,7 @@ Detailed descriptions of the preprocessing workflow, statistical methods, and vi
 
 
 
-### THCA-specific analysis    DONE
+### THCA-specific analysis 
 
 The THCA-specific analysis revealed clear differences in pathway activity between tumor and matched normal tissue. Four pathways were particularly relevant: **HALLMARK_KRAS_SIGNALING_DN**, **HALLMARK_P53_PATHWAY**, **REACTOME_METABOLISM_OF_AMINO_ACIDS_AND_DERIVATIVES**, and **WP_FATTY_ACID_OMEGAOXIDATION**. These results are biologically plausible because altered RAS signaling, P53-related processes, and metabolic reprogramming are known features of thyroid carcinoma.
 
@@ -93,15 +93,15 @@ The file `tcga_tumor_log2TPM.RDS` is not included in the repository because of i
 
 The `scripts/` directory contains a final HTML report that combines all analyses into a single document. This report provides a complete overview of the project and can be viewed directly in a web browser.
 
-- [Complete project report](scripts/Finales-HTML.html)
+- [Complete project report](scripts/THCA_Project_Analysis.html)
 
 In addition, separate HTML reports are available for each of the four main project components:
 
-- [Pan-cancer analysis](scripts/Pan_Cancer/)
-- [THCA molecular heterogeneity](scripts/THCA_Clustering/)
-- [Tumor versus normal pathway analysis](scripts/Tumor_Normal_Analyse/)
-- [RNA–protein integration](scripts/Proteom_Analysis/)
-
+- [Pan-cancer analysis](scripts/Pan_Cancer/reduced_Pan_Cancer.html)
+- [THCA molecular heterogeneity](scripts/THCA_Clustering/reduced_THCA_Analysis.html)
+- [Tumor versus normal pathway analysis](scripts/Tumor_Normal_Analyse/Tumor_Normal_analyse.html)
+- [RNA–protein integration](scripts/Proteom_Analysis/Proteom_Analysis.html)
+  
 To reproduce or modify any part of the project, open the corresponding R Markdown file and execute the code chunks in order.
 
 ## Literature
