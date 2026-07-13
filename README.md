@@ -25,7 +25,7 @@ Further information about the module and the original project guidelines is avai
 
 
 
-## Project overview
+## Project overview   DONE
 
 This project uses RNA-seq and clinical data from **The Cancer Genome Atlas** (TCGA) to analyze Cancer Hallmark and metabolic pathway activity across 33 cancer types, followed by a cancer type specific comparison of tumor versus matched normal tissue in lung adenocarcinoma (LUAD) that also includes analysis with proteome data.
 
