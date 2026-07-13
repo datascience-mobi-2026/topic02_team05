@@ -20,55 +20,48 @@ knitr::opts_chunk$set(echo = TRUE)
 
 genesets:
 ```{r}
-genesets_given <- readRDS("../data/hallmarks_genesets.rds")
-lit_keywords <- readRDS("../data/Genesets/lit_keywords.rds") # Keywords from Literature Research
+genesets_given <- readRDS("../../Data/hallmarks_genesets.rds")
+lit_keywords <- readRDS("../../Data/Genesets/lit_keywords.rds") # Keywords from Literature Research
 ```
 
 cleaning:
 ```{r} 
-tcga_annot <- readRDS("../data/tcga_tumor_annotation.RDS")
-tcga_tumor_norm <- readRDS("../data/tcga_tumor_normal_datascience_proj_2026.RDS")
-genesets <- readRDS("../data/Genesets/genesets_final.rds")
-tcga_exp <- readRDS("../data/tcga_tumor_log2TPM.RDS") #local data, must be downloaded
-pathway_list <- readRDS("../data/Genesets/genesets_final.rds")
+tcga_annot <- readRDS("../../Data/tcga_tumor_annotation.RDS")
+tcga_tumor_norm <- readRDS("../../Data/tcga_tumor_normal_datascience_proj_2026.RDS")
+genesets <- readRDS("../../Data/Genesets/genesets_final.rds")
+tcga_exp <- readRDS("../../../tcga_tumor_log2TPM.RDS") #local data, must be downloaded
+pathway_list <- readRDS("../../Data/Genesets/genesets_final.rds")
 ```
 
 cleaning visualisation (PCA & UMAP Exp. Data): 
 ```{r}
-tcga_annot_clean <- readRDS("../data/Data cleaning/tcga_annot_clean_final.rds") #!
-tcga_exp_clean <- readRDS("../data/Data cleaning/tcga_exp_clean_final.rds") #!
+tcga_annot_clean <- readRDS("../../Data/Data cleaning/tcga_annot_clean_final.rds")
+tcga_exp_clean <- readRDS("../../../tcga_exp_clean_final.rds") #local data, must be downloaded
 ```
 
-pan cancer analysis:
+pan cancer und thca analysis:
 ```{r}
-tcga_exp_pathways <- readRDS("..data/Data cleaning/tcga_exp_clean_final.rds") #!
-geneset_list <- readRDS("../data/Genesets/genesets_final.rds")
-tcga_annot <- readRDS("../data/Data cleaning/tcga_annot_clean_final.rds") #!
+tcga_exp_pathways <- readRDS("../../../tcga_exp_clean_final.rds") #local data, must be downloaded
+geneset_list <- readRDS("../../Data/Genesets/genesets_final.rds")
+tcga_annot <- readRDS("../../Data/Data cleaning/tcga_annot_clean_final.rds")
 tumor_types <- as.factor(tcga_annot$cancer_type_abbreviation)
-```
-
-thca analysis: 
-```{r}
-tcga_annot <- readRDS("../data/Data cleaning/tcga_annot_clean_final.rds") #!
-pathway_scores <- readRDS("../data/THCA_Clustering/tcga_exp_pathway_scores.rds") !
-pathway_scores_thca <- readRDS("../data/THCA_Clustering/thca_pathway_scores.rds") #!
 ```
 
 tumor-normal analysis:
 ```{r}
-tcga_annot_clean <- readRDS("../data/Data cleaning/tcga_annot_clean_final.rds") #!
-thca_tumor_clean <- readRDS("../data/Data cleaning/thca_tumor_clean.rds") #!
-thca_normal_clean <- readRDS("../data/Data cleaning/thca_normal_clean.rds") #!
-thca_tumor_pathway <- readRDS("../data/Data cleaning/thca_tumor_pathway.rds") #!
-thca_normal_pathway <- readRDS("../data/Data cleaning/thca_normal_pathway.rds") #!
+tcga_annot_clean <- readRDS("../../Data/Data cleaning/tcga_annot_clean_final.rds")
+thca_tumor_clean <- readRDS("../../Data/Data cleaning/thca_tumor_clean.rds")
+thca_normal_clean <- readRDS("../../Data/Data cleaning/thca_normal_clean.rds")
+thca_tumor_pathway <- readRDS("../../Data/Data cleaning/thca_tumor_pathway.rds")
+thca_normal_pathway <- readRDS("../../Data/Data cleaning/thca_normal_pathway.rds")
 ```
 
 proteom:
 ```{r}
-thca_tumor_clean <- readRDS("../data/data cleaning/thca_tumor_clean.rds")
+thca_tumor_clean <- readRDS("../../Data/data cleaning/thca_tumor_clean.rds")
 thca <- tcga_tumor_norm[["THCA"]]
 thca_prot <- thca[["proteome"]]
-pathway_list <- readRDS("../data/Genesets/genesets_final.rds")
+pathway_list <- readRDS("../../Data/Genesets/genesets_final.rds")
 ```
 
 ## Package loading
