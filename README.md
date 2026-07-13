@@ -107,7 +107,7 @@ The file `tcga_tumor_log2TPM.RDS` is not included in the repository because of i
 
 The `scripts/` directory contains a final HTML report that combines all analyses into a single document. This report provides a complete overview of the project and can be viewed directly in a web browser.
 
-- [Complete project report](scripts/)
+- [Complete project report](scripts/%20THCA%20Project%20Analysis/)
 
 In addition, separate reports are available for each of the four main project components:
 
