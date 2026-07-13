@@ -44,7 +44,7 @@ The analysis consists of four complementary parts:
 ### THCA-specific analysis
 1. Can THCA samples be grouped into distinct metabolic or pathway activity clusters?
 
-2.Which pathways differ significantly between THCA tumor and matched normal tissue?
+2. Which pathways differ significantly between THCA tumor and matched normal tissue?
 
 3. Can pathway activity scores distinguish THCA tumor samples from matched normal tissue?
 
