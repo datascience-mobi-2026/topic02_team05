@@ -93,14 +93,14 @@ The file `tcga_tumor_log2TPM.RDS` is not included in the repository because of i
 
 The `scripts/` directory contains a final HTML report that combines all analyses into a single document. This report provides a complete overview of the project and can be viewed directly in a web browser.
 
-- [Complete project report](scripts/THCA_Project_Analysis.html)
+- [Complete project report](scripts/)
 
-In addition, separate HTML reports are available for each of the four main project components:
+In addition, separate reports are available for each of the four main project components:
 
-- [Pan-cancer analysis](scripts/Pan_Cancer/reduced_Pan_Cancer.html)
-- [THCA molecular heterogeneity](scripts/THCA_Clustering/reduced_THCA_Analysis.html)
-- [Tumor versus normal pathway analysis](scripts/Tumor_Normal_Analyse/Tumor_Normal_analyse.html)
-- [RNA–protein integration](scripts/Proteom_Analysis/Proteom_Analysis.html)
+- [Pan-cancer analysis](scripts/Pan_Cancer/)
+- [THCA molecular heterogeneity](scripts/THCA_Clustering/)
+- [Tumor versus normal pathway analysis](scripts/Tumor_Normal_Analyse/)
+- [RNA–protein integration](scripts/Proteom_Analysis/)
   
 To reproduce or modify any part of the project, open the corresponding R Markdown file and execute the code chunks in order.
 
